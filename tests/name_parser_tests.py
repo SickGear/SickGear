@@ -142,6 +142,9 @@ simple_test_cases = {
     },
 
     'season_only': {
+        r'Show.Name.S02.NTSC.DVDRip.AAC2.0.x264-NOGRP\6. episode name Part 3':
+            parser.ParseResult('Show.Name.S02.NTSC.DVDRip.AAC2.0.x264-NOGRP\\6. episode name Part 3.avi',
+                               'Show Name', 2, [6], 'NTSC.DVDRip.AAC2.0.x264', 'NOGRP'),
         'Show.Name.S02.Source.Quality.Etc-Group':
             parser.ParseResult(None, 'Show Name', 2, [], 'Source.Quality.Etc', 'Group'),
         'Show Name Season 2': parser.ParseResult(None, 'Show Name', 2),
