@@ -1,4 +1,22 @@
-﻿### 3.37.6 (2026-12-02 11:50:00 UTC)
+﻿### 3.37.7 (2026-12-02 20:20:00 UTC)
+
+* Update soupsieve 4.1.3 (3587fb1) to 4.1.4 (e08608f)
+* Add a newznab provider icon
+* Fix proper search taking the propers of other providers and of any age from the cache
+* Fix a show name with brackets or a star stopping the Plex library updates until a restart
+* Fix the Emby library update of a show whose folder is missing
+* Fix a failed release taken again when its search result has no size
+* Fix the failed check by release id matching a failed release of another provider
+* Fix the Emby library update sending a later host the call made for the host before it
+* Fix a show that uses scene numbering gets too few newznab results per season search, a busy season can miss a release
+* Fix a changed login setting sends the old site cookies too, until a restart
+* Fix a release name from a client, or from an nfo or nzb file, cut at its last dot, as H.264-Grp became H
+* Fix the recent and propers search Force buttons staying busy on the search tasks page after a search ends
+* Fix the History new menu shows a snatched icon after an episode status is set to downloaded by hand
+* Fix the edit show info language menu opening a second, plain browser list over its own
+
+
+### 3.37.6 (2026-12-02 11:50:00 UTC)
 
 * Fix orjson and rtls left out of a pip install on 32-bit ARM with a 64-bit kernel, as in the armhf snap
 
