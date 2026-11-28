@@ -10,6 +10,7 @@
 * Update moment 2.21.0 (7c4c091) to 2.31.0 (15b45d4)
 * Update plotly.js 1.34.0 (dc73a48) to 1.58.5 (23fb7fa) basic bundle
 * Remove numeric 1.2.6, nothing uses it
+* Update vanilla-lazyload 3.0.0 (d7c1a3c) to 8.17.0 (9f4a1a0)
 * Fix a show that uses scene numbering gets too few newznab results per season search, a busy season can miss a release
 * Change log no debug line per episode for its status check and file name pattern in a show update, 6,500 a night
 * Add a Downloads column after Size on the bulk change page, it sorts shows by share downloaded, and drop Quality

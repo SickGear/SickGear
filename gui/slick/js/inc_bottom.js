@@ -10,7 +10,7 @@ function hide_lazy_ani (element){
 }
 
 function initLazyload(){
-	$.ll = new LazyLoad({elements_selector:'img[data-original]', callback_load: hide_lazy_ani,
+	$.ll = new LazyLoad({elements_selector:'img[data-original]', data_src: 'original', callback_load: hide_lazy_ani,
 		callback_error: hide_lazy_ani});
 	$.ll.handleScroll();
 	return !0;
