@@ -1912,6 +1912,22 @@ select[size] option:checked{
 	-webkit-text-fill-color:#fff
 }
 
+/* view log, time and thread text on a tinted row lighter than on a plain row, 4.5:1 or more on the tint */
+#log-pane .log-error,
+#log-pane .log-warning,
+#log-pane .log-snatch,
+#log-pane .log-stop{
+	--log-dim:#c6c6c6
+}
+
+/* view log, the buttons beside the pane on the dark page, a light edge, and a disabled look of 3:1 or more */
+#log-nav{
+	--log-nav-edge:#8cc4f0;
+	--log-nav-off:#b5b5b5;
+	--log-nav-off-bg:#333;
+	--log-nav-off-edge:#8a8a8a
+}
+
 /* view log, the colours of a level, a snatch and the parts of a line start on the dark pane */
 #log-bar,
 #log-related,
