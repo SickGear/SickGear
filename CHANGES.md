@@ -2,6 +2,7 @@
 
 * Update select2 4.1.0-rc.0 (9ce61fd) to 4.2.0 (7c570de)
 * Update js-cookie 2.1.3 (68acf18) to 3.0.8 (d7a1096)
+* Update jQuery Form Plugin 4.2.2 (4beae57) to 4.6.0 (a94d7c1)
 * Fix a show that uses scene numbering gets too few newznab results per season search, a busy season can miss a release
 * Change log no debug line per episode for its status check and file name pattern in a show update, 6,500 a night
 * Add a Downloads column after Size on the bulk change page, it sorts shows by share downloaded, and drop Quality
