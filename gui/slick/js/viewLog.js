@@ -91,11 +91,25 @@ $(function(){
 		pane$.toggleClass('log-filtered', !!(thread || text));
 	}
 
+	// a day as people say it, today and yesterday by name, another day by its date
+	function dayName(day){
+		var today = flow.cover && flow.cover.today || new Date().toISOString().slice(0, 10),
+			yesterday = new Date(Date.parse(today) - 864e5).toISOString().slice(0, 10);
+		return today === day ? 'today' : (yesterday === day ? 'yesterday' : day);
+	}
+
+	// the time span of the lines, as "yesterday 10:40 to today 09:53", with no day when all are of today
+	function span(first, last){
+		var d0 = first.slice(0, 10), d1 = last.slice(0, 10), onlyToday = d0 === d1 && 'today' === dayName(d0);
+		return (onlyToday ? '' : dayName(d0) + ' ') + first.slice(11, 16) + ' to '
+			+ (onlyToday || d0 === d1 ? '' : dayName(d1) + ' ') + last.slice(11, 16);
+	}
+
 	function showCount(){
 		var els = entries(), all = els.length, n = shown().length,
 			first = all && els[0].querySelector('.log-time'), last = all && els[all - 1].querySelector('.log-time');
 		count$.text((all === n ? plural(all, 'line') : n + ' of ' + plural(all, 'line'))
-			+ (first && last ? ', ' + first.textContent.slice(11, 16) + ' to ' + last.textContent.slice(11, 16) : '')
+			+ (first && last ? ', ' + span(first.textContent.replace(/\s+/, ' '), last.textContent.replace(/\s+/, ' ')) : '')
 			+ (view.slow ? ', at most ' + cap.toLocaleString() + ' for speed' : ''));
 	}
 
@@ -220,7 +234,7 @@ $(function(){
 			btn.type = 'button';
 			btn.className = 'log-related-btn';
 			btn.setAttribute('aria-label', 'Lines of this download');
-			btn.title = 'show only the lines of the search, snatch and processing of this release';
+			btn.title = "show only this release's search, snatch and processing";
 			el.appendChild(btn);
 		});
 	}
@@ -259,7 +273,7 @@ $(function(){
 	// the time of an event in the menu, with its day when it is not today
 	function when(ev){
 		var day = ev.time.slice(0, 10);
-		return (flow.cover && day !== flow.cover.today ? day.slice(5) + ' ' : '') + ev.time.slice(11, 16);
+		return ('today' === dayName(day) ? '' : dayName(day) + ' ') + ev.time.slice(11, 16);
 	}
 
 	function fillMenu(data){
@@ -754,7 +768,7 @@ $(function(){
 		el.classList.remove('log-flash');
 		void el.offsetWidth;
 		el.classList.add('log-flash');
-		setTip(btn, (i + 1) + ' of ' + all.length + ', click for the next');
+		setTip(btn, (i + 1) + ' of ' + all.length);
 	}
 
 	// --- the buttons over the pane: its first and last line, and the start of the event before or after the top of the
@@ -985,7 +999,7 @@ $(function(){
 		event$.val([]).trigger('change.select2');
 		pick([]);
 	});
-	event$.select2({placeholder: 'Event flows, pick kinds and events', width: '100%', closeOnSelect: !1,
+	event$.select2({placeholder: 'Event flows, pick any', width: '100%', closeOnSelect: !1,
 		dropdownCssClass: 'log-event-results'}).on('change', function(){
 		pick(event$.val() || []);
 	});
