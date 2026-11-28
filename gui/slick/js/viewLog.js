@@ -472,9 +472,10 @@ $(function(){
 		var note = pane.querySelector('.log-edge');
 		if (view.atStart && !note){
 			var height = pane.scrollHeight;
-			var t = pane.querySelector('.log-entry .log-time');
-			pane.insertAdjacentHTML('afterbegin', '<span class="log-edge">Start of the log'
-				+ (t ? ', ' + t.textContent.slice(0, 10) : '') + '</span>');
+			// the first line the server has, of yesterday's zip or of today's file, older days are in other zips
+			var t = pane.querySelector('.log-entry .log-time'), day = t ? dayName(t.textContent.slice(0, 10)) : 'today';
+			pane.insertAdjacentHTML('afterbegin', '<span class="log-edge">'
+				+ (/^\d/.test(day) ? 'Start of the log of ' + day : 'Start of ' + day + '\'s log') + '</span>');
 			pane.scrollTop += pane.scrollHeight - height;
 		} else if (!view.atStart && note)
 			note.parentNode.removeChild(note);
