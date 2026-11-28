@@ -55,11 +55,7 @@
 	<div id="recent-search" class="section">
 		<h3>Recent Search:</h3>
 		<a id="recentsearch" class="btn#if $recent_search_status# disabled#end if#" href="$sbRoot/manage/search-tasks/force-search"><i class="sgicon-play"></i> Force</a>
-#if not $recent_search_status
-		Not in progress
-#else
-		In Progress
-#end if
+		<span id="recentsearch-state">#echo ('Not in progress', 'In Progress')[bool($recent_search_status)]#</span>
 	</div>
 
 
@@ -67,11 +63,7 @@
 	<div id="propers-search" class="section">
 		<h3>Find Propers Search:</h3>
 		<a id="propersearch" class="btn#if $find_propers_status# disabled#end if#" href="$sbRoot/manage/search-tasks/force-find-propers"><i class="sgicon-play"></i> Force</a>
-#if not $find_propers_status
-		Not in progress
-#else
-		In Progress
-#end if
+		<span id="propersearch-state">#echo ('Not in progress', 'In Progress')[bool($find_propers_status)]#</span>
 	</div>
 
 

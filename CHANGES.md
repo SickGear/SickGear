@@ -15,6 +15,7 @@
 * Add theme NoGlare: the dark theme with dark status colours and badges, and no bright fill behind text
 * Change episode NFO and TBN mark tips to name the file and say if it exists, not just Yes or No
 * Change the Shows menu to mark History, not a layout icon beside it, when a history layout page is open
+* Fix the recent and propers search Force buttons staying busy on the search tasks page after a search ends
 * Change the Shows menu to mark the find row on the add shows pages, and the find tips to read find the show
 
 
