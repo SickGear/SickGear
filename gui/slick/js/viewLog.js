@@ -8,7 +8,7 @@ $(function(){
 	var pane$ = $('#log-pane'), pane = pane$[0];
 	if (!pane)
 		return;
-	var cap = 2000, follow = !0, fresh = 0, source = null, thread = '', related = null, jumped = {},
+	var cap = 2000, lines = +pane$.data('lines') || 1000, follow = !0, fresh = 0, source = null, thread = '', related = null, jumped = {},
 		find = {text: '', only: !1, hits: [], at: -1},
 		offset = +pane$.data('offset'), level = pane$.data('level'), levelVar = pane$.data('level-var'),
 		follow$ = $('#log-follow'), wrap$ = $('#log-wrap'), count$ = $('#log-count'), state$ = $('#log-state'),
@@ -489,15 +489,20 @@ $(function(){
 			setFollow(!1);
 	});
 
-	// another level fills the pane again from the server and starts a new stream, no page load
-	$('#minLevel').on('change', function(){
-		level = $(this).val();
+	// the pane keeps at least the lines loaded, and room for new ones
+	cap = Math.max(cap, lines * 2);
+
+	// another level or count of lines fills the pane again from the server and starts a new stream, no page load
+	$('#minLevel, #log-lines').on('change', function(){
+		level = $('#minLevel').val();
+		lines = +$('#log-lines').val() || lines;
+		cap = Math.max(2000, lines * 2);
 		if (source){
 			source.close();
 			source = null;
 		}
 		state$.text('loading');
-		$.getJSON($.SickGear.Root + '/events/view-log-lines', {min_level: level})
+		$.getJSON($.SickGear.Root + '/events/view-log-lines', {min_level: level, max_lines: lines})
 			.done(function(data){
 				pane.innerHTML = data.html;
 				offset = data.offset;
@@ -509,7 +514,7 @@ $(function(){
 				showSources();
 				setFollow(!0);
 				refresh();
-				history.replaceState(null, '', '?' + levelVar + '=' + level);
+				history.replaceState(null, '', '?' + levelVar + '=' + level + (1000 === lines ? '' : '&max_lines=' + lines));
 				connect();
 			});
 	});

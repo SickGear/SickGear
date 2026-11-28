@@ -10985,20 +10985,34 @@ class EventLogs(MainHandler):
         return ''.join([self.entry_block(x) if not x.startswith('<span class="log-run">') else x
                         for x in blocks if x]), offset
 
+    # the counts of lines the page offers to load; the most keeps the page and the read of the log file small
+    log_line_counts = (500, 1000, 2500, 5000, 10000)
+
+    @classmethod
+    def log_line_count(cls, max_lines):
+        # type: (Any) -> int
+        """
+        :param max_lines: the count asked for, as a url gives it
+        :return: the count, at least the least and at most the most offered
+        """
+        return min(max(helpers.try_int(max_lines, 1000), cls.log_line_counts[0]), cls.log_line_counts[-1])
+
     def view_log(self, min_level=logger.MESSAGE, max_lines=1000):
 
         t = PageTemplate(web_handler=self, file='viewlogs.tmpl')
         t.submenu = self.error_logs_menu
 
         t.min_level = helpers.try_int(min_level, logger.MESSAGE)
+        t.max_lines = self.log_line_count(max_lines)
+        t.line_counts = self.log_line_counts
         # a value given in the url is a string
-        t.logLines, t.log_offset = self.log_page_html(t.min_level, helpers.try_int(max_lines, 1000))
+        t.logLines, t.log_offset = self.log_page_html(t.min_level, t.max_lines)
 
         return t.respond()
 
-    def view_log_lines(self, min_level=logger.MESSAGE):
-        # the entries of another level, for the page to fill its log pane again
-        html, offset = self.log_page_html(helpers.try_int(min_level, logger.MESSAGE))
+    def view_log_lines(self, min_level=logger.MESSAGE, max_lines=1000):
+        # the entries of another level or count, for the page to fill its log pane again
+        html, offset = self.log_page_html(helpers.try_int(min_level, logger.MESSAGE), self.log_line_count(max_lines))
         return json_dumps({'html': html, 'offset': offset})
 
 

@@ -32,6 +32,12 @@
 #end for
 
 	</select>
+	## the count of lines to load, the newest that many lines of the level
+	<select id="log-lines" class="form-control form-control-inline input-sm pull-right" aria-label="Lines to load" title="the count of the newest lines to load">
+#for $cur_count in $line_counts
+		<option value="$cur_count"#if $max_lines == $cur_count# selected="selected"#end if#>Load #echo '{:,}'.format($cur_count)# lines</option>
+#end for
+	</select>
     <div style="clear:right">FAQ: <a href="https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found" title="a common question for people here">Episode not found / Snatch failed</a></div>
 </div>
 
@@ -68,7 +74,7 @@
 	<span>Only the lines of the search and snatch of <span id="log-related-text"></span></span>
 	<button type="button" class="btn btn-xs" id="log-related-clear">Show all lines</button>
 </div>
-<pre id="log-pane" tabindex="0" aria-label="Log, newest line at the bottom" data-offset="$log_offset" data-level="$log_level" data-level-var="$log_level_var">$logLines</pre>
+<pre id="log-pane" tabindex="0" aria-label="Log, newest line at the bottom" data-offset="$log_offset" data-level="$log_level" data-level-var="$log_level_var" data-lines="$max_lines">$logLines</pre>
 
 <script src="$sbRoot/js/viewLog.js?v=$sbPID"></script>
 

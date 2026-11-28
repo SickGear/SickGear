@@ -5208,6 +5208,11 @@ pre{
 	background-color:currentColor
 }
 
+/* view log, the count of lines to load beside the level menu */
+#view-log #log-lines{
+	margin-right:8px
+}
+
 /* view log, the page fits a narrow window, its pane scrolls sideways, not the page */
 #view-log #content{
 	min-width:0
