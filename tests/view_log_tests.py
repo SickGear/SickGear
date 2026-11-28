@@ -290,15 +290,5 @@ class EntryBlockTests(unittest.TestCase):
         self.assertNotIn('log-snatch', html)
 
 
-class LineCountTests(unittest.TestCase):
-    """ the count of lines a page loads is one the page offers or held to the least and the most of them """
-
-    def test_counts(self):
-        self.assertEqual(2500, EventLogs.log_line_count('2500'))
-        self.assertEqual(500, EventLogs.log_line_count('50'))
-        self.assertEqual(10000, EventLogs.log_line_count(10 ** 7))
-        self.assertEqual(1000, EventLogs.log_line_count('many'))
-
-
 if '__main__' == __name__:
     unittest.main()

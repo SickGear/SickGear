@@ -34,12 +34,6 @@
 #end for
 
 	</select>
-	## the count of lines to load, the newest that many lines of the level
-	<select id="log-lines" class="form-control form-control-inline input-sm pull-right" aria-label="Lines to load" title="how many of the newest lines to show">
-#for $cur_count in $line_counts
-		<option value="$cur_count"#if $max_lines == $cur_count# selected="selected"#end if#>Load #echo '{:,}'.format($cur_count)# lines</option>
-#end for
-	</select>
     <div style="clear:right">FAQ: <a href="https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found" title="the question asked most">Episode not found / Snatch failed</a></div>
 </div>
 
@@ -83,7 +77,7 @@
 </div>
 <div id="log-window" class="grey-text" aria-live="polite"></div>
 <div id="log-pane-wrap">
-<pre id="log-pane" tabindex="0" aria-label="Log, newest line at the bottom" data-offset="$log_offset" data-level="$log_level" data-level-var="$log_level_var" data-lines="$max_lines" data-at-start="#echo ('', '1')[$log_at_start]#" data-day="$log_day">$logLines</pre>
+<pre id="log-pane" tabindex="0" aria-label="Log, newest line at the bottom" data-offset="$log_offset" data-level="$log_level" data-level-var="$log_level_var" data-at-start="#echo ('', '1')[$log_at_start]#" data-day="$log_day">$logLines</pre>
 <div id="log-nav" role="group" aria-label="Move in the log">
 	<button type="button" class="btn btn-xs" id="log-nav-top" title="go to the start of the log" aria-label="First line"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 3h10M4 11l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 	<button type="button" class="btn btn-xs" id="log-nav-prev" title="previous event" aria-label="Start of the event before"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>

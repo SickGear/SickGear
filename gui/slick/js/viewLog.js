@@ -10,7 +10,7 @@ $(function(){
 	var pane$ = $('#log-pane'), pane = pane$[0];
 	if (!pane)
 		return;
-	var cap = 2000, lines = +pane$.data('lines') || 1000, follow = !0, fresh = 0, source = null, thread = '', jumped = {},
+	var cap = 3000, follow = !0, fresh = 0, source = null, thread = '', jumped = {},
 		find = {text: '', only: !1, hits: [], at: -1},
 		offset = +pane$.data('offset'), level = pane$.data('level'), levelVar = pane$.data('level-var'),
 		follow$ = $('#log-follow'), wrap$ = $('#log-wrap'), count$ = $('#log-count'), state$ = $('#log-state'),
@@ -906,7 +906,7 @@ $(function(){
 	// --- tips: the titles of the controls of this view as qtips, each made when the pointer is first over it, so a
 	// button added later, as on a snatch row, has one too; under the bar, left of the buttons over the pane
 	$(document).on('mouseenter', '#log-bar [title], #log-related [title], #log-nav [title], #log-pane .log-related-btn[title],'
-		+ ' #log-lines[title], .h2footer a[title]', function(){
+		+ ' .h2footer a[title]', function(){
 		var el$ = $(this);
 		if (el$.data('qtip'))
 			return;
@@ -1050,8 +1050,6 @@ $(function(){
 			userAt = Date.now();
 	});
 
-	// the pane holds the lines loaded, and room for older ones
-	cap = Math.max(3000, lines);
 
 	// the newest lines of the level and count fill the pane again from the server and start a new stream, no page load
 	function reload(){
@@ -1060,7 +1058,7 @@ $(function(){
 			source = null;
 		}
 		state$.text('loading');
-		$.getJSON(root + '/events/view-log-lines', {min_level: level, max_lines: lines})
+		$.getJSON(root + '/events/view-log-lines', {min_level: level})
 			.done(function(data){
 				pane.innerHTML = data.html;
 				offset = data.offset;
@@ -1075,19 +1073,17 @@ $(function(){
 				setFollow(!0);
 				refresh();
 				markEvents();
-				history.replaceState(null, '', '?' + levelVar + '=' + level + (1000 === lines ? '' : '&max_lines=' + lines));
+				history.replaceState(null, '', '?' + levelVar + '=' + level);
 				connect();
 			});
 	}
 
-	$('#minLevel, #log-lines').on('change', function(){
+	$('#minLevel').on('change', function(){
 		level = $('#minLevel').val();
-		lines = +$('#log-lines').val() || lines;
-		cap = Math.max(3000, lines);
 		if (flow.on){
 			flow.sig = '';
 			loadFlow(!1);
-			history.replaceState(null, '', '?' + levelVar + '=' + level + (1000 === lines ? '' : '&max_lines=' + lines));
+			history.replaceState(null, '', '?' + levelVar + '=' + level);
 		} else
 			reload();
 	});
