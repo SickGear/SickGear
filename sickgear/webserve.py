@@ -8335,6 +8335,13 @@ class ManageSearch(Manage):
         return t.respond()
 
     @staticmethod
+    def search_state():
+        # the state of the recent and propers searches, for the page to set its Force buttons when one ends
+        search_queue = sickgear.search_queue_scheduler.action
+        return json_dumps({'recent': search_queue.is_recentsearch_in_progress(),
+                           'propers': search_queue.is_propersearch_in_progress()})
+
+    @staticmethod
     def remove_from_search_queue(to_remove=None):
         if not to_remove:
             return json_dumps({'error': 'nothing to do'})
