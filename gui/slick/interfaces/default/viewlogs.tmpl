@@ -27,22 +27,25 @@
 #set void = $levels.sort(key=lambda x: $reverseNames[$x])
 
 ## the log pane scrolls on its own, not the page; new lines are pushed to it and it follows them at the bottom
-## the bar: follow and wrap; find, its steps, the count and only the lines that match; a source; the jumps to the errors,
-## warnings and snatches shown; the line count and state. Under it the note of the event flows whose lines alone are
-## shown, and the window of the log file the events are from
+## the bar in groups: live, follow and wrap; find, its steps, the count and only the lines that match; filter, the
+## level, the event flows and a source; the jumps to the errors, warnings, snatches and events shown; the line count
+## and state; the download of the log and the FAQ. Under it the note of the event flows whose lines alone are shown,
+## and what the event index covers
 <div id="log-bar" role="toolbar" aria-label="Log view">
-	<span class="log-bar-group">
+	<span class="log-bar-group log-bar-live">
 		<button type="button" class="btn btn-xs" id="log-follow" aria-pressed="true" title="pause or follow new lines">Pause</button>
 		<button type="button" class="btn btn-xs" id="log-wrap" aria-pressed="false" title="wrap long lines, or scroll sideways">Wrap</button>
 	</span>
 	<span class="log-bar-group log-bar-find" role="search">
 		<input type="search" id="log-find" class="form-control input-sm" placeholder="Find" aria-label="Find in the log, Enter for the next, Shift+Enter for the one before, Esc clears" autocomplete="off" spellcheck="false">
-		<button type="button" class="btn btn-xs" id="log-find-prev" title="previous match (Shift+Enter)" disabled>Previous</button>
-		<button type="button" class="btn btn-xs" id="log-find-next" title="next match (Enter)" disabled>Next</button>
+		<span class="log-step">
+			<button type="button" class="btn btn-xs" id="log-find-prev" title="previous match (Shift+Enter)" aria-label="Previous match" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M10 4l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+			<button type="button" class="btn btn-xs" id="log-find-next" title="next match (Enter)" aria-label="Next match" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+		</span>
 		<span id="log-find-count" class="grey-text" aria-live="polite"></span>
 		<label class="log-find-only"><input type="checkbox" id="log-find-only"> only matches</label>
 	</span>
-	<span class="log-bar-group">
+	<span class="log-bar-group log-bar-filter">
 		<select name="minLevel" id="minLevel" class="form-control input-sm" aria-label="Lowest level shown">
 #set $level_count = len($levels)
 #for $level in $levels
@@ -51,20 +54,18 @@
 			<option value="$reverseNames[$level]"#if $log_level == $reverseNames[$level]# selected="selected" class="selected"#end if#>$level_text</option>
 #end for
 		</select>
-	</span>
-	<span class="log-bar-group log-bar-events">
-		<select id="log-event" multiple aria-label="Show the lines of event flows, any kinds of event and single events, a download, a processing or a notification"></select>
-	</span>
-	<span class="log-bar-group">
+		<span class="log-bar-events">
+			<select id="log-event" multiple aria-label="Show the lines of event flows, any kinds of event and single events, a download, a processing or a notification"></select>
+		</span>
 		<select id="log-source" class="form-control input-sm" aria-label="Show the lines of one source"></select>
 	</span>
-	<span class="log-bar-group">
+	<span class="log-bar-group log-bar-jumps">
 		<button type="button" class="btn btn-xs log-jump log-jump-error" id="log-errors" title="go to the next error" hidden></button>
 		<button type="button" class="btn btn-xs log-jump log-jump-warning" id="log-warnings" title="go to the next warning" hidden></button>
 		<button type="button" class="btn btn-xs log-jump log-jump-snatch" id="log-snatches" title="go to the next snatch" hidden></button>
 		<button type="button" class="btn btn-xs log-jump log-jump-anchor" id="log-anchors" title="go to the next picked event" hidden></button>
 	</span>
-	<span class="log-bar-group">
+	<span class="log-bar-group log-bar-status">
 		<span id="log-count" class="grey-text"></span>
 		<span id="log-state" class="grey-text" aria-live="polite"></span>
 		<button type="button" class="btn btn-xs" id="log-retry" hidden>Retry</button>
@@ -82,10 +83,10 @@
 <div id="log-pane-wrap">
 <pre id="log-pane" tabindex="0" aria-label="Log, newest line at the bottom" data-offset="$log_offset" data-level="$log_level" data-level-var="$log_level_var" data-at-start="#echo ('', '1')[$log_at_start]#" data-day="$log_day">$logLines</pre>
 <div id="log-nav" role="group" aria-label="Move in the log">
-	<button type="button" class="btn btn-xs" id="log-nav-top" title="go to the start of the log" aria-label="First line"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 3h10M4 11l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-	<button type="button" class="btn btn-xs" id="log-nav-prev" title="previous event" aria-label="Start of the event before"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-	<button type="button" class="btn btn-xs" id="log-nav-next" title="next event" aria-label="Start of the next event"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-	<button type="button" class="btn btn-xs" id="log-nav-bottom" title="go to the newest line and follow" aria-label="Last line"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 13h10M4 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+	<button type="button" class="btn btn-xs" id="log-nav-top" title="go to the start of the log" aria-label="Go to the start of the log"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 3h10M4 11l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+	<button type="button" class="btn btn-xs" id="log-nav-prev" title="previous event" aria-label="Previous event"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+	<button type="button" class="btn btn-xs" id="log-nav-next" title="next event" aria-label="Next event"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+	<button type="button" class="btn btn-xs" id="log-nav-bottom" title="go to the newest line and follow" aria-label="Go to the newest line and follow"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 13h10M4 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 </div>
 </div>
 

@@ -5312,9 +5312,35 @@ pre{
 	overflow-wrap:anywhere
 }
 
+/* the groups of the bar, apart from each other more than their parts are */
+#log-bar{
+	column-gap:28px
+}
+
+/* the filter group takes the room the bar has left, the events menu the most of it */
+#log-bar .log-bar-filter{
+	flex:1 1 420px
+}
+
 #log-bar .log-bar-events{
-	flex:1 1 260px;
-	max-width:min(520px, 100%)
+	flex:1 1 220px;
+	min-width:0;
+	max-width:520px
+}
+
+/* the steps of find, two chevrons side by side as the buttons over the pane */
+#log-bar .log-step{
+	display:inline-flex;
+	gap:2px
+}
+
+#log-bar .log-step .btn{
+	display:inline-flex;
+	align-items:center;
+	justify-content:center;
+	width:28px;
+	height:24px;
+	padding:0
 }
 
 #log-bar .log-bar-events .select2-container{
