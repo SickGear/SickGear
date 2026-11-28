@@ -754,7 +754,7 @@ $(function(){
 		el.classList.remove('log-flash');
 		void el.offsetWidth;
 		el.classList.add('log-flash');
-		btn.title = (i + 1) + ' of ' + all.length + ', click for the next';
+		setTip(btn, (i + 1) + ' of ' + all.length + ', click for the next');
 	}
 
 	// --- the buttons over the pane: its first and last line, and the start of the event before or after the top of the
@@ -887,6 +887,31 @@ $(function(){
 			}));
 		});
 		showNav();
+	}
+
+	// --- tips: the titles of the controls of this view as qtips, each made when the pointer is first over it, so a
+	// button added later, as on a snatch row, has one too; under the bar, left of the buttons over the pane
+	$(document).on('mouseenter', '#log-bar [title], #log-related [title], #log-nav [title], #log-pane .log-related-btn[title],'
+		+ ' #log-lines[title], .h2footer a[title]', function(){
+		var el$ = $(this);
+		if (el$.data('qtip'))
+			return;
+		var side = !!this.closest('#log-nav');
+		el$.qtip({
+			content: {attr: 'title'},
+			show: {solo: !0, ready: !0},
+			position: {viewport: $(window), my: side ? 'right center' : 'top center', at: side ? 'left center' : 'bottom center'},
+			style: {classes: 'qtip-dark qtip-rounded qtip-shadow'}
+		});
+	});
+
+	// a tip that changes, in its qtip once it has one, else in the title it is made from
+	function setTip(el, text){
+		var api = $(el).data('qtip');
+		if (api)
+			api.set('content.text', text);
+		else
+			el.title = text;
 	}
 
 	$.each(jumps, function(kind, btn$){
