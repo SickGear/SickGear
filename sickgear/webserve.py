@@ -3510,6 +3510,7 @@ class Home(MainHandler):
             if sql_l:
                 with db.DBConnection() as sg_db:
                     sg_db.mass_action(sql_l)
+                sickgear.MEMCACHE['history_tab'] = History.menu_tab(sickgear.MEMCACHE['history_tab_limit'])
 
         if WANTED == status:
             season_list = ''
@@ -8550,14 +8551,23 @@ class History(MainHandler):
         result = []
         with db.DBConnection(row_type='dict') as sg_db:  # type: db.DBConnection
             history_detailed, history_compact = cls.query_history(sg_db)
-        dedupe = set()
-        for item in history_compact:
-            if item.get('tvid_prodid') not in dedupe:
-                dedupe.add(item.get('tvid_prodid'))
-                item['show_name'] = abbr_showname(item['show_name'])
-                result += [item]
-                if limit == len(result):
-                    break
+            dedupe = set()
+            for item in history_compact:
+                if item.get('tvid_prodid') not in dedupe:
+                    dedupe.add(item.get('tvid_prodid'))
+                    item['show_name'] = abbr_showname(item['show_name'])
+                    # the menu icon is the episode status, a status set by hand writes no history, e.g. snatched to
+                    # downloaded, a status that is neither snatched nor downloaded keeps the icon of the history
+                    item['status'] = item['actions'][0]['action']
+                    ep_status = sg_db.select(
+                        'SELECT status FROM tv_episodes WHERE indexer = ? AND showid = ? AND season = ? AND episode = ?',
+                        [item['indexer'], item['show_id'], item['season'], item['episode']])
+                    if ep_status and Quality.split_composite_status(ep_status[0]['status'])[0] \
+                            in SNATCHED_ANY + [FAILED, DOWNLOADED, ARCHIVED]:
+                        item['status'] = ep_status[0]['status']
+                    result += [item]
+                    if limit == len(result):
+                        break
         return result
 
     @private_call
