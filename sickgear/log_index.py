@@ -535,6 +535,21 @@ class LogIndex(object):
                 listed.append(item)
             return dict(gen=self.gen, events=listed[:most], listed=len(listed), counts=counts, window=window)
 
+    def flow_lines(self, event_id):
+        # type: (int) -> Dict[int, List]
+        """
+        :return: the lines of the flow of an event and of the events it links to, as a snatch and the processing of its file
+        """
+        todo, flows, lines = [event_id], set(), {}
+        while todo:
+            cur_id = todo.pop()
+            if cur_id in flows or cur_id not in self.events:
+                continue
+            flows.add(cur_id)
+            lines.update(self.events[cur_id]['lines'])
+            todo.extend(self.events[cur_id]['links'])
+        return lines
+
     def flow_for(self, page='', share=0.0, ids=(), kinds=(), most=5000, sig=''):
         # type: (str, float, Any, Any, int, str) -> Dict
         """
@@ -543,7 +558,7 @@ class LogIndex(object):
         :param most: the most lines to give, the newest
         :param sig: the sig of the lines the page has, the same gives no lines
         :return: the lines of the flows of the events picked and of each event of a kind picked, in file order, each line
-        as its offset, text and if it is the line of a picked event
+        as its offset, text, if it is the line of a picked event, and if it is the first line of the flow of one
         """
         with self.lock:
             self.touch(page, share)
@@ -554,16 +569,12 @@ class LogIndex(object):
                 picked = set(i for i in ids if i in self.events and i >= window['start'])
                 picked.update(i for i, e in self.events.items() if i >= window['start'] and (
                     self.key_of(e) in kinds or ('fail' in kinds and e['fail'])))
-                todo, flows = list(picked), set()
-                while todo:
-                    cur_id = todo.pop()
-                    if cur_id in flows or cur_id not in self.events:
-                        continue
-                    flows.add(cur_id)
-                    todo.extend(self.events[cur_id]['links'])
-                lines = {}
-                for cur_id in flows:
-                    lines.update(self.events[cur_id]['lines'])
+                lines, starts = {}, set()
+                for cur_id in picked:
+                    flow = self.flow_lines(cur_id)
+                    # the first line of the flow of each event picked, for the page to step through
+                    starts.add(min(flow))
+                    lines.update(flow)
                 offsets = sorted(lines)
                 new_sig = hashlib.md5(('%s|%s|%s|%s|%s' % (
                     self.head, self.index_start, sorted(picked), len(offsets), offsets and lines[offsets[-1]][R_END])
@@ -582,7 +593,7 @@ class LogIndex(object):
                     rec = lines[cur_offset]
                     fh.seek(cur_offset)
                     result.append((cur_offset, fh.read(rec[R_END] - cur_offset).decode('utf-8', 'replace'),
-                                   cur_offset in picked))
+                                   cur_offset in picked, cur_offset in starts))
             return dict(sig=new_sig, lines=result, total=total, shown=len(result), events=len(picked), window=window)
 
 

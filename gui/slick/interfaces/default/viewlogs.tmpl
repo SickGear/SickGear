@@ -82,7 +82,15 @@
 	<button type="button" class="btn btn-xs" id="log-related-clear">Show all lines</button>
 </div>
 <div id="log-window" class="grey-text" aria-live="polite"></div>
+<div id="log-pane-wrap">
 <pre id="log-pane" tabindex="0" aria-label="Log, newest line at the bottom" data-offset="$log_offset" data-level="$log_level" data-level-var="$log_level_var" data-lines="$max_lines">$logLines</pre>
+<div id="log-nav" role="group" aria-label="Move in the log">
+	<button type="button" class="btn btn-xs" id="log-nav-top" title="the first line" aria-label="First line"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 3h10M4 11l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+	<button type="button" class="btn btn-xs" id="log-nav-prev" title="the start of the event before" aria-label="Start of the event before"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+	<button type="button" class="btn btn-xs" id="log-nav-next" title="the start of the next event" aria-label="Start of the next event"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+	<button type="button" class="btn btn-xs" id="log-nav-bottom" title="the last line, and follow new lines" aria-label="Last line"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 13h10M4 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+</div>
+</div>
 
 <script src="$sbRoot/js/viewLog.js?v=$sbPID"></script>
 

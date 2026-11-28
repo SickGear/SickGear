@@ -5329,6 +5329,46 @@ pre{
 	display:none
 }
 
+/* the buttons over the pane to move to its first and last line, and to the start of an event */
+#log-pane-wrap{
+	position:relative
+}
+
+#log-nav{
+	position:absolute;
+	right:24px;
+	bottom:24px;
+	display:flex;
+	flex-direction:column;
+	gap:4px;
+	opacity:0.6;
+	transition:opacity 0.15s
+}
+
+#log-nav:hover,
+#log-nav:focus-within{
+	opacity:1
+}
+
+#log-nav .btn{
+	display:flex;
+	align-items:center;
+	justify-content:center;
+	width:30px;
+	height:26px;
+	padding:0
+}
+
+#log-nav .btn[disabled]{
+	opacity:0.35
+}
+
+@media (prefers-reduced-motion:reduce){
+	#log-nav{
+		transition:none
+	}
+}
+
 /* the line of an event picked in the events menu */
 #log-pane .log-anchor{
 	box-shadow:inset 3px 0 0 var(--log-source)

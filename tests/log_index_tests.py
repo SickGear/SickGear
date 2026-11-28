@@ -71,7 +71,7 @@ class LogIndexTests(unittest.TestCase):
 
     def flow(self, **kw):
         result = self.index.flow_for(**kw)
-        return [t.split(' :: ', 1)[-1].strip() for _, t, _ in result['lines']], result
+        return [x[1].split(' :: ', 1)[-1].strip() for x in result['lines']], result
 
     def event(self, key, text_part=''):
         return next(e for e in self.events()['events'] if e['key'] == key and text_part in e['text'])
@@ -128,8 +128,17 @@ class LogIndexTests(unittest.TestCase):
         self.assertEqual(len(set(both)), len(both))
         self.assertEqual(alone, both)
         self.assertEqual(2, result['events'])
-        anchors = [t for _, t, a in result['lines'] if a]
+        anchors = [x[1] for x in result['lines'] if x[2]]
         self.assertEqual(2, len(anchors))
+        # the first line of the flow of each, the snatch and the notification share the search start
+        starts = [x[1].split(' :: ', 1)[-1].strip() for x in result['lines'] if x[3]]
+        self.assertEqual(['Beginning recent search for episodes'], starts)
+
+    def test_flow_starts(self):
+        self.write(SNATCH + PROCESS)
+        _, result = self.flow(ids=[self.event('snatch')['id'], self.event('process-fail')['id']])
+        starts = [x[1].split(' :: ', 1)[-1].strip() for x in result['lines'] if x[3]]
+        self.assertEqual(['Beginning recent search for episodes', f'Processing... {BAD}\\{BAD}.mkv'], starts)
 
     def test_kind_picks_and_new_lines(self):
         self.write(SNATCH)
@@ -217,7 +226,7 @@ class LogIndexTests(unittest.TestCase):
         self.write(SNATCH + PROCESS.replace(
             '.. Post Processing Failed\n', '.. Post Processing Failed\nTraceback (most recent call last):\n  File "x"\n'))
         _, result = self.flow(ids=[self.event('process-fail')['id']])
-        self.assertTrue(any('Traceback' in t for _, t, _ in result['lines']))
+        self.assertTrue(any('Traceback' in x[1] for x in result['lines']))
 
 
 if '__main__' == __name__:

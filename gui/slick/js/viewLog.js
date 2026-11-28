@@ -63,6 +63,8 @@ $(function(){
 	function showState(){
 		if (source)
 			state$.text(follow ? 'live' : (fresh ? fresh + ' new' : 'paused'));
+		// another word can wrap the bar to more rows, the pane takes what is left
+		fit();
 	}
 
 	function setFollow(on){
@@ -177,6 +179,7 @@ $(function(){
 			toBottom();
 		else if (!keepView && find.hits.length)
 			step(1);
+		showNavSoon();
 	}
 
 	// --- sources: the threads in the pane, the busiest first, the one picked kept
@@ -338,11 +341,14 @@ $(function(){
 					showWindow();
 					if (flow.on)
 						loadFlow(!0);
+					else
+						markEvents();
 					return;
 				}
 				flow.gen = data.gen;
 				if (fillMenu(data))
 					measure(began);
+				markEvents();
 				if (flow.on)
 					loadFlow(!force);
 			});
@@ -522,6 +528,94 @@ $(function(){
 		btn.title = (i + 1) + ' of ' + all.length + ', click for the next';
 	}
 
+	// --- the buttons over the pane: its first and last line, and the start of the event before or after the top of the
+	// view; with events picked, the first line of the flow of each, else the line of each event the server index has
+	function eventStarts(){
+		return shown(flow.on ? '.log-flow-start' : '.log-event-line');
+	}
+
+	// the event before or after the line at the top of the view, put at the top
+	function eventFrom(by){
+		var all = eventStarts(), top = pane.getBoundingClientRect().top, found = null;
+		for (var i = 0; i < all.length; i++){
+			var y = all[i].getBoundingClientRect().top - top;
+			if (0 < by && 6 < y){
+				found = all[i];
+				break;
+			}
+			if (0 > by && -6 > y)
+				found = all[i];
+		}
+		return found;
+	}
+
+	function stepEvent(by){
+		var el = eventFrom(by);
+		if (!el)
+			return;
+		setFollow(!1);
+		pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+		el.classList.remove('log-flash');
+		void el.offsetWidth;
+		el.classList.add('log-flash');
+		showNav();
+	}
+
+	var navTop$ = $('#log-nav-top'), navPrev$ = $('#log-nav-prev'), navNext$ = $('#log-nav-next'),
+		navBottom$ = $('#log-nav-bottom'), navFrame = 0;
+	function showNav(){
+		navFrame = 0;
+		navTop$.prop('disabled', 0 >= pane.scrollTop);
+		navBottom$.prop('disabled', atBottom() && follow);
+		navPrev$.prop('disabled', !eventFrom(-1));
+		navNext$.prop('disabled', !eventFrom(1));
+	}
+
+	function showNavSoon(){
+		if (!navFrame)
+			navFrame = requestAnimationFrame(showNav);
+	}
+
+	navTop$.on('click', function(){
+		setFollow(!1);
+		pane.scrollTop = 0;
+		showNav();
+	});
+	navBottom$.on('click', function(){
+		setFollow(!0);
+		showNav();
+	});
+	navPrev$.on('click', function(){
+		stepEvent(-1);
+	});
+	navNext$.on('click', function(){
+		stepEvent(1);
+	});
+
+	// the lines of the live log that are events of the index, found by their time and text
+	function markEvents(){
+		if (flow.on)
+			return;
+		var at = {}, always = [];
+		$.each(flow.events, function(id, ev){
+			// a link in a line is masked in the pane, the text before it is enough
+			var text = ev.text.replace(/\.\.\.$/, '').split(/https?:/)[0];
+			// the same failure again is one item of the menu, each of its lines is an event
+			if (1 < ev.times)
+				always.push(text);
+			else
+				(at[ev.time] = at[ev.time] || []).push(text);
+		});
+		Array.prototype.forEach.call(entries(), function(el){
+			var t = el.querySelector('.log-time'), texts = (t && at[t.textContent.replace(/\s+/, ' ')] || []).concat(always),
+				text = el.textContent.split('\n')[0];
+			el.classList.toggle('log-event-line', texts.some(function(x){
+				return -1 !== text.indexOf(x);
+			}));
+		});
+		showNav();
+	}
+
 	$.each(jumps, function(kind, btn$){
 		btn$.on('click', function(){
 			jump(kind, this);
@@ -617,6 +711,7 @@ $(function(){
 	retry$.on('click', connect);
 
 	pane$.on('scroll', function(){
+		showNavSoon();
 		var bottom = atBottom();
 		if (bottom && !follow)
 			setFollow(!0);
@@ -644,6 +739,7 @@ $(function(){
 				showSources();
 				setFollow(!0);
 				refresh();
+				markEvents();
 				history.replaceState(null, '', '?' + levelVar + '=' + level + (1000 === lines ? '' : '&max_lines=' + lines));
 				connect();
 			});

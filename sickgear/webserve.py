@@ -11023,7 +11023,7 @@ class EventLogs(MainHandler):
     def view_log_flow(self, page='', share=0, ids='', kinds='', min_level=logger.MESSAGE, most=5000, sig=''):
         """
         the lines of the flows of the events picked on the page and of each event of a kind picked, each a block of the
-        pane with its offset, the line of a picked event marked
+        pane with its offset, the line of a picked event and the first line of each flow marked
         """
         data = log_index.index.flow_for(
             page, helpers.try_float(share), [helpers.try_int(x, -1) for x in ids.split(',') if x],
@@ -11032,11 +11032,11 @@ class EventLogs(MainHandler):
             return json_dumps(data)
         min_level = helpers.try_int(min_level, logger.MESSAGE)
         html = []
-        for cur_offset, cur_text, cur_picked in data.pop('lines'):
+        for cur_offset, cur_text, cur_picked, cur_start in data.pop('lines'):
             for cur_entry in self.log_entries(cur_text.splitlines(True), min_level):
                 html.append(self.entry_block(self.entry_html(cur_entry)).replace(
-                    '<span class="log-entry', '<span data-offset="%s" class="log-entry%s' % (
-                        cur_offset, ('', ' log-anchor')[cur_picked]), 1))
+                    '<span class="log-entry', '<span data-offset="%s" class="log-entry%s%s' % (
+                        cur_offset, ('', ' log-anchor')[cur_picked], ('', ' log-flow-start')[cur_start]), 1))
         data['html'] = ''.join(html)
         return json_dumps(data)
 
