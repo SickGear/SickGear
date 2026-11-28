@@ -14,6 +14,7 @@ $(function(){
 		find = {text: '', only: !1, hits: [], at: -1},
 		offset = +pane$.data('offset'), level = pane$.data('level'), levelVar = pane$.data('level-var'),
 		follow$ = $('#log-follow'), wrap$ = $('#log-wrap'), count$ = $('#log-count'), state$ = $('#log-state'),
+		fresh$ = $('#log-fresh'),
 		retry$ = $('#log-retry'), find$ = $('#log-find'), findOnly$ = $('#log-find-only'), findCount$ = $('#log-find-count'),
 		findPrev$ = $('#log-find-prev'), findNext$ = $('#log-find-next'), source$ = $('#log-source'),
 		related$ = $('#log-related'), relatedText$ = $('#log-related-text'), relatedKind$ = $('#log-related-kind'),
@@ -59,11 +60,36 @@ $(function(){
 		return n + ' ' + word + (1 === n ? '' : ('h' === word.slice(-1) ? 'es' : 's'));
 	}
 
+	// the live region says only a change of state, live, paused or a failure; the count of new lines and a load are
+	// beside it, not read out each time; with event flows picked, new lines are watched for new events
 	function showState(){
-		if (source)
-			state$.text(follow ? 'live' : (fresh ? fresh + ' new' : 'paused'));
+		if (source && !failedWhat){
+			var word = follow ? (flow.on ? 'watching for new events' : 'live') : 'paused';
+			if (state$.text() !== word)
+				state$.text(word);
+			fresh$.text(!follow && fresh ? fresh + ' new' : '');
+		}
 		// another word can wrap the bar to more rows, the pane takes what is left
 		fit();
+	}
+
+	// a request that failed: the state says so and Retry asks again; the next answer of that kind clears it
+	var failedWhat = '', retryFn = null;
+	function failed(what, again){
+		failedWhat = what;
+		retryFn = again;
+		fresh$.text('');
+		state$.text('couldn\'t load ' + what);
+		retry$.prop('hidden', !1);
+	}
+
+	function loaded(what){
+		if (failedWhat !== what)
+			return;
+		failedWhat = '';
+		retryFn = null;
+		retry$.prop('hidden', !0);
+		showState();
 	}
 
 	function setFollow(on){
@@ -342,7 +368,14 @@ $(function(){
 	function loadEvents(force){
 		var asked = ++flow.asked;
 		$.getJSON(root + '/events/view-log-events', {gen: force ? '' : flow.gen})
+			.fail(function(){
+				if (asked === flow.asked)
+					failed('the events', function(){
+						loadEvents(!0);
+					});
+			})
 			.done(function(data){
+				loaded('the events');
 				if (asked !== flow.asked)
 					return;
 				flow.cover = data.cover;
@@ -386,7 +419,13 @@ $(function(){
 		});
 		$.getJSON(root + '/events/view-log-flow', {ids: ids.join(','), kinds: kinds.join(','), min_level: level,
 			sig: keep ? flow.sig : '', most: Math.min(cap, 2000)})
+			.fail(function(){
+				failed('the event lines', function(){
+					loadFlow(!1);
+				});
+			})
 			.done(function(data){
+				loaded('the event lines');
 				if (!flow.on || (keep && !view.live))
 					return;
 				flow.cover = data.cover;
@@ -602,9 +641,13 @@ $(function(){
 		if (view.busy || view.atStart || !first)
 			return;
 		view.busy = !0;
-		state$.text('loading');
+		fresh$.text('loading');
 		var began = performance.now();
-		fetchPage({before: offsetOf(first)}).always(function(){
+		fetchPage({before: offsetOf(first)}).fail(function(){
+			failed('older lines', older);
+		}).done(function(){
+			loaded('older lines');
+		}).always(function(){
 			view.busy = !1;
 			showState();
 		}).done(function(data){
@@ -637,9 +680,13 @@ $(function(){
 		if (view.busy || view.live || !last)
 			return;
 		view.busy = !0;
-		state$.text('loading');
+		fresh$.text('loading');
 		var began = performance.now();
-		fetchPage({after: offsetOf(last)}).always(function(){
+		fetchPage({after: offsetOf(last)}).fail(function(){
+			failed('newer lines', newer);
+		}).done(function(){
+			loaded('newer lines');
+		}).always(function(){
 			view.busy = !1;
 			showState();
 		}).done(function(data){
@@ -668,9 +715,15 @@ $(function(){
 		if (view.busy)
 			return;
 		view.busy = !0;
-		state$.text('loading');
+		fresh$.text('loading');
 		var began = performance.now();
-		fetchPage(params).always(function(){
+		fetchPage(params).fail(function(){
+			failed('the lines', function(){
+				jumpTo(params, then);
+			});
+		}).done(function(){
+			loaded('the lines');
+		}).always(function(){
 			view.busy = !1;
 			showState();
 		}).done(function(data){
@@ -1046,7 +1099,15 @@ $(function(){
 			setWrap(!0);
 	} catch (e) {}
 
-	retry$.on('click', connect);
+	// Retry asks again for what failed, or opens the stream of new lines again
+	retry$.on('click', function(){
+		var again = retryFn || connect;
+		failedWhat = '';
+		retryFn = null;
+		retry$.prop('hidden', !0);
+		showState();
+		again();
+	});
 
 	pane$.on('scroll', function(){
 		showNavSoon();
@@ -1083,7 +1144,11 @@ $(function(){
 		}
 		state$.text('loading');
 		$.getJSON(root + '/events/view-log-lines', {min_level: level})
+			.fail(function(){
+				failed('the log', reload);
+			})
 			.done(function(data){
+				loaded('the log');
 				pane.innerHTML = data.html;
 				offset = data.offset;
 				view.day = data.day;

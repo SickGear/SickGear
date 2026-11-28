@@ -68,6 +68,7 @@
 	<span class="log-bar-group log-bar-status">
 		<span id="log-count" class="grey-text"></span>
 		<span id="log-state" class="grey-text" aria-live="polite"></span>
+		<span id="log-fresh" class="grey-text"></span>
 		<button type="button" class="btn btn-xs" id="log-retry" hidden>Retry</button>
 	</span>
 	<span class="log-bar-group log-bar-end">
@@ -81,7 +82,7 @@
 </div>
 <div id="log-window" class="grey-text" aria-live="polite"></div>
 <div id="log-pane-wrap">
-<pre id="log-pane" tabindex="0" aria-label="Log, newest line at the bottom" data-offset="$log_offset" data-level="$log_level" data-level-var="$log_level_var" data-at-start="#echo ('', '1')[$log_at_start]#" data-day="$log_day">$logLines</pre>
+<pre id="log-pane" tabindex="0" role="log" aria-live="off" aria-label="Log, newest line at the bottom" data-offset="$log_offset" data-level="$log_level" data-level-var="$log_level_var" data-at-start="#echo ('', '1')[$log_at_start]#" data-day="$log_day">$logLines</pre>
 <div id="log-nav" role="group" aria-label="Move in the log">
 	<button type="button" class="btn btn-xs" id="log-nav-top" title="go to the start of the log" aria-label="Go to the start of the log"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 3h10M4 11l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 	<button type="button" class="btn btn-xs" id="log-nav-prev" title="previous event" aria-label="Previous event"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
