@@ -185,7 +185,32 @@ $(function(){
 	}
 
 	// all that is shown is worked out again, after a find or source change, or a refill
+	// the divider before the first line of today after lines of yesterday, their offsets are below 0; the view stays on
+	// the same lines when it goes in above them
+	function markDay(){
+		var old = pane.querySelector('.log-day'), prev = null, at = null;
+		Array.prototype.some.call(pane.querySelectorAll('.log-entry[data-offset]'), function(el){
+			var off = +el.getAttribute('data-offset');
+			if (0 <= off && prev && 0 > +prev.getAttribute('data-offset'))
+				at = el;
+			prev = el;
+			return 0 <= off;
+		});
+		if (old && old.nextElementSibling === at)
+			return;
+		var top = pane.getBoundingClientRect().top, height = pane.scrollHeight;
+		if (old)
+			old.parentNode.removeChild(old);
+		if (at){
+			var above = at.getBoundingClientRect().top < top;
+			at.insertAdjacentHTML('beforebegin', '<span class="log-run log-day"><span>Start of today\'s log</span></span>');
+			if (above && !follow)
+				pane.scrollTop += pane.scrollHeight - height;
+		}
+	}
+
 	function refresh(keepView){
+		markDay();
 		unmark(pane);
 		filter(entries());
 		mark(shown());
@@ -523,6 +548,7 @@ $(function(){
 
 	// new lines in the pane get what the others have: buttons, the source and find, the counts and marks
 	function settle(nodes){
+		markDay();
 		var els = nodes.filter(function(n){
 			return 1 === n.nodeType && n.classList.contains('log-entry');
 		});

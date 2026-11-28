@@ -5391,6 +5391,11 @@ pre{
 	display:none
 }
 
+/* the start of today after lines of yesterday, also when a filter hides the restarts */
+#log-pane.log-filtered .log-run.log-day{
+	display:flex
+}
+
 /* the colours of a level, a snatch and the parts of a line start, light theme; the dark theme sets its own */
 #log-bar,
 #log-related,
