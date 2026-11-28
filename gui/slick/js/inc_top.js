@@ -91,7 +91,10 @@ $(function(){
 	if (-1 !== tailloc.indexOf('view-show')){
 		tailloc = location.href.replace(/.*\/([^\/]+)\/?$/, '$1');
 	}
-	if (!activemenu$.find('a[href$="' + tailloc + '/"]').addClass('active').length)
+	// the add shows page and its find page mark the find row, it has no href, and every add shows link holds /add-shows
+	if (/\/add-shows(\/find)?\/?$/.test(location.pathname))
+		$('#add-show-name').addClass('active');
+	else if (!activemenu$.find('a[href$="' + tailloc + '/"]').addClass('active').length)
 		activemenu$.find('a[href*="' + tailloc + '"]').addClass('active');
 
 	// use library to enable dropdown menus on the jquery selected elements
