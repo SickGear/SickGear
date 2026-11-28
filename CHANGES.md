@@ -8,6 +8,8 @@
 * Update Bootstrap 3.3.7 (0b9c4a4) to 3.4.1 (68b0d23)
 * Update tablesorter 2.28.5 (88d3e00) to 2.32.0 (1423f54)
 * Update moment 2.21.0 (7c4c091) to 2.31.0 (15b45d4)
+* Update plotly.js 1.34.0 (dc73a48) to 1.58.5 (23fb7fa) basic bundle
+* Remove numeric 1.2.6, nothing uses it
 * Fix a show that uses scene numbering gets too few newznab results per season search, a busy season can miss a release
 * Change log no debug line per episode for its status check and file name pattern in a show update, 6,500 a night
 * Add a Downloads column after Size on the bulk change page, it sorts shows by share downloaded, and drop Quality
