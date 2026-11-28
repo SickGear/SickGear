@@ -4,7 +4,7 @@
 #from sickgear.helpers import maybe_plural
 ##
 #set global $header = 'Log File'
-#set global $title = 'Logs'
+#set global $title = 'Log File'
 #set global $sbPath = '..'
 #set global $topmenu = 'tools'
 #set global $page_body_attr = 'view-log'
@@ -37,7 +37,7 @@
 		<button type="button" class="btn btn-xs" id="log-wrap" aria-pressed="false" title="wrap long lines, or scroll sideways">Wrap</button>
 	</span>
 	<span class="log-bar-group log-bar-find" role="search">
-		<input type="search" id="log-find" class="form-control input-sm" placeholder="Find" aria-label="Find in the log, Enter for the next, Shift+Enter for the one before, Esc clears" autocomplete="off" spellcheck="false">
+		<input type="search" id="log-find" class="form-control input-sm" placeholder="Find" aria-label="Find in the log" title="Enter for the next match, Shift+Enter for the one before, Esc clears" autocomplete="off" spellcheck="false">
 		<span class="log-step">
 			<button type="button" class="btn btn-xs" id="log-find-prev" title="previous match (Shift+Enter)" aria-label="Previous match" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M10 4l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 			<button type="button" class="btn btn-xs" id="log-find-next" title="next match (Enter)" aria-label="Next match" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -50,14 +50,14 @@
 #set $level_count = len($levels)
 #for $level in $levels
     #set $level_count -= 1
-    #set $level_text = '%s%s' % ($level.title(), (('', ' only')[0 == $level_count], ' and the next%s level%s' % ((' ' + str($level_count), '')[1 == $level_count], maybe_plural($level_count)))[0 < $level_count])
+    #set $level_text = '%s%s' % ($level.title(), (' only', ' and above')[0 < $level_count])
 			<option value="$reverseNames[$level]"#if $log_level == $reverseNames[$level]# selected="selected" class="selected"#end if#>$level_text</option>
 #end for
 		</select>
-		<span class="log-bar-events">
-			<select id="log-event" multiple aria-label="Show the lines of event flows, any kinds of event and single events, a download, a processing or a notification"></select>
+		<span class="log-bar-events" title="pick downloads, processings, notifications or failures to see only their lines, from the search to the last message">
+			<select id="log-event" multiple aria-label="Event flows"></select>
 		</span>
-		<select id="log-source" class="form-control input-sm" aria-label="Show the lines of one source"></select>
+		<select id="log-source" class="form-control input-sm" aria-label="Source of the lines" title="show the lines of one part of SickGear, as a search or the processing of files"></select>
 	</span>
 	<span class="log-bar-group log-bar-jumps">
 		<button type="button" class="btn btn-xs log-jump log-jump-error" id="log-errors" title="go to the next error" hidden></button>

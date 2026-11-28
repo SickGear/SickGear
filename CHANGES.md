@@ -48,6 +48,7 @@
 * Update urllib3.future 2.25.907 (c2e56e1) to 2.25.908 (0cb3f3a)
 * Change the view-log pane to fill the window, and move the level menu, download and FAQ into the bar
 * Change a failed view-log load to say so and offer Retry, and announce only changes of state
+* Change the view-log levels to "and above" and list notifier problems apart in the events menu
 
 
 ### 3.37.4 (2026-11-30 10:20:00 UTC)

@@ -139,7 +139,9 @@ $(function(){
 	function showJumps(){
 		$.each(jumps, function(kind, btn$){
 			var n = shown('.log-' + kind).length;
-			btn$.text(plural(n, words[kind])).prop('hidden', !n);
+			// the button says its count, its spoken name what it does too
+			btn$.text(plural(n, words[kind])).prop('hidden', !n)
+				.attr('aria-label', 'Go to the next ' + words[kind] + ', ' + plural(n, words[kind]) + ' shown');
 		});
 	}
 
@@ -292,7 +294,7 @@ $(function(){
 	// and a kind picked takes in a new event as it is logged
 	var flow = {on: !1, picked: [], gen: null, sig: '', events: {}, cover: null, timer: null, asked: 0},
 		kindNames = {snatch: 'downloads', process: 'processings', notify: 'notifications', fail: 'failures',
-			'snatch-fail': 'failed downloads', 'process-fail': 'failed processings', 'notify-fail': 'failed notifications'},
+			'snatch-fail': 'failed downloads', 'process-fail': 'failed processings', 'notify-fail': 'notifier problems'},
 		groupNames = {snatch: 'Downloads', process: 'Media processing', notify: 'Notifications'},
 		slowMs = 500;
 	try {
@@ -338,11 +340,14 @@ $(function(){
 		});
 		$.each(kindNames, function(key, name){
 			var n = 'fail' === key ? fails : data.counts[key];
-			if (n)
+			// all failures is left out when it is the same as one kind of failure
+			if (n && !('fail' === key && [data.counts['snatch-fail'], data.counts['process-fail'],
+				data.counts['notify-fail']].indexOf(n) !== -1))
 				kinds.append($('<option>').val('k:' + key).text('All ' + name + ' (' + n + ')'));
 		});
 		data.events.forEach(function(ev){
-			var g = ev.fail ? 'Failures' : groupNames[ev.kind];
+			// a problem of a notifier, as a missing key that repeats, is apart from a failed download or processing
+			var g = 'notify-fail' === ev.key ? 'Notifier problems' : (ev.fail ? 'Failures' : groupNames[ev.kind]);
 			flow.events[ev.id] = ev;
 			(groups[g] = groups[g] || $('<optgroup>')).append($('<option>').val('e:' + ev.id).text(when(ev)
 				+ '  ' + ev.text + (1 < ev.times ? '  (' + ev.times + ' times)' : '')));
@@ -352,7 +357,7 @@ $(function(){
 			event$.append(kinds);
 		else
 			event$.append($('<option disabled>').val('-').text('No events in the log of yesterday or today'));
-		['Downloads', 'Media processing', 'Notifications', 'Failures'].forEach(function(g){
+		['Downloads', 'Media processing', 'Notifications', 'Failures', 'Notifier problems'].forEach(function(g){
 			if (groups[g])
 				event$.append(groups[g].attr('label', g + ' (' + groups[g].children().length + ')'));
 		});
@@ -987,11 +992,13 @@ $(function(){
 		var el$ = $(this);
 		if (el$.data('qtip'))
 			return;
-		var side = !!this.closest('#log-nav');
+		// the tip of the events menu is over it, so it is not over the list the menu opens under it
+		var side = !!this.closest('#log-nav'), over = el$.hasClass('log-bar-events');
 		el$.qtip({
 			content: {attr: 'title'},
 			show: {solo: !0, ready: !0},
-			position: {viewport: $(window), my: side ? 'right center' : 'top center', at: side ? 'left center' : 'bottom center'},
+			position: {viewport: $(window), my: side ? 'right center' : (over ? 'bottom center' : 'top center'),
+				at: side ? 'left center' : (over ? 'top center' : 'bottom center')},
 			style: {classes: 'qtip-dark qtip-rounded qtip-shadow'}
 		});
 	});
@@ -1077,7 +1084,10 @@ $(function(){
 		pick([]);
 	});
 	event$.select2({placeholder: 'Event flows, pick any', width: '100%', closeOnSelect: !1,
-		dropdownCssClass: 'log-event-results'}).on('change', function(){
+		dropdownCssClass: 'log-event-results'}).on('select2:opening', function(){
+		// a tip open on the page goes, the list of the menu is under the pointer now
+		$('.qtip').qtip('hide');
+	}).on('change', function(){
 		pick(event$.val() || []);
 	});
 
