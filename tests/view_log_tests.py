@@ -160,6 +160,70 @@ class ReadLogTests(unittest.TestCase):
         self.assertIn('half a line', entries[0][0])
         self.assertEqual(os.path.getsize(self.log_file), offset)
 
+    @staticmethod
+    def names(entries):
+        return [e[1].split(None, 1)[1].strip() for e in entries]
+
+    def test_each_entry_has_its_offset(self):
+        self.write(''.join(self.line(n) for n in range(1, 6)))
+        entries, _ = EventLogs.read_log_tail(logger.MESSAGE)
+        self.assertEqual([len(self.line(1)) * n for n in range(5)], [e[5] for e in entries])
+        with open(self.log_file, 'rb') as fh:
+            fh.seek(entries[3][5])
+            self.assertTrue(fh.readline().endswith(b'line 4\n'))
+
+    def test_back_and_forward_in_time(self):
+        self.write(''.join(self.line(n) for n in range(1, 101)))
+        tail, _ = EventLogs.read_log_tail(logger.MESSAGE, 10)
+        older, at_start, _ = EventLogs.read_log_before(tail[0][5], logger.MESSAGE, 30)
+        self.assertEqual(['line %s' % n for n in range(61, 91)], self.names(older))
+        self.assertFalse(at_start)
+        oldest, at_start, _ = EventLogs.read_log_before(older[0][5], logger.MESSAGE, 100)
+        self.assertEqual(['line %s' % n for n in range(1, 61)], self.names(oldest))
+        self.assertTrue(at_start)
+        # forward again, after the last entry the page has, then on to the end of the file
+        newer, at_end, _ = EventLogs.read_log_from(oldest[-1][5], logger.MESSAGE, 20, with_start=False)
+        self.assertEqual(['line %s' % n for n in range(61, 81)], self.names(newer))
+        self.assertFalse(at_end)
+        newest, at_end, stop = EventLogs.read_log_from(newer[-1][5], logger.MESSAGE, 50, with_start=False)
+        self.assertEqual(['line %s' % n for n in range(81, 101)], self.names(newest))
+        self.assertTrue(at_end)
+        self.assertEqual(os.path.getsize(self.log_file), stop)
+        # from an offset, its entry first, as a jump to an event
+        jump, _, _ = EventLogs.read_log_from(older[5][5], logger.MESSAGE, 3)
+        self.assertEqual(['line 66', 'line 67', 'line 68'], self.names(jump))
+
+    def test_a_traceback_is_not_cut_at_the_end_of_a_read(self):
+        lines = [self.line(n) for n in range(1, 4)]
+        lines[1] += ''.join('  File "x", line %s\n' % n for n in range(20000))
+        self.write(''.join(lines))
+        entries, at_end, _ = EventLogs.read_log_from(0, logger.MESSAGE, 2)
+        self.assertEqual(['line 1', 'line 2'], self.names(entries))
+        self.assertEqual(20000, len(entries[1][3]))
+        self.assertFalse(at_end)
+
+    def test_blocks_keep_their_offset_through_the_run_marks(self):
+        self.write(self.line(1) + '2026-11-28 10:00:02 INFO     TORNADO :: Starting SickGear on http://0.0.0.0:8081/\n'
+                   + self.line(3))
+        entries, _ = EventLogs.read_log_tail(logger.MESSAGE)
+        html = EventLogs.blocks_html(entries)
+        for cur_entry in entries:
+            self.assertIn('data-offset="%s"' % cur_entry[5], html)
+        self.assertNotIn('\x01', html)
+        self.assertIn('log-run', html)
+
+    def test_restart_label_has_no_offset(self):
+        self.write(self.line(1)
+                   + '2026-11-28 10:00:02 INFO     WEBSERVER_1 :: Trigger event restart\n'
+                   + '2026-11-28 10:00:02 DEBUG    EVENT-QUEUE :: Shutdown ev_type:RESTART, sickgear.started:True\n'
+                   + '2026-11-28 10:00:03 INFO     EVENT-QUEUE :: Exiting threads\n'
+                   + '2026-11-28 10:00:08 INFO     TORNADO :: Starting SickGear on http://0.0.0.0:8081/\n'
+                   + self.line(9))
+        entries, _ = EventLogs.read_log_tail(logger.MESSAGE)
+        html = EventLogs.blocks_html(entries)
+        self.assertIn('<span class="log-run"><span>restart, down 6 seconds</span></span>', html)
+        self.assertNotIn('\x01', html)
+
     def test_a_new_log_file_is_read_from_its_start(self):
         self.write(''.join(self.line(n) for n in range(1, 11)))
         _, offset = EventLogs.read_log_tail(logger.MESSAGE)

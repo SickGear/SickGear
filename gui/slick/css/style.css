@@ -5369,6 +5369,16 @@ pre{
 	}
 }
 
+/* the note over the first line of the log file */
+#log-pane .log-edge{
+	display:block;
+	margin:0 0 6px;
+	padding:0 0 4px;
+	border-bottom:1px dashed var(--log-dim);
+	color:var(--log-dim);
+	font-style:italic
+}
+
 /* the line of an event picked in the events menu */
 #log-pane .log-anchor{
 	box-shadow:inset 3px 0 0 var(--log-source)

@@ -3,7 +3,9 @@
 // server as they are written, it follows them at the bottom until the view is scrolled up or paused.
 // The bar: find marks each match and steps through them, or shows only the lines that match; a source shows the lines of
 // one thread; the events menu shows only the lines of the flows of the kinds and events picked, from an index the
-// server keeps of the whole log file; the jump buttons step through the errors, warnings, snatches and events shown
+// server keeps of the whole log file; the jump buttons step through the errors, warnings, snatches and events shown.
+// Scrolled to its top, the pane loads the lines before; it holds a set number of lines and lets go of the lines at the
+// other end, so the page uses no more however far back it goes
 $(function(){
 	var pane$ = $('#log-pane'), pane = pane$[0];
 	if (!pane)
@@ -90,8 +92,11 @@ $(function(){
 	}
 
 	function showCount(){
-		var all = entries().length, n = shown().length;
-		count$.text(all === n ? plural(all, 'line') : n + ' of ' + plural(all, 'line'));
+		var els = entries(), all = els.length, n = shown().length,
+			first = all && els[0].querySelector('.log-time'), last = all && els[all - 1].querySelector('.log-time');
+		count$.text((all === n ? plural(all, 'line') : n + ' of ' + plural(all, 'line'))
+			+ (first && last ? ', ' + first.textContent.slice(11, 16) + ' to ' + last.textContent.slice(11, 16) : '')
+			+ (view.slow ? ', at most ' + cap.toLocaleString() + ' for speed' : ''));
 	}
 
 	function showJumps(){
@@ -263,9 +268,12 @@ $(function(){
 	// whole file
 	function adapt(){
 		var before = flow.share, w = flow.window;
+		flow.slowRuns = slowMs < flow.ms ? (flow.slowRuns || 0) + 1 : 0;
 		if (slowMs < flow.ms){
 			flow.fast = 0;
-			if (w && (w.whole || minWindow < w.bytes)){
+			// two slow in a row, one slow frame is not a slow machine
+			if (2 <= flow.slowRuns && w && (w.whole || minWindow < w.bytes)){
+				flow.slowRuns = 0;
 				flow.share = (flow.share || 1) / 2;
 				flow.slow = flow.ms;
 			}
@@ -316,7 +324,14 @@ $(function(){
 				+ '  ' + ev.text + (1 < ev.times ? '  (' + ev.times + ' times)' : '')
 				+ (ev.cut ? '  (starts before the window)' : '')));
 		});
-		event$.empty().append(kinds);
+		event$.empty();
+		if (kinds.children().length)
+			event$.append(kinds);
+		else
+			event$.append($('<option disabled>').val('-').text(
+				data.window && !data.window.whole ? 'No events since ' + (data.window.first || '').slice(11, 16)
+					: 'No events in the log'));
+
 		['Downloads', 'Media processing', 'Notifications', 'Failures'].forEach(function(g){
 			if (groups[g])
 				event$.append(groups[g].attr('label', g + ' (' + groups[g].children().length + ')'));
@@ -332,8 +347,12 @@ $(function(){
 	// the events of the log file for the menu, and the lines of the flows picked when they changed
 	function loadEvents(force){
 		var began = performance.now(), asked = ++flow.asked;
-		$.getJSON(root + '/events/view-log-events', {page: flow.page, share: flow.share, gen: force ? '' : flow.gen})
+		// the window reaches back to the first line shown, the events of what is looked at are always in the menu
+		$.getJSON(root + '/events/view-log-events', {page: flow.page, share: flow.share, gen: force ? '' : flow.gen,
+			view: flow.on ? '' : offsetOf(firstEntry()) || ''})
 			.done(function(data){
+				// the time to show the lines, not to fetch them, a server that builds its index is not slow to show
+				began = performance.now();
 				if (asked !== flow.asked)
 					return;
 				flow.window = data.window;
@@ -348,6 +367,7 @@ $(function(){
 				flow.gen = data.gen;
 				if (fillMenu(data))
 					measure(began);
+				showWindow();
 				markEvents();
 				if (flow.on)
 					loadFlow(!force);
@@ -369,14 +389,18 @@ $(function(){
 
 	// the lines of the flows picked; keep is a check for new lines that leaves the view where it is
 	function loadFlow(keep){
+		if (keep && !view.live)
+			return;
 		var ids = [], kinds = [], began = performance.now();
 		flow.picked.forEach(function(v){
 			('k' === v[0] ? kinds : ids).push(v.slice(2));
 		});
 		$.getJSON(root + '/events/view-log-flow', {page: flow.page, share: flow.share, ids: ids.join(','),
-			kinds: kinds.join(','), min_level: level, sig: keep ? flow.sig : ''})
+			kinds: kinds.join(','), min_level: level, sig: keep ? flow.sig : '', most: Math.min(cap, 2000)})
 			.done(function(data){
-				if (!flow.on)
+				// the time to show the lines, not to fetch them, a server that builds its index is not slow to show
+				began = performance.now();
+				if (!flow.on || (keep && !view.live))
 					return;
 				flow.window = data.window;
 				if (data.same)
@@ -384,10 +408,13 @@ $(function(){
 				flow.sig = data.sig;
 				var top = pane.scrollTop, bottom = follow;
 				pane.innerHTML = data.html;
+				view.atStart = !!data.at_start;
+				view.live = !0;
+				edge();
 				addRelatedButtons(entries());
 				relatedKind$.text('the flows of');
 				relatedText$.text(describe() + (data.total > data.shown
-					? ', the newest ' + data.shown.toLocaleString() + ' of ' + data.total.toLocaleString() + ' lines' : ''));
+					? ', ' + data.total.toLocaleString() + ' lines, scroll up for older' : ''));
 				related$.prop('hidden', !1);
 				fit();
 				showSources();
@@ -439,22 +466,256 @@ $(function(){
 	// --- new lines and the cap
 	function trim(){
 		var extra = entries().length - cap;
-		if (0 >= extra)
-			return;
-		var before = pane.scrollHeight;
-		while (0 < extra && pane.firstChild){
-			if (pane.firstChild.classList && pane.firstChild.classList.contains('log-entry'))
+		if (0 < extra)
+			drop(!0, extra);
+	}
+
+	// --- back and forward in time: each line has its offset in the log file, the server reads the lines before the
+	// first or after the last from there; the lines at the other end go, the pane keeps at most cap lines. Away from the
+	// newest line the view is not live, new lines wait on the server until it is back
+	var view = {atStart: !!pane$.data('at-start'), live: !0, busy: !1, step: 500, slow: !1}, lastTop = 0;
+
+	// lines let go of at the top or the bottom of the pane, the view stays on the same lines
+	function drop(fromTop, extra){
+		var height = pane.scrollHeight;
+		while (0 < extra){
+			var el = fromTop ? pane.firstChild : pane.lastChild;
+			if (!el)
+				break;
+			if (el.classList && el.classList.contains('log-entry'))
 				extra--;
-			pane.removeChild(pane.firstChild);
+			pane.removeChild(el);
 		}
-		if (!follow)
-			pane.scrollTop -= before - pane.scrollHeight;
+		if (fromTop){
+			pane.scrollTop -= height - pane.scrollHeight;
+			view.atStart = !1;
+		}
+		lastTop = pane.scrollTop;
+	}
+
+	// the note at the top of the pane when its first line is the first of the log file
+	function edge(){
+		var note = pane.querySelector('.log-edge');
+		if (view.atStart && !note){
+			var height = pane.scrollHeight;
+			pane.insertAdjacentHTML('afterbegin', '<span class="log-edge">Start of today\'s log</span>');
+			pane.scrollTop += pane.scrollHeight - height;
+		} else if (!view.atStart && note)
+			note.parentNode.removeChild(note);
+	}
+
+	function nodesOf(html){
+		var box = document.createElement('div');
+		box.innerHTML = html;
+		return Array.prototype.slice.call(box.childNodes);
+	}
+
+	function fragmentOf(nodes){
+		var frag = document.createDocumentFragment();
+		nodes.forEach(function(n){
+			frag.appendChild(n);
+		});
+		return frag;
+	}
+
+	function offsetOf(el){
+		return el && el.getAttribute('data-offset');
+	}
+
+	function firstEntry(){
+		return pane.querySelector('.log-entry[data-offset]');
+	}
+
+	function lastEntry(){
+		var all = pane.querySelectorAll('.log-entry[data-offset]');
+		return all[all.length - 1];
+	}
+
+	// the lines before or after an offset, of the flows picked or of the log
+	function fetchPage(params){
+		if (flow.on){
+			var ids = [], kinds = [];
+			flow.picked.forEach(function(v){
+				('k' === v[0] ? kinds : ids).push(v.slice(2));
+			});
+			return $.getJSON(root + '/events/view-log-flow', $.extend({page: flow.page, share: flow.share,
+				ids: ids.join(','), kinds: kinds.join(','), min_level: level, most: view.step}, params));
+		}
+		return $.getJSON(root + '/events/view-log-page', $.extend({min_level: level, count: view.step}, params));
+	}
+
+	// new lines in the pane get what the others have: buttons, the source and find, the counts and marks
+	function settle(nodes){
+		var els = nodes.filter(function(n){
+			return 1 === n.nodeType && n.classList.contains('log-entry');
+		});
+		addRelatedButtons(els);
+		filter(els);
+		mark(els.filter(function(x){return !x.classList.contains('log-hide');}));
+		if (find.text){
+			var now = find.hits[find.at];
+			collectHits();
+			find.at = now ? find.hits.indexOf(now) : -1;
+			showFind();
+		}
+		showCount();
+		showJumps();
+		markEvents();
+		showNavSoon();
+		clearTimeout(sourcesTimer);
+		sourcesTimer = setTimeout(showSources, 2000);
+	}
+
+	// a slow machine holds fewer lines and loads fewer at a time
+	function measurePage(began){
+		requestAnimationFrame(function(){
+			setTimeout(function(){
+				// two slow in a row, one slow frame is not a slow machine
+				view.slowRuns = slowMs < performance.now() - began ? (view.slowRuns || 0) + 1 : 0;
+				if (2 <= view.slowRuns && 1000 < cap){
+					view.slowRuns = 0;
+					cap = Math.max(1000, Math.round(cap * 0.75));
+					view.step = Math.max(200, Math.round(view.step / 2));
+					view.slow = !0;
+					showCount();
+				}
+			}, 0);
+		});
+	}
+
+	function goneLive(){
+		view.live = !1;
+		setFollow(!1);
+	}
+
+	// the newest line is in the pane again, new lines come on from there
+	function backLive(data){
+		view.live = !0;
+		if (!flow.on && null != data.offset){
+			offset = data.offset;
+			connect();
+		}
+	}
+
+	function older(then){
+		var first = firstEntry();
+		if (view.busy || view.atStart || !first)
+			return;
+		view.busy = !0;
+		state$.text('loading');
+		var began = performance.now();
+		fetchPage({before: offsetOf(first)}).always(function(){
+			view.busy = !1;
+			showState();
+		}).done(function(data){
+			// the time to show the lines, not to fetch them, a server that builds its index is not slow to show
+			began = performance.now();
+			var nodes = nodesOf(data.html), height = pane.scrollHeight;
+			pane.insertBefore(fragmentOf(nodes), pane.firstChild);
+			pane.scrollTop += pane.scrollHeight - height;
+			lastTop = pane.scrollTop;
+			view.atStart = !!data.at_start;
+			var extra = entries().length - cap;
+			if (0 < extra){
+				drop(!1, extra);
+				goneLive();
+			}
+			edge();
+			settle(nodes);
+			measurePage(began);
+			// the menu takes in the events of the lines now shown
+			soon();
+			if (then)
+				then();
+		});
+	}
+
+	function newer(then){
+		var last = lastEntry();
+		if (view.busy || view.live || !last)
+			return;
+		view.busy = !0;
+		state$.text('loading');
+		var began = performance.now();
+		fetchPage({after: offsetOf(last)}).always(function(){
+			view.busy = !1;
+			showState();
+		}).done(function(data){
+			// the time to show the lines, not to fetch them, a server that builds its index is not slow to show
+			began = performance.now();
+			var nodes = nodesOf(data.html);
+			pane.appendChild(fragmentOf(nodes));
+			var extra = entries().length - cap;
+			if (0 < extra)
+				drop(!0, extra);
+			edge();
+			if (data.at_end)
+				backLive(data);
+			settle(nodes);
+			measurePage(began);
+			soon();
+			if (then)
+				then();
+		});
+	}
+
+	// the pane filled from an offset, as the start of an event that is not in it, or the first line of the log
+	function jumpTo(params, then){
+		if (view.busy)
+			return;
+		view.busy = !0;
+		state$.text('loading');
+		var began = performance.now();
+		fetchPage(params).always(function(){
+			view.busy = !1;
+			showState();
+		}).done(function(data){
+			// the time to show the lines, not to fetch them, a server that builds its index is not slow to show
+			began = performance.now();
+			setFollow(!1);
+			pane.innerHTML = data.html;
+			view.atStart = !!data.at_start;
+			if (data.at_end)
+				backLive(data);
+			else
+				view.live = !1;
+			edge();
+			lastTop = pane.scrollTop = 0;
+			settle(Array.prototype.slice.call(pane.childNodes));
+			measurePage(began);
+			// the menu takes in the events of the lines now shown
+			soon();
+			if (then)
+				then();
+		});
+	}
+
+	// the newest lines again, live
+	function goLive(){
+		if (flow.on){
+			flow.sig = '';
+			view.live = !0;
+			setFollow(!0);
+			loadFlow(!1);
+		} else
+			reload();
+	}
+
+	// the id of the event of the index before or after an offset, for a step to an event that is not in the pane
+	function eventId(by, from){
+		var found = null;
+		$.each(flow.events, function(id){
+			id = +id;
+			if (0 > by ? id < from && (null === found || id > found) : id > from && (null === found || id < found))
+				found = id;
+		});
+		return found;
 	}
 
 	var sourcesTimer;
 	function add(data){
-		if (flow.on)
-			// the pane shows the flows picked, they are checked for new lines
+		if (flow.on || !view.live)
+			// the pane shows the flows picked, they are checked for new lines; or it is back in time
 			return soon();
 		var all, at = pane.lastElementChild, added = [];
 		if (data.last && (all = entries()).length){
@@ -549,26 +810,57 @@ $(function(){
 		return found;
 	}
 
-	function stepEvent(by){
+	function stepEvent(by, tries){
 		var el = eventFrom(by);
-		if (!el)
+		if (!el){
+			tries = (tries || 0) + 1;
+			if (20 < tries)
+				return;
+			var id = !flow.on && eventId(by, +offsetOf(0 > by ? firstEntry() : lastEntry()));
+			if (0 > by && !view.atStart){
+				// the index knows where the event before is, the pane is filled from there; else the lines before load
+				if (null != id && false !== id)
+					jumpTo({start: id}, function(){
+						flash(firstEntry());
+					});
+				else
+					older(function(){
+						stepEvent(by, tries);
+					});
+			} else if (0 < by && !view.live){
+				if (null != id && false !== id)
+					jumpTo({start: id}, function(){
+						flash(firstEntry());
+					});
+				else
+					newer(function(){
+						stepEvent(by, tries);
+					});
+			}
 			return;
+		}
 		setFollow(!1);
 		pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+		flash(el);
+		showNav();
+	}
+
+	function flash(el){
+		if (!el)
+			return;
 		el.classList.remove('log-flash');
 		void el.offsetWidth;
 		el.classList.add('log-flash');
-		showNav();
 	}
 
 	var navTop$ = $('#log-nav-top'), navPrev$ = $('#log-nav-prev'), navNext$ = $('#log-nav-next'),
 		navBottom$ = $('#log-nav-bottom'), navFrame = 0;
 	function showNav(){
 		navFrame = 0;
-		navTop$.prop('disabled', 0 >= pane.scrollTop);
-		navBottom$.prop('disabled', atBottom() && follow);
-		navPrev$.prop('disabled', !eventFrom(-1));
-		navNext$.prop('disabled', !eventFrom(1));
+		navTop$.prop('disabled', 0 >= pane.scrollTop && view.atStart);
+		navBottom$.prop('disabled', atBottom() && follow && view.live);
+		navPrev$.prop('disabled', !eventFrom(-1) && view.atStart);
+		navNext$.prop('disabled', !eventFrom(1) && view.live);
 	}
 
 	function showNavSoon(){
@@ -578,10 +870,19 @@ $(function(){
 
 	navTop$.on('click', function(){
 		setFollow(!1);
-		pane.scrollTop = 0;
-		showNav();
+		if (view.atStart){
+			pane.scrollTop = 0;
+			showNav();
+		} else if (flow.on)
+			older(function(){
+				navTop$.trigger('click');
+			});
+		else
+			jumpTo({start: 0});
 	});
 	navBottom$.on('click', function(){
+		if (!view.live)
+			return goLive();
 		setFollow(!0);
 		showNav();
 	});
@@ -623,6 +924,8 @@ $(function(){
 	});
 
 	follow$.on('click', function(){
+		if (!follow && !view.live)
+			return goLive();
 		setFollow(!follow);
 	});
 
@@ -687,7 +990,7 @@ $(function(){
 	});
 	event$.select2({placeholder: 'Event flows, pick kinds and events', width: '100%', closeOnSelect: !1,
 		dropdownCssClass: 'log-event-results'}).on('change', function(){
-		pick(event$.val());
+		pick(event$.val() || []);
 	});
 
 	// wrap long lines or scroll them sideways, kept for the next visit of this browser
@@ -712,15 +1015,32 @@ $(function(){
 
 	pane$.on('scroll', function(){
 		showNavSoon();
-		var bottom = atBottom();
-		if (bottom && !follow)
+		var bottom = atBottom(), up = pane.scrollTop < lastTop, down = pane.scrollTop > lastTop;
+		lastTop = pane.scrollTop;
+		if (bottom && !follow && view.live)
 			setFollow(!0);
 		else if (!bottom && follow)
 			setFollow(!1);
+		// scrolled by the reader within a screen of the top going up, the lines before load; of the bottom going down,
+		// the lines after; a step of find or a jump does not load more
+		if (1500 < Date.now() - userAt)
+			return;
+		if (up && pane.scrollTop < pane.clientHeight)
+			older();
+		else if (down && !view.live && pane.scrollHeight - pane.scrollTop - pane.clientHeight < pane.clientHeight)
+			newer();
+	});
+	var userAt = 0;
+	pane$.on('wheel touchmove keydown mousedown', function(){
+		userAt = Date.now();
+	}).on('mousemove', function(e){
+		// a drag of the scroll bar
+		if (e.buttons)
+			userAt = Date.now();
 	});
 
-	// the pane keeps at least the lines loaded, and room for new ones
-	cap = Math.max(cap, lines * 2);
+	// the pane holds the lines loaded, and room for older ones
+	cap = Math.max(3000, lines);
 
 	// the newest lines of the level and count fill the pane again from the server and start a new stream, no page load
 	function reload(){
@@ -733,6 +1053,9 @@ $(function(){
 			.done(function(data){
 				pane.innerHTML = data.html;
 				offset = data.offset;
+				view.atStart = !!data.at_start;
+				view.live = !0;
+				edge();
 				jumped = {};
 				addRelatedButtons(entries());
 				fit();
@@ -748,7 +1071,7 @@ $(function(){
 	$('#minLevel, #log-lines').on('change', function(){
 		level = $('#minLevel').val();
 		lines = +$('#log-lines').val() || lines;
-		cap = Math.max(2000, lines * 2);
+		cap = Math.max(3000, lines);
 		if (flow.on){
 			flow.sig = '';
 			loadFlow(!1);
@@ -763,6 +1086,7 @@ $(function(){
 			toBottom();
 	});
 	addRelatedButtons(entries());
+	edge();
 	fit();
 	showSources();
 	refresh();

@@ -146,34 +146,36 @@ class LogIndex(object):
         return hashlib.blake2b(data, digest_size=16).digest()
 
     # --- the windows of the pages
-    def touch(self, page, share):
-        # type: (str, float) -> None
+    def touch(self, page, share, view=None):
+        # type: (str, float, Optional[int]) -> None
         """
         :param page: the id of a page
         :param share: the part of the file the page asks for, 0 or 1 or more is the whole file
+        :param view: the offset of the first line the page shows
         """
         now = self.clock()
-        self.windows[page or ''] = (share if 0 < share < 1 else 0, now)
-        for cur_page, (_, seen) in list(self.windows.items()):
+        self.windows[page or ''] = (share if 0 < share < 1 else 0, now, view)
+        for cur_page, (_, seen, _) in list(self.windows.items()):
             if PAGE_GONE < now - seen:
                 del self.windows[cur_page]
 
     @staticmethod
-    def share_start(share, size):
-        # type: (float, int) -> int
-        if not 0 < share < 1:
-            return 0
-        return max(0, size - max(MIN_WINDOW, int(share * size)))
+    def share_start(share, size, view=None):
+        # type: (float, int, Optional[int]) -> int
+        """
+        :return: the start of the window of a page, its part of the file, and back to the first line it shows
+        """
+        start = 0 if not 0 < share < 1 else max(0, size - max(MIN_WINDOW, int(share * size)))
+        return start if None is view else max(0, min(start, view))
 
     def target_start(self, size):
         # type: (int) -> int
         """
         :return: the offset the index covers from, the largest window of the open pages, a block border
         """
-        shares = [s for s, _ in self.windows.values()]
-        if not shares or 0 in shares:
+        if not self.windows:
             return 0
-        return min(self.share_start(s, size) for s in shares) // BLOCK * BLOCK
+        return min(self.share_start(s, size, v) for s, _, v in self.windows.values()) // BLOCK * BLOCK
 
     # --- reading the file
     def update(self):
@@ -492,29 +494,32 @@ class LogIndex(object):
         # type: (Dict) -> str
         return event['kind'] + ('-fail' if event['fail'] else '')
 
-    def window(self, share):
-        # type: (float) -> Dict
+    def window(self, share, view=None):
+        # type: (float, Optional[int]) -> Dict
         """
         :return: the window of a page, its start in the file and the time of its first line, and the speed of the index
         """
         size = self.end
-        start = max(self.index_start, self.share_start(share, size))
+        start = max(self.index_start, self.share_start(share, size, view))
         first = next((b[3] for b in self.blocks if b[1] > start and b[3]), None)
         return dict(start=start, size=size, bytes=size - start, whole=0 == start, first=first,
                     build_ms=self.build_ms, update_ms=self.update_ms)
 
-    def events_for(self, page='', share=0.0, gen=None, most=400):
-        # type: (str, float, Any, int) -> Dict
+    def events_for(self, page='', share=0.0, gen=None, most=400, view=None):
+        # type: (str, float, Any, int, Optional[int]) -> Dict
         """
+        :param view: the offset of the first line the page shows, the window reaches back to it
         :return: the events of the window of a page, newest first, the same failure again as one with its count, the
         counts of each kind, and the window
         """
         with self.lock:
-            self.touch(page, share)
+            self.touch(page, share, view)
             self.update()
-            window = self.window(share)
-            if None is not gen and str(gen) == str(self.gen):
-                return dict(same=True, gen=self.gen, window=window)
+            window = self.window(share, view)
+            # another start of the window lists other events, though the index is the same
+            gen_now = '%s:%s' % (self.gen, window['start'])
+            if None is not gen and str(gen) == gen_now:
+                return dict(same=True, gen=gen_now, window=window)
             listed, seen, counts = [], {}, dict((k, 0) for k in KIND_KEYS)
             for cur_id in sorted(self.events, reverse=True):
                 if cur_id < window['start']:
@@ -533,7 +538,7 @@ class LogIndex(object):
                 if event['fail']:
                     seen[(key, event['text'])] = item
                 listed.append(item)
-            return dict(gen=self.gen, events=listed[:most], listed=len(listed), counts=counts, window=window)
+            return dict(gen=gen_now, events=listed[:most], listed=len(listed), counts=counts, window=window)
 
     def flow_lines(self, event_id):
         # type: (int) -> Dict[int, List]
@@ -550,21 +555,23 @@ class LogIndex(object):
             todo.extend(self.events[cur_id]['links'])
         return lines
 
-    def flow_for(self, page='', share=0.0, ids=(), kinds=(), most=5000, sig=''):
-        # type: (str, float, Any, Any, int, str) -> Dict
+    def flow_for(self, page='', share=0.0, ids=(), kinds=(), most=5000, sig='', before=None, after=None, view=None):
+        # type: (str, float, Any, Any, int, str, Optional[int], Optional[int], Optional[int]) -> Dict
         """
         :param ids: the ids of events picked
         :param kinds: the kinds picked, each of KIND_KEYS, or fail for all failures
         :param most: the most lines to give, the newest
         :param sig: the sig of the lines the page has, the same gives no lines
+        :param before: give the newest lines before this offset, for the page to go back in time
+        :param after: give the oldest lines after this offset, for the page to go forward again
         :return: the lines of the flows of the events picked and of each event of a kind picked, in file order, each line
         as its offset, text, if it is the line of a picked event, and if it is the first line of the flow of one
         """
         with self.lock:
-            self.touch(page, share)
+            self.touch(page, share, view)
             self.update()
             for _ in range(2):
-                window = self.window(share)
+                window = self.window(share, view)
                 kinds = set(kinds)
                 picked = set(i for i in ids if i in self.events and i >= window['start'])
                 picked.update(i for i, e in self.events.items() if i >= window['start'] and (
@@ -579,14 +586,24 @@ class LogIndex(object):
                 new_sig = hashlib.md5(('%s|%s|%s|%s|%s' % (
                     self.head, self.index_start, sorted(picked), len(offsets), offsets and lines[offsets[-1]][R_END])
                 ).encode()).hexdigest()
-                if sig and sig == new_sig:
+                if sig and sig == new_sig and None is before and None is after:
                     return dict(same=True, sig=sig, window=window)
                 if self.blocks_ok(offsets):
                     break
                 # a part of the file changed on disk, the index is made again
                 self.rebuild(self.path, self.index_start, os.path.getsize(self.path))
             total = len(offsets)
-            offsets = offsets[-most:]
+            if None is not before:
+                offsets = [o for o in offsets if o < before]
+                at_start, at_end = len(offsets) <= most, False
+                offsets = offsets[-most:]
+            elif None is not after:
+                offsets = [o for o in offsets if o > after]
+                at_start, at_end = False, len(offsets) <= most
+                offsets = offsets[:most]
+            else:
+                at_start, at_end = total <= most, True
+                offsets = offsets[-most:]
             result = []
             with io.open(self.path, 'rb') as fh:
                 for cur_offset in offsets:
@@ -594,7 +611,8 @@ class LogIndex(object):
                     fh.seek(cur_offset)
                     result.append((cur_offset, fh.read(rec[R_END] - cur_offset).decode('utf-8', 'replace'),
                                    cur_offset in picked, cur_offset in starts))
-            return dict(sig=new_sig, lines=result, total=total, shown=len(result), events=len(picked), window=window)
+            return dict(sig=new_sig, lines=result, total=total, shown=len(result), events=len(picked), window=window,
+                        at_start=at_start, at_end=at_end)
 
 
 index = LogIndex()

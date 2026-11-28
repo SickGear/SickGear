@@ -33,6 +33,7 @@
 * Change view-log find to mark and step through matches, and add download lines, a snatch jump, and Unwrap
 * Add a view-log events menu to pick many kinds and events from the whole log, each shown end to end
 * Add buttons over the view-log pane to go to the first or last line, or the previous or next event
+* Change the view-log pane to load older lines on scroll up while keeping a set number of lines in the page
 * Change the Shows menu to mark the find row on the add shows pages, and the find tips to read find the show
 * Fix the History new menu shows a snatched icon after an episode status is set to downloaded by hand
 * Change an update to save local edits on the git stash before a reset or branch change throws them away

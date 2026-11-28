@@ -215,12 +215,42 @@ class LogIndexTests(unittest.TestCase):
         finally:
             log_index.MIN_WINDOW, log_index.BLOCK = old
 
+    def test_window_reaches_back_to_the_lines_shown(self):
+        old = log_index.MIN_WINDOW, log_index.BLOCK
+        log_index.MIN_WINDOW, log_index.BLOCK = 256, 256
+        try:
+            self.write(SNATCH + PROCESS)
+            small = self.events(page='a', share=0.3)
+            self.assertNotIn('snatch', [e['key'] for e in small['events']])
+            # the page scrolled back to the snatch lists it, with no other change, and the menu is not the same
+            snatch_at = self.index.flow_for(kinds=['snatch'])['lines'][0][0]
+            back = self.events(page='a', share=0.3, view=snatch_at, gen=small['gen'])
+            self.assertNotIn('same', back)
+            self.assertIn('snatch', [e['key'] for e in back['events']])
+        finally:
+            log_index.MIN_WINDOW, log_index.BLOCK = old
+
     def test_most_lines_newest(self):
         self.write(SNATCH + PROCESS)
         lines, result = self.flow(kinds=['snatch'], most=3)
         self.assertEqual(3, len(lines))
         self.assertLess(3, result['total'])
         self.assertEqual('Emby: Success: update episode sent to host http://h:8096 in a library updated call', lines[-1])
+
+    def test_flow_back_and_forward(self):
+        self.write(SNATCH + PROCESS)
+        whole, _ = self.flow(kinds=['snatch'])
+        newest, result = self.flow(kinds=['snatch'], most=3)
+        self.assertFalse(result['at_start'])
+        self.assertTrue(result['at_end'])
+        first = result['lines'][0][0]
+        older, result = self.flow(kinds=['snatch'], most=100, before=first)
+        self.assertEqual(whole[:-3], older)
+        self.assertTrue(result['at_start'])
+        self.assertFalse(result['at_end'])
+        again, result = self.flow(kinds=['snatch'], most=2, after=result['lines'][-1][0])
+        self.assertEqual(newest[:2], again)
+        self.assertFalse(result['at_end'])
 
     def test_traceback_stays_with_its_line(self):
         self.write(SNATCH + PROCESS.replace(
