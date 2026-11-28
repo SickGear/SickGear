@@ -5,6 +5,7 @@
 * Update jQuery Form Plugin 4.2.2 (4beae57) to 4.6.0 (a94d7c1)
 * Update imagesLoaded 4.1.1 (72b5d60) to 4.1.4 (67c4e57)
 * Update jQuery UI 1.12.1 (c6f1735) to 1.13.3 (a9e8520)
+* Update Bootstrap 3.3.7 (0b9c4a4) to 3.4.1 (68b0d23)
 * Fix a show that uses scene numbering gets too few newznab results per season search, a busy season can miss a release
 * Change log no debug line per episode for its status check and file name pattern in a show update, 6,500 a night
 * Add a Downloads column after Size on the bulk change page, it sorts shows by share downloaded, and drop Quality
