@@ -123,6 +123,19 @@ class LogIndexTests(unittest.TestCase):
         self.assertIn('Downloading %s from Milkie' % REL, lines)
         self.assertIn(f'Successfully processed {REL}.mkv in 3 secs', lines)
 
+    def test_scrambled_file_named_by_its_nzb(self):
+        # as on .200, a file with a scrambled name, the nzb has the release name
+        self.write(SNATCH + PROCESS.replace(
+            f'Processing... {REL}\\{REL}.mkv .. from nzb {REL}', f'Processing... Ef62hJ8rrQ0qy6.mkv<br>.. from nzb {REL}.nzb').replace(
+            f'Successfully processed {REL}.mkv in 3 secs', 'Successfully processed Ef62hJ8rrQ0qy6.mkv in 3 secs'))
+        process = self.event('process')
+        self.assertEqual(f'{REL} (file Ef62hJ8rrQ0qy6)', process['text'])
+        self.assertEqual('Ef62hJ8rrQ0qy6', process['name'])
+        self.assertEqual('Ef62hJ8rrQ0qy6', process['match'])
+        # the snatch of the nzb name is the snatch of the file
+        lines, _ = self.flow(ids=[process['id']])
+        self.assertIn('Downloading %s from Milkie' % REL, lines)
+
     def test_failed_processing(self):
         self.write(SNATCH + PROCESS)
         lines, _ = self.flow(ids=[self.event('process-fail')['id']])

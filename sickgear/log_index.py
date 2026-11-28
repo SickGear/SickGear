@@ -70,6 +70,8 @@ KIND_KEYS = ('snatch', 'process', 'notify', 'snatch-fail', 'process-fail', 'noti
 
 rxc_result = re.compile(r'(?:Successfully processed .+ in \d|Warning fail for |Did not use file )')
 rxc_proc_start = re.compile(r'Processing(?:\.\.\. | folder\.\.\. )')
+# the file of a processing and the nzb it came from, as "Processing... Ef62hJ8r.mkv<br>.. from nzb yellowjackets.s04e02.nzb"
+rxc_proc_nzb = re.compile(r'Processing\.\.\. (.+?)(?:<br>|\s)\.\. from nzb (.+?)\s*$')
 rxc_proc_end = re.compile(r'(?:Successfully processed\.|Successfully processed at least|Failed! Did not process'
                           r'|Success, no media)')
 rxc_search_start = re.compile(r'(?i)\bbeginning (?:backlog|recent|manual|proper) search\b')
@@ -448,8 +450,16 @@ class LogIndex(object):
                     self.add_to(event, cur_rec)
                 state['tails'] = [t for t in state['tails'] if 'process' != t['event']['kind']]
                 state['tails'].append(dict(event=event, count=0, last=secs))
-                if event['name']:
-                    name = plain(event['name'])
+                nzb = state.get('nzb')
+                if nzb and (not event['name'] or plain(event['name']) == plain(nzb[0])) \
+                        and plain(nzb[1]) != plain(nzb[0]):
+                    # the nzb name tells what a file with a scrambled name is, both are in the menu
+                    event['match'] = event['text']
+                    event['nzb'] = nzb[1]
+                    text = '%s (file %s)' % (nzb[1], nzb[0])
+                    event['text'] = text if 90 >= len(text) else text[:89] + '...'
+                if event['name'] or event.get('nzb'):
+                    name = plain(event['name']) + plain(event.get('nzb') or '')
                     for cur_snatch in reversed(self.snatches):
                         if plain(cur_snatch['name']).strip() in name:
                             event['links'].add(cur_snatch['id'])
@@ -493,6 +503,8 @@ class LogIndex(object):
                 del state['recent'][:50]
         if is_proc_start:
             state['proc'], state['result'], state['pending'] = [rec], None, []
+            match = rxc_proc_nzb.match(msg)
+            state['nzb'] = match and (base_name(match.group(1)), base_name(match.group(2)))
         elif is_result:
             state['proc'] = []
         else:
@@ -570,7 +582,7 @@ class LogIndex(object):
                         same['times'] += 1
                         continue
                 item = dict(id=cur_id, key=key, kind=event['kind'], fail=event['fail'], text=event['text'],
-                            name=event['name'], time=event['time'], times=1)
+                            name=event['name'], time=event['time'], times=1, match=event.get('match') or event['text'])
                 if event['fail']:
                     seen[(key, event['text'])] = item
                 listed.append(item)

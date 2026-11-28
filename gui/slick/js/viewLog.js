@@ -871,7 +871,8 @@ $(function(){
 		var at = {}, always = [];
 		$.each(flow.events, function(id, ev){
 			// a link in a line is masked in the pane, the text before it is enough
-			var text = ev.text.replace(/\.\.\.$/, '').split(/https?:/)[0];
+			// the text in the line, a processing shown by its nzb name has the file name in its line
+			var text = (ev.match || ev.text).replace(/\.\.\.$/, '').split(/https?:/)[0];
 			// the same failure again is one item of the menu, each of its lines is an event
 			if (1 < ev.times)
 				always.push(text);
