@@ -5213,6 +5213,13 @@ pre{
 	min-width:0
 }
 
+/* view log, a small heading, the room goes to the pane */
+#view-log h1.header{
+	margin:4px 0 6px;
+	font-size:24px;
+	line-height:1.25
+}
+
 /* view log, the pane scrolls on its own and holds an entry, a line with its traceback, per block */
 /* the bar starts under the level menu, which floats right, so on a narrow window it gets the whole width */
 #log-bar{
@@ -5221,7 +5228,21 @@ pre{
 	flex-wrap:wrap;
 	align-items:center;
 	gap:8px 18px;
-	margin:20px 0 8px
+	margin:0 0 8px
+}
+
+#log-bar #minLevel{
+	width:auto
+}
+
+/* the download and the FAQ at the end of the bar */
+#log-bar .log-bar-end{
+	margin-left:auto
+}
+
+/* the pane does not hand its scroll on to the page at its top or bottom */
+#log-pane{
+	overscroll-behavior:contain
 }
 
 #log-bar .log-bar-group{

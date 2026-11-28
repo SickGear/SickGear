@@ -22,14 +22,11 @@ $(function(){
 		words = {error: 'error', warning: 'warning', snatch: 'snatch', anchor: 'event'},
 		rxSnatch = /Downloading (\S+) from /;
 
-	// the pane takes the height the window has left, so the page itself does not scroll; the height of the page content
-	// is not held to the window, so the pane grows in a taller window too, and a second pass takes the reflow of a
-	// narrower or wider window
+	// the pane reaches to the bottom of the window, the site footer under it is below the fold; the log is what this page
+	// is for, so it gets the room
 	function fit(){
-		for (var n = 0; 2 > n; n++){
-			var spare = window.innerHeight - document.documentElement.getBoundingClientRect().height;
-			pane.style.height = Math.max(200, pane.getBoundingClientRect().height + spare) + 'px';
-		}
+		var top = pane.getBoundingClientRect().top + window.pageYOffset;
+		pane.style.height = Math.max(200, window.innerHeight - top - 12) + 'px';
 	}
 
 	function entries(){

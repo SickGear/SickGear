@@ -22,20 +22,9 @@
 	<h1 class="title">$title</h1>
 #end if
 
-<div class="h2footer pull-right">
-	<select name="minLevel" id="minLevel" class="form-control form-control-inline input-sm pull-right">
+## the levels, lowest first, each with the levels above it
 #set $levels = $list($reverseNames)
 #set void = $levels.sort(key=lambda x: $reverseNames[$x])
-#set $level_count = len($levels)
-#for $level in $levels
-    #set $level_count -= 1
-    #set $level_text = '%s%s' % ($level.title(), (('', ' only')[0 == $level_count], ' and the next%s level%s' % ((' ' + str($level_count), '')[1 == $level_count], maybe_plural($level_count)))[0 < $level_count])
-		<option value="$reverseNames[$level]"#if $log_level == $reverseNames[$level]# selected="selected" class="selected"#end if#>$level_text</option>
-#end for
-
-	</select>
-    <div style="clear:right">FAQ: <a href="https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found" title="the question asked most">Episode not found / Snatch failed</a></div>
-</div>
 
 ## the log pane scrolls on its own, not the page; new lines are pushed to it and it follows them at the bottom
 ## the bar: follow and wrap; find, its steps, the count and only the lines that match; a source; the jumps to the errors,
@@ -53,6 +42,16 @@
 		<span id="log-find-count" class="grey-text" aria-live="polite"></span>
 		<label class="log-find-only"><input type="checkbox" id="log-find-only"> only matches</label>
 	</span>
+	<span class="log-bar-group">
+		<select name="minLevel" id="minLevel" class="form-control input-sm" aria-label="Lowest level shown">
+#set $level_count = len($levels)
+#for $level in $levels
+    #set $level_count -= 1
+    #set $level_text = '%s%s' % ($level.title(), (('', ' only')[0 == $level_count], ' and the next%s level%s' % ((' ' + str($level_count), '')[1 == $level_count], maybe_plural($level_count)))[0 < $level_count])
+			<option value="$reverseNames[$level]"#if $log_level == $reverseNames[$level]# selected="selected" class="selected"#end if#>$level_text</option>
+#end for
+		</select>
+	</span>
 	<span class="log-bar-group log-bar-events">
 		<select id="log-event" multiple aria-label="Show the lines of event flows, any kinds of event and single events, a download, a processing or a notification"></select>
 	</span>
@@ -69,6 +68,10 @@
 		<span id="log-count" class="grey-text"></span>
 		<span id="log-state" class="grey-text" aria-live="polite"></span>
 		<button type="button" class="btn btn-xs" id="log-retry" hidden>Retry</button>
+	</span>
+	<span class="log-bar-group log-bar-end">
+		<a class="btn btn-xs" id="log-download" href="$sbRoot/events/download-log/" title="the whole of today's log file">Download</a>
+		<a href="https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found" title="the question asked most">Episode not found / Snatch failed</a>
 	</span>
 </div>
 <div id="log-related" hidden>

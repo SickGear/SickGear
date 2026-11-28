@@ -11154,7 +11154,8 @@ class EventLogs(MainHandler):
     def view_log(self, min_level=logger.MESSAGE, **kwargs):
 
         t = PageTemplate(web_handler=self, file='viewlogs.tmpl')
-        t.submenu = self.error_logs_menu
+        # the download of the log is in the bar of the page, the row of the menu is left for a clear of the errors
+        t.submenu = [x for x in self.error_logs_menu() if 'download-log' not in x['path']]
 
         t.min_level = helpers.try_int(min_level, logger.MESSAGE)
         # a value given in the url is a string
