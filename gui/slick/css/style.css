@@ -5211,9 +5211,115 @@ pre{
 /* view log, the pane scrolls on its own and holds an entry, a line with its traceback, per block */
 #log-bar{
 	display:flex;
+	flex-wrap:wrap;
 	align-items:center;
-	gap:10px;
-	margin:20px 0 6px
+	gap:8px 18px;
+	margin:20px 0 8px
+}
+
+#log-bar .log-bar-group{
+	display:inline-flex;
+	flex-wrap:wrap;
+	align-items:center;
+	gap:8px;
+	min-width:0
+}
+
+/* find and source shrink on a narrow window, so the bar wraps and the page does not scroll sideways */
+#log-bar #log-find{
+	flex:1 1 160px;
+	width:220px;
+	max-width:100%
+}
+
+#log-bar #log-source{
+	flex:1 1 140px;
+	width:auto;
+	max-width:min(240px, 100%)
+}
+
+#log-bar .btn[hidden],
+#log-pane .log-hide{
+	display:none
+}
+
+/* the colours of a level, a snatch and the parts of a line start, light theme; the dark theme sets its own */
+#log-pane{
+	--log-dim:#5f5f5f;
+	--log-source:#2a6aa8;
+	--log-error:#b3261e;
+	--log-error-bg:rgba(179, 38, 30, 0.08);
+	--log-warning:#8a5300;
+	--log-warning-bg:rgba(200, 140, 0, 0.11);
+	--log-snatch:#1e7a34;
+	--log-snatch-bg:rgba(30, 122, 52, 0.1);
+	--log-flash:rgba(42, 106, 168, 0.4)
+}
+
+#log-pane .log-time,
+#log-pane .log-thread,
+#log-pane .log-debug,
+#log-pane .log-db{
+	color:var(--log-dim)
+}
+
+#log-pane .log-source{
+	color:var(--log-source)
+}
+
+#log-pane .log-error{
+	background-color:var(--log-error-bg)
+}
+
+#log-pane .log-error .log-level{
+	color:var(--log-error);
+	font-weight:bold
+}
+
+#log-pane .log-warning{
+	background-color:var(--log-warning-bg)
+}
+
+#log-pane .log-warning .log-level{
+	color:var(--log-warning);
+	font-weight:bold
+}
+
+#log-pane .log-snatch{
+	background-color:var(--log-snatch-bg)
+}
+
+#log-pane .log-snatch .log-level{
+	color:var(--log-snatch);
+	font-weight:bold
+}
+
+#log-bar .log-jump-error{
+	color:#fff;
+	background:#a3261e none
+}
+
+#log-bar .log-jump-warning{
+	color:#1d1300;
+	background:#e0a92e none
+}
+
+/* the line jumped to, marked for a moment */
+#log-pane .log-flash{
+	animation:log-flash 1.8s cubic-bezier(0.16, 1, 0.3, 1)
+}
+
+@keyframes log-flash{
+	from{box-shadow:inset 0 0 0 999px var(--log-flash)}
+	to{box-shadow:inset 0 0 0 999px transparent}
+}
+
+@media (prefers-reduced-motion:reduce){
+	#log-pane .log-flash{
+		animation:none;
+		outline:2px solid var(--log-source);
+		outline-offset:-2px
+	}
 }
 
 /* each entry as wide as the widest line, so the band of a shutdown and a divider reach across a line scrolled to */

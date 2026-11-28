@@ -169,5 +169,34 @@ class ReadLogTests(unittest.TestCase):
         self.assertEqual(len(self.line(99)), new_offset)
 
 
+class EntryBlockTests(unittest.TestCase):
+    """ each entry block carries its level, thread and a snatch, and the parts of its line start, for the page """
+
+    def block(self, text):
+        entries = EventLogs.log_entries(_lines(text), logger.DEBUG)
+        return EventLogs.entry_block(EventLogs.entry_html(entries[0]))
+
+    def test_level_thread_and_parts(self):
+        html = self.block("""
+            2026-11-28 10:00:01 WARNING  SEARCHQUEUE :: [NZBgeek] :: Nothing found
+            """)
+        self.assertTrue(html.startswith('<span class="log-entry log-warning" data-thread="SEARCHQUEUE">'))
+        self.assertIn('<span class="log-level">WARNING</span>', html)
+        self.assertIn('<span class="log-thread">SEARCHQUEUE</span>', html)
+        self.assertIn('<span class="log-source">[NZBgeek]</span> :: Nothing found', html)
+
+    def test_snatch(self):
+        html = self.block("""
+            2026-11-28 10:00:01 INFO     RECENT-SEARCH :: Downloading Show.S01E01.1080p.WEB-CAKES from Milkie
+            """)
+        self.assertIn('class="log-entry log-info log-snatch"', html)
+
+    def test_no_snatch_for_other_lines(self):
+        html = self.block("""
+            2026-11-28 10:00:01 DEBUG    RECENT-SEARCH :: [Milkie] :: Found result Show.S01E01 at https://x
+            """)
+        self.assertNotIn('log-snatch', html)
+
+
 if '__main__' == __name__:
     unittest.main()

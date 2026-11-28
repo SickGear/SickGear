@@ -1885,3 +1885,16 @@ select[size] option:checked{
 	color:#fff;
 	-webkit-text-fill-color:#fff
 }
+
+/* view log, the colours of a level, a snatch and the parts of a line start on the dark pane */
+#log-pane{
+	--log-dim:#a8a8a8;
+	--log-source:#8cc4f0;
+	--log-error:#ff9b93;
+	--log-error-bg:rgba(255, 90, 80, 0.14);
+	--log-warning:#f2c46d;
+	--log-warning-bg:rgba(240, 180, 60, 0.12);
+	--log-snatch:#8fd6a0;
+	--log-snatch-bg:rgba(80, 190, 110, 0.13);
+	--log-flash:rgba(120, 170, 230, 0.4)
+}

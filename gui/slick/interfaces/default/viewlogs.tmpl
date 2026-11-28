@@ -35,12 +35,25 @@
 </div>
 
 ## the log pane scrolls on its own, not the page; new lines are pushed to it and it follows them at the bottom
-<div id="log-bar">
-	<button type="button" class="btn btn-xs" id="log-follow" aria-pressed="true" title="stop or go on following new lines">Pause</button>
-	<button type="button" class="btn btn-xs" id="log-wrap" aria-pressed="false" title="wrap long lines in the pane, or scroll them sideways">Wrap</button>
-	<span id="log-count" class="grey-text"></span>
-	<span id="log-state" class="grey-text" aria-live="polite"></span>
-	<button type="button" class="btn btn-xs" id="log-retry" hidden>Retry</button>
+## the bar: follow and wrap, find text and pick a source, jump to the errors and warnings shown, the count and state
+<div id="log-bar" role="toolbar" aria-label="Log view">
+	<span class="log-bar-group">
+		<button type="button" class="btn btn-xs" id="log-follow" aria-pressed="true" title="stop or go on following new lines">Pause</button>
+		<button type="button" class="btn btn-xs" id="log-wrap" aria-pressed="false" title="wrap long lines in the pane, or scroll them sideways">Wrap</button>
+	</span>
+	<span class="log-bar-group">
+		<input type="search" id="log-find" class="form-control input-sm" placeholder="Find in log" aria-label="Find in log, Esc clears" autocomplete="off" spellcheck="false">
+		<select id="log-source" class="form-control input-sm" aria-label="Source of the lines"></select>
+	</span>
+	<span class="log-bar-group">
+		<button type="button" class="btn btn-xs log-jump log-jump-error" id="log-errors" hidden></button>
+		<button type="button" class="btn btn-xs log-jump log-jump-warning" id="log-warnings" hidden></button>
+	</span>
+	<span class="log-bar-group">
+		<span id="log-count" class="grey-text"></span>
+		<span id="log-state" class="grey-text" aria-live="polite"></span>
+		<button type="button" class="btn btn-xs" id="log-retry" hidden>Retry</button>
+	</span>
 </div>
 <pre id="log-pane" tabindex="0" aria-label="Log, newest line at the bottom" data-offset="$log_offset" data-level="$log_level" data-level-var="$log_level_var">$logLines</pre>
 

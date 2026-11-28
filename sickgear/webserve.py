@@ -1100,12 +1100,11 @@ class LogStreamHandler(BaseHandler):
                     if last and last[1] == first[1] and not last[3] and not last[4] \
                             and not first[3] and not first[4]:
                         last[0], last[2] = first[0], last[2] + first[2]
-                        data['last'] = EventLogs.entry_html(last)
+                        data['last'] = EventLogs.entry_block(EventLogs.entry_html(last))
                         entries = entries[1:]
                     if entries:
                         last = entries[-1]
-                        data['html'] = ''.join(['<span class="log-entry">%s</span>' % EventLogs.entry_html(e)
-                                                for e in entries])
+                        data['html'] = ''.join([EventLogs.entry_block(EventLogs.entry_html(e)) for e in entries])
                     event = 'id: %s\ndata: %s\n\n' % (new_offset, json_dumps(data))
                 elif new_offset != offset:
                     # lines under the level of the page, the offset goes on
@@ -10876,6 +10875,31 @@ class EventLogs(MainHandler):
             entries.append([cur_line, log, 1, [], joined])
         return entries
 
+    # the time, level and thread at the start of an entry, and the provider in square brackets after them
+    rxc_entry_head = re.compile(r'(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})(\s+)([A-Z]+)(\s+)(\S+)(\s+::\s)(?:(\[[^\]<]+\])( ::))?')
+    # a release sent to a client, the line the log reader looks for most
+    rxc_entry_snatch = re.compile(r':: (?:\[[^\]]+\] :: )?(?:Downloading .+ from |Snatched )')
+
+    @classmethod
+    def entry_block(cls, html):
+        # type: (AnyStr) -> AnyStr
+        """
+        :param html: the html of an entry, as entry_html makes it, maybe with the mark of a run start
+        :return: the entry as a block of the pane, its level, thread and a snatch as classes and data for the page, and
+        the parts of its start each in a span
+        """
+        match = cls.rxc_entry_head.search(html)
+        if not match:
+            return '<span class="log-entry">%s</span>' % html
+        time_, sp1, level, sp2, thread, sep, source, sep2 = match.groups()
+        head = ('<span class="log-time">%s</span>%s<span class="log-level">%s</span>%s<span class="log-thread">%s</span>%s'
+                % (time_, sp1, level, sp2, thread, sep))
+        if source:
+            head += '<span class="log-source">%s</span>%s' % (source, sep2)
+        kind = ' log-snatch' if cls.rxc_entry_snatch.search(html, match.start()) else ''
+        return '<span class="log-entry log-%s%s" data-thread="%s">%s%s%s</span>' % (
+            level.lower(), kind, thread, html[:match.start()], head, html[match.end():])
+
     @staticmethod
     def entry_html(entry):
         # type: (List) -> AnyStr
@@ -10958,7 +10982,7 @@ class EventLogs(MainHandler):
         entries, offset = self.read_log_tail(min_level, max_lines)
         # the marks of a run are made on entries newest first
         blocks = self.mark_runs([self.entry_html(e) for e in entries][::-1])[::-1]
-        return ''.join(['<span class="log-entry">%s</span>' % x if not x.startswith('<span class="log-run">') else x
+        return ''.join([self.entry_block(x) if not x.startswith('<span class="log-run">') else x
                         for x in blocks if x]), offset
 
     def view_log(self, min_level=logger.MESSAGE, max_lines=1000):
