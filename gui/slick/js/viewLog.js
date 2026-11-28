@@ -765,10 +765,12 @@ $(function(){
 
 	// the event before or after the line at the top of the view, put at the top
 	function eventFrom(by){
-		var all = eventStarts(), top = pane.getBoundingClientRect().top, found = null;
+		// the line at the top of the view is the one there now, at the top or below the padding of the pane at its start
+		var all = eventStarts(), top = pane.getBoundingClientRect().top, found = null,
+			pad = parseFloat(getComputedStyle(pane).paddingTop) || 0;
 		for (var i = 0; i < all.length; i++){
 			var y = all[i].getBoundingClientRect().top - top;
-			if (0 < by && 6 < y){
+			if (0 < by && pad + 6 < y){
 				found = all[i];
 				break;
 			}
