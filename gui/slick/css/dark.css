@@ -1887,6 +1887,8 @@ select[size] option:checked{
 }
 
 /* view log, the colours of a level, a snatch and the parts of a line start on the dark pane */
+#log-bar,
+#log-related,
 #log-pane{
 	--log-dim:#a8a8a8;
 	--log-source:#8cc4f0;
@@ -1896,5 +1898,10 @@ select[size] option:checked{
 	--log-warning-bg:rgba(240, 180, 60, 0.12);
 	--log-snatch:#8fd6a0;
 	--log-snatch-bg:rgba(80, 190, 110, 0.13);
-	--log-flash:rgba(120, 170, 230, 0.4)
+	--log-flash:rgba(120, 170, 230, 0.4);
+	--log-hit:rgba(255, 200, 0, 0.32);
+	--log-hit-now:#f0a040;
+	--log-hit-now-text:#1a1000;
+	--log-snatch-on:#10301a;
+	--log-btn-bg:#24382a
 }

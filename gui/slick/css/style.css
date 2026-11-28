@@ -5208,8 +5208,15 @@ pre{
 	background-color:currentColor
 }
 
+/* view log, the page fits a narrow window, its pane scrolls sideways, not the page */
+#view-log #content{
+	min-width:0
+}
+
 /* view log, the pane scrolls on its own and holds an entry, a line with its traceback, per block */
+/* the bar starts under the level menu, which floats right, so on a narrow window it gets the whole width */
 #log-bar{
+	clear:both;
 	display:flex;
 	flex-wrap:wrap;
 	align-items:center;
@@ -5225,11 +5232,63 @@ pre{
 	min-width:0
 }
 
+/* the find group takes a row of its own on a narrow window, its parts on one line as far as they fit */
+#log-bar .log-bar-find{
+	flex:1 1 360px;
+	max-width:640px
+}
+
 /* find and source shrink on a narrow window, so the bar wraps and the page does not scroll sideways */
 #log-bar #log-find{
-	flex:1 1 160px;
-	width:220px;
+	flex:1 1 150px;
+	width:200px;
 	max-width:100%
+}
+
+#log-bar #log-find-count{
+	min-width:5.5em;
+	font-variant-numeric:tabular-nums
+}
+
+#log-bar #log-find-count:empty{
+	min-width:0
+}
+
+#log-bar #log-find-count.log-find-none{
+	color:var(--log-error)
+}
+
+#log-bar .log-find-only{
+	margin:0;
+	font-weight:normal;
+	white-space:nowrap;
+	cursor:pointer
+}
+
+#log-bar .log-find-only input{
+	margin:0 4px 0 0;
+	vertical-align:-2px
+}
+
+/* the lines of one download alone, a note over the pane with the way back to all lines */
+#log-related{
+	display:flex;
+	flex-wrap:wrap;
+	align-items:center;
+	gap:6px 14px;
+	margin:0 0 8px;
+	padding:5px 10px;
+	border-radius:4px;
+	background-color:var(--log-snatch-bg)
+}
+
+#log-related[hidden]{
+	display:none
+}
+
+#log-related-text{
+	font-family:monospace;
+	overflow-wrap:anywhere
 }
 
 #log-bar #log-source{
@@ -5239,11 +5298,14 @@ pre{
 }
 
 #log-bar .btn[hidden],
-#log-pane .log-hide{
+#log-pane .log-entry.log-hide,
+#log-pane.log-filtered .log-run{
 	display:none
 }
 
 /* the colours of a level, a snatch and the parts of a line start, light theme; the dark theme sets its own */
+#log-bar,
+#log-related,
 #log-pane{
 	--log-dim:#5f5f5f;
 	--log-source:#2a6aa8;
@@ -5253,7 +5315,11 @@ pre{
 	--log-warning-bg:rgba(200, 140, 0, 0.11);
 	--log-snatch:#1e7a34;
 	--log-snatch-bg:rgba(30, 122, 52, 0.1);
-	--log-flash:rgba(42, 106, 168, 0.4)
+	--log-flash:rgba(42, 106, 168, 0.4);
+	--log-hit:rgba(255, 200, 0, 0.45);
+	--log-hit-now:#e8720c;
+	--log-hit-now-text:#fff;
+	--log-btn-bg:#e6f2e9
 }
 
 #log-pane .log-time,
@@ -5294,6 +5360,47 @@ pre{
 	font-weight:bold
 }
 
+/* the button on a snatch row that shows the lines of that download alone; it stays at the right edge of the pane when
+   the line is longer than the pane, so it is in view without a scroll sideways */
+#log-pane .log-related-btn{
+	position:sticky;
+	right:6px;
+	margin-left:2em;
+	padding:0 6px;
+	border:1px solid currentColor;
+	border-radius:3px;
+	background-color:var(--log-btn-bg);
+	color:var(--log-snatch);
+	font:inherit;
+	font-size:0.85em;
+	line-height:1.4;
+	cursor:pointer
+}
+
+#log-pane .log-related-btn::after{
+	content:"lines of this download"
+}
+
+#log-pane .log-related-btn:hover,
+#log-pane .log-related-btn:focus-visible{
+	background-color:var(--log-snatch);
+	color:var(--log-snatch-on, #fff)
+}
+
+/* a find match, the current one stronger */
+#log-pane mark.log-hit{
+	padding:0;
+	border-radius:2px;
+	background-color:var(--log-hit);
+	color:inherit
+}
+
+#log-pane mark.log-hit-now{
+	background-color:var(--log-hit-now);
+	color:var(--log-hit-now-text);
+	box-shadow:0 0 0 1px var(--log-hit-now)
+}
+
 #log-bar .log-jump-error{
 	color:#fff;
 	background:#a3261e none
@@ -5302,6 +5409,11 @@ pre{
 #log-bar .log-jump-warning{
 	color:#1d1300;
 	background:#e0a92e none
+}
+
+#log-bar .log-jump-snatch{
+	color:#fff;
+	background:#1e7a34 none
 }
 
 /* the line jumped to, marked for a moment */
