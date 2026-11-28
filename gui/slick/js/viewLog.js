@@ -225,79 +225,41 @@ $(function(){
 		});
 	}
 
-	// --- event flows: the server keeps an index of the events of the whole log file and the lines of the flow of each;
-	// the menu picks any number of kinds of event and single events, the pane shows the lines of their flows, and a
-	// kind picked takes in a new event as it is logged. The time from a request to its lines drawn is measured; a page
-	// that shows them too slowly asks for a smaller window, the part at the end of the file the index covers, and says
-	// how much of the file that is
-	var flow = {on: !1, picked: [], gen: null, sig: '', events: {}, share: 0, fast: 0, ms: 0, slow: 0, window: null,
-			page: Math.random().toString(36).slice(2), timer: null, asked: 0},
+	// --- event flows: the server keeps an index of the events of yesterday's and today's log and the lines of the flow
+	// of each; the menu picks any number of kinds of event and single events, the pane shows the lines of their flows,
+	// and a kind picked takes in a new event as it is logged
+	var flow = {on: !1, picked: [], gen: null, sig: '', events: {}, cover: null, timer: null, asked: 0},
 		kindNames = {snatch: 'downloads', process: 'processings', notify: 'notifications', fail: 'failures',
 			'snatch-fail': 'failed downloads', 'process-fail': 'failed processings', 'notify-fail': 'failed notifications'},
 		groupNames = {snatch: 'Downloads', process: 'Media processing', notify: 'Notifications'},
-		slowMs = 500, fastMs = 150, minWindow = 1048576;
+		slowMs = 500;
 	try {
-		flow.share = Math.max(0, Math.min(1, +localStorage.getItem('sg-log-window') || 0));
+		// a window an earlier page kept in this browser is of no use now
+		localStorage.removeItem('sg-log-window');
 	} catch (e) {}
-
-	function saveShare(){
-		try {
-			localStorage.setItem('sg-log-window', flow.share ? String(flow.share) : '');
-		} catch (e) {}
-	}
 
 	function size(n){
 		return 1048576 > n ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
 	}
 
-	function showWindow(){
-		var w = flow.window;
-		if (!w)
+	// what the index of the server covers, under the bar
+	function showCover(){
+		var c = flow.cover;
+		if (!c)
 			return;
-		window$.text((w.whole ? 'Events of the whole log, ' + size(w.size)
-			: 'Events from ' + (w.first || '').slice(11, 16) + ' to now, ' + size(w.bytes) + ' of ' + size(w.size)
-				+ (flow.slow ? ', window reduced, showing took ' + flow.slow + ' ms' : ''))
-			+ (flow.ms ? ', shown in ' + flow.ms + ' ms' : ''));
+		window$.text((c.yesterday ? 'Events of yesterday and today, ' + size(c.yesterday + c.size)
+			: 'Events of today, ' + size(c.size) + (c.skipped ? ', yesterday left out as it took too long to read' : ''))
+			+ ', indexed in ' + (c.build_ms / 1000).toFixed(1) + ' s');
 		// the line can wrap to more rows, the pane takes what is left
 		fit();
 		if (follow)
 			toBottom();
 	}
 
-	// too slow halves the window, down to the least the server gives; fast five times in a row doubles it, up to the
-	// whole file
-	function adapt(){
-		var before = flow.share, w = flow.window;
-		flow.slowRuns = slowMs < flow.ms ? (flow.slowRuns || 0) + 1 : 0;
-		if (slowMs < flow.ms){
-			flow.fast = 0;
-			// two slow in a row, one slow frame is not a slow machine
-			if (2 <= flow.slowRuns && w && (w.whole || minWindow < w.bytes)){
-				flow.slowRuns = 0;
-				flow.share = (flow.share || 1) / 2;
-				flow.slow = flow.ms;
-			}
-		} else if (fastMs > flow.ms && flow.share && 5 <= ++flow.fast){
-			flow.fast = 0;
-			flow.share = 1 <= flow.share * 2 ? 0 : flow.share * 2;
-			if (!flow.share)
-				flow.slow = 0;
-		}
-		showWindow();
-		if (before !== flow.share){
-			saveShare();
-			loadEvents(!0);
-		}
-	}
-
-	// the time from a request to its lines drawn, a frame after they are in the page
-	function measure(began){
-		requestAnimationFrame(function(){
-			setTimeout(function(){
-				flow.ms = Math.round(performance.now() - began);
-				adapt();
-			}, 0);
-		});
+	// the time of an event in the menu, with its day when it is not today
+	function when(ev){
+		var day = ev.time.slice(0, 10);
+		return (flow.cover && day !== flow.cover.today ? day.slice(5) + ' ' : '') + ev.time.slice(11, 16);
 	}
 
 	function fillMenu(data){
@@ -320,23 +282,19 @@ $(function(){
 		data.events.forEach(function(ev){
 			var g = ev.fail ? 'Failures' : groupNames[ev.kind];
 			flow.events[ev.id] = ev;
-			(groups[g] = groups[g] || $('<optgroup>')).append($('<option>').val('e:' + ev.id).text(ev.time.slice(11, 16)
-				+ '  ' + ev.text + (1 < ev.times ? '  (' + ev.times + ' times)' : '')
-				+ (ev.cut ? '  (starts before the window)' : '')));
+			(groups[g] = groups[g] || $('<optgroup>')).append($('<option>').val('e:' + ev.id).text(when(ev)
+				+ '  ' + ev.text + (1 < ev.times ? '  (' + ev.times + ' times)' : '')));
 		});
 		event$.empty();
 		if (kinds.children().length)
 			event$.append(kinds);
 		else
-			event$.append($('<option disabled>').val('-').text(
-				data.window && !data.window.whole ? 'No events since ' + (data.window.first || '').slice(11, 16)
-					: 'No events in the log'));
-
+			event$.append($('<option disabled>').val('-').text('No events in the log of yesterday or today'));
 		['Downloads', 'Media processing', 'Notifications', 'Failures'].forEach(function(g){
 			if (groups[g])
 				event$.append(groups[g].attr('label', g + ' (' + groups[g].children().length + ')'));
 		});
-		// a pick that is no longer in the window goes
+		// a pick of an event that is no longer in the log goes
 		flow.picked = flow.picked.filter(function(v){
 			return !!event$[0].querySelector('option[value="' + v + '"]');
 		});
@@ -346,18 +304,14 @@ $(function(){
 
 	// the events of the log file for the menu, and the lines of the flows picked when they changed
 	function loadEvents(force){
-		var began = performance.now(), asked = ++flow.asked;
-		// the window reaches back to the first line shown, the events of what is looked at are always in the menu
-		$.getJSON(root + '/events/view-log-events', {page: flow.page, share: flow.share, gen: force ? '' : flow.gen,
-			view: flow.on ? '' : offsetOf(firstEntry()) || ''})
+		var asked = ++flow.asked;
+		$.getJSON(root + '/events/view-log-events', {gen: force ? '' : flow.gen})
 			.done(function(data){
-				// the time to show the lines, not to fetch them, a server that builds its index is not slow to show
-				began = performance.now();
 				if (asked !== flow.asked)
 					return;
-				flow.window = data.window;
+				flow.cover = data.cover;
 				if (data.same){
-					showWindow();
+					showCover();
 					if (flow.on)
 						loadFlow(!0);
 					else
@@ -365,9 +319,8 @@ $(function(){
 					return;
 				}
 				flow.gen = data.gen;
-				if (fillMenu(data))
-					measure(began);
-				showWindow();
+				fillMenu(data);
+				showCover();
 				markEvents();
 				if (flow.on)
 					loadFlow(!force);
@@ -391,20 +344,18 @@ $(function(){
 	function loadFlow(keep){
 		if (keep && !view.live)
 			return;
-		var ids = [], kinds = [], began = performance.now();
+		var ids = [], kinds = [];
 		flow.picked.forEach(function(v){
 			('k' === v[0] ? kinds : ids).push(v.slice(2));
 		});
-		$.getJSON(root + '/events/view-log-flow', {page: flow.page, share: flow.share, ids: ids.join(','),
-			kinds: kinds.join(','), min_level: level, sig: keep ? flow.sig : '', most: Math.min(cap, 2000)})
+		$.getJSON(root + '/events/view-log-flow', {ids: ids.join(','), kinds: kinds.join(','), min_level: level,
+			sig: keep ? flow.sig : '', most: Math.min(cap, 2000)})
 			.done(function(data){
-				// the time to show the lines, not to fetch them, a server that builds its index is not slow to show
-				began = performance.now();
 				if (!flow.on || (keep && !view.live))
 					return;
-				flow.window = data.window;
+				flow.cover = data.cover;
 				if (data.same)
-					return showWindow();
+					return showCover();
 				flow.sig = data.sig;
 				var top = pane.scrollTop, bottom = follow;
 				pane.innerHTML = data.html;
@@ -430,7 +381,6 @@ $(function(){
 					else
 						toBottom();
 				}
-				measure(began);
 			});
 	}
 
@@ -473,7 +423,17 @@ $(function(){
 	// --- back and forward in time: each line has its offset in the log file, the server reads the lines before the
 	// first or after the last from there; the lines at the other end go, the pane keeps at most cap lines. Away from the
 	// newest line the view is not live, new lines wait on the server until it is back
-	var view = {atStart: !!pane$.data('at-start'), live: !0, busy: !1, step: 500, slow: !1}, lastTop = 0;
+	var view = {atStart: !!pane$.data('at-start'), live: !0, busy: !1, step: 500, slow: !1, day: pane$.data('day')},
+		lastTop = 0;
+
+	// the lines from the server are of another log than the pane, after midnight; the newest lines again
+	function otherDay(data){
+		if (data.day && view.day && data.day !== view.day && !flow.on){
+			reload();
+			return !0;
+		}
+		return !1;
+	}
 
 	// lines let go of at the top or the bottom of the pane, the view stays on the same lines
 	function drop(fromTop, extra){
@@ -498,7 +458,9 @@ $(function(){
 		var note = pane.querySelector('.log-edge');
 		if (view.atStart && !note){
 			var height = pane.scrollHeight;
-			pane.insertAdjacentHTML('afterbegin', '<span class="log-edge">Start of today\'s log</span>');
+			var t = pane.querySelector('.log-entry .log-time');
+			pane.insertAdjacentHTML('afterbegin', '<span class="log-edge">Start of the log'
+				+ (t ? ', ' + t.textContent.slice(0, 10) : '') + '</span>');
 			pane.scrollTop += pane.scrollHeight - height;
 		} else if (!view.atStart && note)
 			note.parentNode.removeChild(note);
@@ -538,8 +500,8 @@ $(function(){
 			flow.picked.forEach(function(v){
 				('k' === v[0] ? kinds : ids).push(v.slice(2));
 			});
-			return $.getJSON(root + '/events/view-log-flow', $.extend({page: flow.page, share: flow.share,
-				ids: ids.join(','), kinds: kinds.join(','), min_level: level, most: view.step}, params));
+			return $.getJSON(root + '/events/view-log-flow', $.extend({ids: ids.join(','), kinds: kinds.join(','),
+				min_level: level, most: view.step}, params));
 		}
 		return $.getJSON(root + '/events/view-log-page', $.extend({min_level: level, count: view.step}, params));
 	}
@@ -608,6 +570,8 @@ $(function(){
 			view.busy = !1;
 			showState();
 		}).done(function(data){
+			if (otherDay(data))
+				return;
 			// the time to show the lines, not to fetch them, a server that builds its index is not slow to show
 			began = performance.now();
 			var nodes = nodesOf(data.html), height = pane.scrollHeight;
@@ -641,6 +605,8 @@ $(function(){
 			view.busy = !1;
 			showState();
 		}).done(function(data){
+			if (otherDay(data))
+				return;
 			// the time to show the lines, not to fetch them, a server that builds its index is not slow to show
 			began = performance.now();
 			var nodes = nodesOf(data.html);
@@ -670,6 +636,8 @@ $(function(){
 			view.busy = !1;
 			showState();
 		}).done(function(data){
+			if (otherDay(data))
+				return;
 			// the time to show the lines, not to fetch them, a server that builds its index is not slow to show
 			began = performance.now();
 			setFollow(!1);
@@ -878,7 +846,8 @@ $(function(){
 				navTop$.trigger('click');
 			});
 		else
-			jumpTo({start: 0});
+			// the first line of yesterday's log, its offsets are below 0, or of today's
+			jumpTo({start: flow.cover && flow.cover.yesterday ? -flow.cover.yesterday : 0});
 	});
 	navBottom$.on('click', function(){
 		if (!view.live)
@@ -1053,6 +1022,7 @@ $(function(){
 			.done(function(data){
 				pane.innerHTML = data.html;
 				offset = data.offset;
+				view.day = data.day;
 				view.atStart = !!data.at_start;
 				view.live = !0;
 				edge();

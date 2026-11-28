@@ -223,6 +223,34 @@ class ReadLogTests(unittest.TestCase):
         html = EventLogs.blocks_html(entries)
         self.assertIn('<span class="log-run"><span>restart, down 6 seconds</span></span>', html)
         self.assertNotIn('\x01', html)
+    def test_back_into_yesterday_and_on_into_today(self):
+        import zipfile
+        name = self.log_file.rpartition('.')[0] + '_2026-11-27'
+        with zipfile.ZipFile(name + '.zip', 'w', zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(os.path.basename(name) + '.log', ''.join(self.line(n) for n in range(1, 41)))
+        try:
+            self.write(''.join(self.line(n) for n in range(41, 61)))
+            tail, offset = EventLogs.read_log_tail(logger.MESSAGE, 10)
+            self.assertEqual(os.path.getsize(self.log_file), offset)
+            # back from today's first lines into yesterday's zip, its offsets below 0
+            back, at_start, _ = EventLogs.read_log_before(tail[0][5], logger.MESSAGE, 25)
+            self.assertEqual(['line %s' % n for n in range(26, 51)], self.names(back))
+            self.assertFalse(at_start)
+            self.assertLess(back[0][5], 0)
+            self.assertLessEqual(0, back[-1][5])
+            html = EventLogs.blocks_html(back)
+            self.assertIn('data-offset="%s"' % back[0][5], html)
+            self.assertNotIn('\x01', html)
+            oldest, at_start, _ = EventLogs.read_log_before(back[0][5], logger.MESSAGE, 100)
+            self.assertEqual(['line %s' % n for n in range(1, 26)], self.names(oldest))
+            self.assertTrue(at_start)
+            # forward from yesterday on into today, to its end
+            on, at_end, stop = EventLogs.read_log_from(oldest[-1][5], logger.MESSAGE, 100, with_start=False)
+            self.assertEqual(['line %s' % n for n in range(26, 61)], self.names(on))
+            self.assertTrue(at_end)
+            self.assertEqual(os.path.getsize(self.log_file), stop)
+        finally:
+            os.remove(name + '.zip')
 
     def test_a_new_log_file_is_read_from_its_start(self):
         self.write(''.join(self.line(n) for n in range(1, 11)))

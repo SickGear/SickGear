@@ -1,7 +1,9 @@
 import os
+import shutil
 import sys
 import tempfile
 import unittest
+import zipfile
 from os.path import abspath, dirname, join
 
 sys.path.insert(1, abspath(join(dirname(__file__), '..')))
@@ -52,13 +54,20 @@ def _text(text):
 class LogIndexTests(unittest.TestCase):
 
     def setUp(self):
-        fd, self.path = tempfile.mkstemp(suffix='.log')
-        os.close(fd)
+        self.folder = tempfile.mkdtemp()
+        self.path = os.path.join(self.folder, 'sickgear.log')
+        open(self.path, 'w').close()
         self.now = [1000.0]
-        self.index = LogIndex(lambda: self.path, lambda: self.now[0])
+        self.index = LogIndex(lambda: self.path)
 
     def tearDown(self):
-        os.remove(self.path)
+        shutil.rmtree(self.folder)
+
+    def yesterday(self, text, day='2026-11-27'):
+        # as the logger makes it at midnight, a zip of the log of the day before
+        name = os.path.join(self.folder, 'sickgear_%s' % day)
+        with zipfile.ZipFile(name + '.zip', 'w', zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr('sickgear_%s.log' % day, _text(text).replace('2026-11-28', day))
 
     def write(self, text, mode='a'):
         with open(self.path, mode, encoding='utf-8', newline='\n') as fh:
@@ -188,47 +197,46 @@ class LogIndexTests(unittest.TestCase):
         self.assertEqual([], [e for e in self.events()['events'] if 'snatch' == e['key']])
         self.assertEqual(4, len(self.events()['events']))
 
-    def test_window(self):
-        old = log_index.MIN_WINDOW, log_index.BLOCK
-        log_index.MIN_WINDOW, log_index.BLOCK = 256, 256
-        try:
-            self.write(SNATCH + PROCESS)
-            size = os.path.getsize(self.path)
-            whole = self.events(page='a')
-            self.assertTrue(whole['window']['whole'])
-            # a slow page asks for a small part, the snatch is before it
-            part = self.events(page='a', share=0.3)
-            self.assertFalse(part['window']['whole'])
-            self.assertLess(part['window']['bytes'], size)
-            self.assertTrue(part['window']['first'].startswith('2026-11-28 04:00'))
-            self.assertNotIn('snatch', [e['key'] for e in part['events']])
-            self.assertLess(self.index.index_start, size)
-            # the index is smaller only when no other page wants more
-            self.assertLess(0, self.index.index_start)
-            self.events(page='b')
-            self.assertEqual(0, self.index.index_start)
-            self.assertIn('snatch', [e['key'] for e in self.events(page='b')['events']])
-            # a page that is gone no longer counts
-            self.now[0] += log_index.PAGE_GONE + 1
-            self.events(page='a', share=0.3)
-            self.assertLess(0, self.index.index_start)
-        finally:
-            log_index.MIN_WINDOW, log_index.BLOCK = old
+    def test_yesterday_and_today(self):
+        self.yesterday(SNATCH)
+        self.write(PROCESS)
+        events = self.events()
+        snatch = self.event('snatch')
+        self.assertLess(snatch['id'], 0)
+        self.assertTrue(snatch['time'].startswith('2026-11-27'))
+        self.assertEqual(os.path.getsize(self.path), events['cover']['size'])
+        self.assertLess(0, events['cover']['yesterday'])
+        # the snatch of yesterday and the processing of its file today are one flow
+        lines, _ = self.flow(ids=[self.event('notify')['id']])
+        self.assertIn('Downloading %s from Milkie' % REL, lines)
+        self.assertIn(f'Successfully processed {REL}.mkv in 3 secs', lines)
+        self.assertEqual('Beginning recent search for episodes', lines[0])
 
-    def test_window_reaches_back_to_the_lines_shown(self):
-        old = log_index.MIN_WINDOW, log_index.BLOCK
-        log_index.MIN_WINDOW, log_index.BLOCK = 256, 256
+    def test_another_zip_makes_the_index_again(self):
+        self.yesterday(SNATCH)
+        self.write(PROCESS)
+        gen = self.events()['gen']
+        self.yesterday(SNATCH + ''.join(NOKEYS.format(n) for n in range(3)), day='2026-11-27')
+        os.utime(self.path.replace('.log', '_2026-11-27.zip'), (2000, 2000))
+        result = self.events()
+        self.assertNotEqual(gen, result['gen'])
+        self.assertEqual(3, result['counts']['notify-fail'] - 1)
+
+    def test_yesterday_too_slow_is_left_out(self):
+        self.yesterday(SNATCH)
+        self.write(PROCESS)
+        old = log_index.YESTERDAY_MS
+        log_index.YESTERDAY_MS = -1
         try:
-            self.write(SNATCH + PROCESS)
-            small = self.events(page='a', share=0.3)
-            self.assertNotIn('snatch', [e['key'] for e in small['events']])
-            # the page scrolled back to the snatch lists it, with no other change, and the menu is not the same
-            snatch_at = self.index.flow_for(kinds=['snatch'])['lines'][0][0]
-            back = self.events(page='a', share=0.3, view=snatch_at, gen=small['gen'])
-            self.assertNotIn('same', back)
-            self.assertIn('snatch', [e['key'] for e in back['events']])
+            result = self.events()
+            self.assertTrue(result['cover']['skipped'])
+            self.assertEqual(0, result['cover']['yesterday'])
+            self.assertTrue(all(0 <= e['id'] for e in result['events']))
+            # not read again on each update
+            gen = result['gen']
+            self.assertTrue(self.events(gen=gen)['same'])
         finally:
-            log_index.MIN_WINDOW, log_index.BLOCK = old
+            log_index.YESTERDAY_MS = old
 
     def test_most_lines_newest(self):
         self.write(SNATCH + PROCESS)

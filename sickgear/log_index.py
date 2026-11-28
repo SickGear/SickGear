@@ -20,17 +20,21 @@ any number of them without loading the whole file: a snatch, the processing of a
 one, each found by the message of search.py, processTV.py, postProcessor.py, a client or a notifier, and the byte
 offsets of the lines of its flow end to end.
 
-The index is kept in memory and is made as the file grows. The file is hashed in blocks, a block that changed on disk,
-e.g. an edit by hand, makes the index again from the start; a file that is smaller, or has another start, is a new file.
-A page that shows its lines too slowly asks for a smaller window, the part at the end of the file that the index covers.
+The index covers today's log file and yesterday's, the zip the logger makes of it at midnight; the lines of yesterday have
+offsets below 0, its last line ends at 0, so one offset gives a line of either day. The index is kept in memory and is
+made as today's file grows. Today's file is hashed in blocks, a block that changed on disk, e.g. an edit by hand, makes
+the index again from the start; a file that is smaller, or has another start, is a new file; another zip of yesterday
+is read again. Yesterday is left out when reading it takes too long, and the index says so.
 """
 
 import hashlib
 import io
 import os
 import re
+import glob
 import threading
 import time
+import zipfile
 from bisect import bisect_right
 from datetime import date
 
@@ -40,8 +44,7 @@ if False:
 
 BLOCK = 2 ** 18  # the bytes of a hashed block
 HEAD = 4096  # the bytes at the start of the file that name it, a new file at midnight has another start
-MIN_WINDOW = 2 ** 20  # the least a window covers
-PAGE_GONE = 90  # seconds after the last request of a page that its window no longer counts
+YESTERDAY_MS = 8000  # reading yesterday's log takes longer than this, the index is of today only
 
 # a log line: date, time, level, thread and message
 rxc_line = re.compile(r'(\d{4}-\d{2}-\d{2})\s+(\d{2}):(\d{2}):(\d{2})\s+([A-Z]+)\s+(\S+)\s+::\s?(.*)')
@@ -99,29 +102,87 @@ def base_name(path):
     return rxc_media_ext.sub('', re.split(r'[\\/]', path or '')[-1])
 
 
+def previous_log(log_file):
+    # type: (str) -> Optional[Tuple[str, str, int, float]]
+    """
+    :param log_file: the path of today's log file, as sickgear.log
+    :return: the zip of the log of the day before, as sickgear_2026-11-27.zip, the name of the log in it, its size,
+    and the time of the zip, or None
+    """
+    names = sorted(glob.glob('%s_*.zip' % log_file.rpartition('.')[0]))
+    for cur_name in reversed(names):
+        try:
+            with zipfile.ZipFile(cur_name) as zf:
+                member = zf.infolist()[0]
+            return cur_name, member.filename, member.file_size, os.path.getmtime(cur_name)
+        except (BaseException, Exception):
+            continue
+    return None
+
+
+class LineReader(object):
+    """
+    the lines of an offset of either day, yesterday's from its zip, read on in offset order, today's from the file
+    """
+
+    def __init__(self, today, previous):
+        # type: (str, Optional[Tuple[str, str, int, float]]) -> None
+        self.today, self.previous = today, previous
+        self.fh = self.zf = self.member = None
+
+    def read(self, offset, end):
+        # type: (int, int) -> bytes
+        if 0 > offset:
+            if not self.previous:
+                return b''
+            if not self.member:
+                self.zf = zipfile.ZipFile(self.previous[0])
+                self.member = self.zf.open(self.previous[1])
+            # a seek on in a zip goes on reading from where it was, a seek back reads from the start again
+            self.member.seek(offset + self.previous[2])
+            return self.member.read(end - offset)
+        if not self.fh:
+            self.fh = io.open(self.today, 'rb')
+        self.fh.seek(offset)
+        return self.fh.read(end - offset)
+
+    def close(self):
+        for cur_fh in (self.member, self.zf, self.fh):
+            if cur_fh:
+                try:
+                    cur_fh.close()
+                except (BaseException, Exception):
+                    pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+
+
 class LogIndex(object):
 
-    def __init__(self, path_func=None, clock=time.time):
-        # type: (Optional[Callable[[], str]], Callable[[], float]) -> None
+    def __init__(self, path_func=None):
+        # type: (Optional[Callable[[], str]]) -> None
         """
-        :param path_func: gives the path of the log file, the current one of the logger by default
-        :param clock: the time now, for the age of a page window
+        :param path_func: gives the path of today's log file, the current one of the logger by default
         """
         if None is path_func:
             from . import logger
             path_func = logger.current_log_file
         self.path_func = path_func
-        self.clock = clock
         self.lock = threading.RLock()
-        self.windows = {}  # type: Dict[str, Tuple[float, float]]
         self.gen = 0
-        self.build_ms = self.update_ms = 0
-        self.reset(None, 0)
+        self.build_ms = self.update_ms = self.yesterday_ms = 0
+        self.previous = None  # type: Optional[Tuple[str, str, int, float]]
+        self.skipped = None  # type: Optional[Tuple[str, str, int, float]]
+        self.reset(None)
 
     # --- the state of the index
-    def reset(self, path, start):
-        # type: (Optional[str], int) -> None
-        self.path, self.index_start, self.end = path, start, start
+    def reset(self, path):
+        # type: (Optional[str]) -> None
+        self.path, self.end = path, 0
         self.head, self.head_len = None, 0
         self.blocks = []  # type: List[List]
         self.events = {}  # type: Dict[int, Dict]
@@ -145,38 +206,6 @@ class LogIndex(object):
         # type: (bytes) -> bytes
         return hashlib.blake2b(data, digest_size=16).digest()
 
-    # --- the windows of the pages
-    def touch(self, page, share, view=None):
-        # type: (str, float, Optional[int]) -> None
-        """
-        :param page: the id of a page
-        :param share: the part of the file the page asks for, 0 or 1 or more is the whole file
-        :param view: the offset of the first line the page shows
-        """
-        now = self.clock()
-        self.windows[page or ''] = (share if 0 < share < 1 else 0, now, view)
-        for cur_page, (_, seen, _) in list(self.windows.items()):
-            if PAGE_GONE < now - seen:
-                del self.windows[cur_page]
-
-    @staticmethod
-    def share_start(share, size, view=None):
-        # type: (float, int, Optional[int]) -> int
-        """
-        :return: the start of the window of a page, its part of the file, and back to the first line it shows
-        """
-        start = 0 if not 0 < share < 1 else max(0, size - max(MIN_WINDOW, int(share * size)))
-        return start if None is view else max(0, min(start, view))
-
-    def target_start(self, size):
-        # type: (int) -> int
-        """
-        :return: the offset the index covers from, the largest window of the open pages, a block border
-        """
-        if not self.windows:
-            return 0
-        return min(self.share_start(s, size, v) for s, _, v in self.windows.values()) // BLOCK * BLOCK
-
     # --- reading the file
     def update(self):
         """
@@ -187,26 +216,58 @@ class LogIndex(object):
             st = os.stat(path)
         except OSError:
             if self.path:
-                self.reset(None, 0)
+                self.reset(None)
             return
-        start = self.target_start(st.st_size)
-        if path != self.path or st.st_size < self.end or start < self.index_start or not self.tail_ok(path, st):
-            self.rebuild(path, start, st.st_size)
+        previous = previous_log(path)
+        if path != self.path or st.st_size < self.end or not self.tail_ok(path, st) \
+                or previous != (self.previous or self.skipped):
+            self.rebuild(path, previous, st.st_size)
         else:
-            if start - self.index_start >= 2 * BLOCK:
-                self.trim(start)
             if self.end < st.st_size:
                 began = time.time()
                 self.read(path, st.st_size)
                 self.update_ms = int((time.time() - began) * 1000)
         self.stat = (st.st_size, st.st_mtime)
 
-    def rebuild(self, path, start, size):
+    def rebuild(self, path, previous, size):
         began = time.time()
-        self.reset(path, start)
+        self.reset(path)
+        self.previous, self.yesterday_ms = None, 0
+        if previous and previous != self.skipped:
+            self.read_yesterday(previous)
+            self.yesterday_ms = int((time.time() - began) * 1000)
+            if YESTERDAY_MS < self.yesterday_ms:
+                # too slow to read on each new index, today alone
+                self.skipped = previous
+                self.reset(path)
+            else:
+                self.previous, self.skipped = previous, None
         self.read(path, size)
         self.build_ms = int((time.time() - began) * 1000)
         self.update_ms = 0
+
+    def read_yesterday(self, previous):
+        # type: (Tuple[str, str, int, float]) -> None
+        """
+        index yesterday's log from its zip, its lines at offsets below 0
+        """
+        try:
+            with zipfile.ZipFile(previous[0]) as zf, zf.open(previous[1]) as fh:
+                pos = -previous[2]
+                rest = b''
+                while True:
+                    data = fh.read(2 ** 22)
+                    if not data:
+                        break
+                    data = rest + data
+                    cut = data.rfind(b'\n') + 1
+                    self.index_lines(data[:cut], pos)
+                    pos += cut
+                    rest = data[cut:]
+        except (BaseException, Exception):
+            pass
+        # a traceback at the end of yesterday does not go on into the first line of today
+        self.last = None
 
     def tail_ok(self, path, st):
         """
@@ -227,11 +288,13 @@ class LogIndex(object):
         # type: (List[int]) -> bool
         """
         :param offsets: offsets of lines, in order
-        :return: the blocks under the lines are as they were indexed
+        :return: the blocks under the lines of today are as they were indexed, yesterday's zip is checked by its time
         """
         starts = [b[0] for b in self.blocks]
         at = set()
         for cur_offset in offsets:
+            if 0 > cur_offset:
+                continue
             n = bisect_right(starts, cur_offset) - 1
             if 0 <= n:
                 at.add(n)
@@ -241,22 +304,6 @@ class LogIndex(object):
         except (IOError, OSError, TypeError):
             return False
 
-    def trim(self, start):
-        # type: (int) -> None
-        """
-        drop the index before a start, for a smaller window
-        """
-        keep = [b for b in self.blocks if b[1] > start]
-        if not keep:
-            return
-        self.blocks = keep
-        self.index_start = keep[0][0]
-        for cur_id in [i for i in self.events if i < self.index_start]:
-            del self.events[cur_id]
-        self.snatches = [e for e in self.snatches if e['id'] >= self.index_start]
-        self.rx_releases = None
-        self.gen += 1
-
     def read(self, path, size):
         # type: (str, int) -> None
         with io.open(path, 'rb') as fh:
@@ -265,12 +312,6 @@ class LogIndex(object):
                 head = fh.read(min(HEAD, size))
                 self.head, self.head_len = self.digest(head), len(head)
             pos = self.end
-            if pos and pos == self.index_start and not self.blocks:
-                # a window starts within a line, it starts at the next line
-                fh.seek(pos - 1)
-                if b'\n' != fh.read(1):
-                    pos += len(fh.readline())
-                self.index_start = self.end = pos
             begin = pos
             while pos < size:
                 fh.seek(pos)
@@ -286,7 +327,7 @@ class LogIndex(object):
                 self.hash_blocks(fh)
 
     def hash_blocks(self, fh):
-        frm = self.blocks.pop()[0] if self.blocks else self.index_start
+        frm = self.blocks.pop()[0] if self.blocks else 0
         while frm < self.end:
             to = min(frm + BLOCK, self.end)
             fh.seek(frm)
@@ -494,36 +535,32 @@ class LogIndex(object):
         # type: (Dict) -> str
         return event['kind'] + ('-fail' if event['fail'] else '')
 
-    def window(self, share, view=None):
-        # type: (float, Optional[int]) -> Dict
+    def cover(self):
+        # type: () -> Dict
         """
-        :return: the window of a page, its start in the file and the time of its first line, and the speed of the index
+        :return: what the index covers, the days and their sizes, the time of its first line, and its speed
         """
-        size = self.end
-        start = max(self.index_start, self.share_start(share, size, view))
-        first = next((b[3] for b in self.blocks if b[1] > start and b[3]), None)
-        return dict(start=start, size=size, bytes=size - start, whole=0 == start, first=first,
-                    build_ms=self.build_ms, update_ms=self.update_ms)
+        first = next((e['time'] for _, e in sorted(self.events.items())[:1]), None)
+        if None is first:
+            first = next((b[3] for b in self.blocks if b[3]), None)
+        return dict(size=self.end, yesterday=self.previous and self.previous[2] or 0,
+                    yesterday_name=self.previous and os.path.basename(self.previous[0]) or '',
+                    skipped=bool(self.skipped), first=first, build_ms=self.build_ms, update_ms=self.update_ms,
+                    today=time.strftime('%Y-%m-%d'))
 
-    def events_for(self, page='', share=0.0, gen=None, most=400, view=None):
-        # type: (str, float, Any, int, Optional[int]) -> Dict
+    def events_for(self, gen=None, most=400):
+        # type: (Any, int) -> Dict
         """
-        :param view: the offset of the first line the page shows, the window reaches back to it
-        :return: the events of the window of a page, newest first, the same failure again as one with its count, the
-        counts of each kind, and the window
+        :return: the events of yesterday and today, newest first, the same failure again as one with its count, the
+        counts of each kind, and what the index covers
         """
         with self.lock:
-            self.touch(page, share, view)
             self.update()
-            window = self.window(share, view)
-            # another start of the window lists other events, though the index is the same
-            gen_now = '%s:%s' % (self.gen, window['start'])
-            if None is not gen and str(gen) == gen_now:
-                return dict(same=True, gen=gen_now, window=window)
+            cover = self.cover()
+            if None is not gen and str(gen) == str(self.gen):
+                return dict(same=True, gen=self.gen, cover=cover)
             listed, seen, counts = [], {}, dict((k, 0) for k in KIND_KEYS)
             for cur_id in sorted(self.events, reverse=True):
-                if cur_id < window['start']:
-                    break
                 event = self.events[cur_id]
                 key = self.key_of(event)
                 counts[key] += 1
@@ -533,12 +570,11 @@ class LogIndex(object):
                         same['times'] += 1
                         continue
                 item = dict(id=cur_id, key=key, kind=event['kind'], fail=event['fail'], text=event['text'],
-                            name=event['name'], time=event['time'], times=1,
-                            cut=min(event['lines']) < window['start'])
+                            name=event['name'], time=event['time'], times=1)
                 if event['fail']:
                     seen[(key, event['text'])] = item
                 listed.append(item)
-            return dict(gen=gen_now, events=listed[:most], listed=len(listed), counts=counts, window=window)
+            return dict(gen=self.gen, events=listed[:most], listed=len(listed), counts=counts, cover=cover)
 
     def flow_lines(self, event_id):
         # type: (int) -> Dict[int, List]
@@ -555,8 +591,8 @@ class LogIndex(object):
             todo.extend(self.events[cur_id]['links'])
         return lines
 
-    def flow_for(self, page='', share=0.0, ids=(), kinds=(), most=5000, sig='', before=None, after=None, view=None):
-        # type: (str, float, Any, Any, int, str, Optional[int], Optional[int], Optional[int]) -> Dict
+    def flow_for(self, ids=(), kinds=(), most=5000, sig='', before=None, after=None):
+        # type: (Any, Any, int, str, Optional[int], Optional[int]) -> Dict
         """
         :param ids: the ids of events picked
         :param kinds: the kinds picked, each of KIND_KEYS, or fail for all failures
@@ -568,13 +604,12 @@ class LogIndex(object):
         as its offset, text, if it is the line of a picked event, and if it is the first line of the flow of one
         """
         with self.lock:
-            self.touch(page, share, view)
             self.update()
             for _ in range(2):
-                window = self.window(share, view)
+                cover = self.cover()
                 kinds = set(kinds)
-                picked = set(i for i in ids if i in self.events and i >= window['start'])
-                picked.update(i for i, e in self.events.items() if i >= window['start'] and (
+                picked = set(i for i in ids if i in self.events)
+                picked.update(i for i, e in self.events.items() if (
                     self.key_of(e) in kinds or ('fail' in kinds and e['fail'])))
                 lines, starts = {}, set()
                 for cur_id in picked:
@@ -584,14 +619,14 @@ class LogIndex(object):
                     lines.update(flow)
                 offsets = sorted(lines)
                 new_sig = hashlib.md5(('%s|%s|%s|%s|%s' % (
-                    self.head, self.index_start, sorted(picked), len(offsets), offsets and lines[offsets[-1]][R_END])
+                    self.head, self.previous, sorted(picked), len(offsets), offsets and lines[offsets[-1]][R_END])
                 ).encode()).hexdigest()
                 if sig and sig == new_sig and None is before and None is after:
-                    return dict(same=True, sig=sig, window=window)
+                    return dict(same=True, sig=sig, cover=cover)
                 if self.blocks_ok(offsets):
                     break
                 # a part of the file changed on disk, the index is made again
-                self.rebuild(self.path, self.index_start, os.path.getsize(self.path))
+                self.rebuild(self.path, self.previous, os.path.getsize(self.path))
             total = len(offsets)
             if None is not before:
                 offsets = [o for o in offsets if o < before]
@@ -605,13 +640,12 @@ class LogIndex(object):
                 at_start, at_end = total <= most, True
                 offsets = offsets[-most:]
             result = []
-            with io.open(self.path, 'rb') as fh:
+            with LineReader(self.path, self.previous) as reader:
                 for cur_offset in offsets:
                     rec = lines[cur_offset]
-                    fh.seek(cur_offset)
-                    result.append((cur_offset, fh.read(rec[R_END] - cur_offset).decode('utf-8', 'replace'),
+                    result.append((cur_offset, reader.read(cur_offset, rec[R_END]).decode('utf-8', 'replace'),
                                    cur_offset in picked, cur_offset in starts))
-            return dict(sig=new_sig, lines=result, total=total, shown=len(result), events=len(picked), window=window,
+            return dict(sig=new_sig, lines=result, total=total, shown=len(result), events=len(picked), cover=cover,
                         at_start=at_start, at_end=at_end)
 
 
