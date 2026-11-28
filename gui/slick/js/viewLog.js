@@ -2,22 +2,23 @@
 // the view-log page: the log pane fills the window and scrolls on its own, new log lines are pushed to it by the
 // server as they are written, it follows them at the bottom until the view is scrolled up or paused.
 // The bar: find marks each match and steps through them, or shows only the lines that match; a source shows the lines of
-// one thread; the lines of a download show only the lines of one snatch; the jump buttons step through the errors,
-// warnings and snatches shown
+// one thread; the events menu shows only the lines of the flows of the kinds and events picked, from an index the
+// server keeps of the whole log file; the jump buttons step through the errors, warnings, snatches and events shown
 $(function(){
 	var pane$ = $('#log-pane'), pane = pane$[0];
 	if (!pane)
 		return;
-	var cap = 2000, lines = +pane$.data('lines') || 1000, follow = !0, fresh = 0, source = null, thread = '', related = null, jumped = {},
+	var cap = 2000, lines = +pane$.data('lines') || 1000, follow = !0, fresh = 0, source = null, thread = '', jumped = {},
 		find = {text: '', only: !1, hits: [], at: -1},
 		offset = +pane$.data('offset'), level = pane$.data('level'), levelVar = pane$.data('level-var'),
 		follow$ = $('#log-follow'), wrap$ = $('#log-wrap'), count$ = $('#log-count'), state$ = $('#log-state'),
 		retry$ = $('#log-retry'), find$ = $('#log-find'), findOnly$ = $('#log-find-only'), findCount$ = $('#log-find-count'),
 		findPrev$ = $('#log-find-prev'), findNext$ = $('#log-find-next'), source$ = $('#log-source'),
-		related$ = $('#log-related'), relatedText$ = $('#log-related-text'),
-		jumps = {error: $('#log-errors'), warning: $('#log-warnings'), snatch: $('#log-snatches')},
-		words = {error: 'error', warning: 'warning', snatch: 'snatch'},
-		rxSnatch = /Downloading (\S+) from /, rxShow = /^(.+?)[. _-](?:S\d{1,4}(?:E\d{1,4})?|\d{1,2}x\d{1,3}|\d{4}[. _-]\d{2}[. _-]\d{2})\b/i;
+		related$ = $('#log-related'), relatedText$ = $('#log-related-text'), relatedKind$ = $('#log-related-kind'),
+		event$ = $('#log-event'), window$ = $('#log-window'), root = $.SickGear.Root,
+		jumps = {error: $('#log-errors'), warning: $('#log-warnings'), snatch: $('#log-snatches'), anchor: $('#log-anchors')},
+		words = {error: 'error', warning: 'warning', snatch: 'snatch', anchor: 'event'},
+		rxSnatch = /Downloading (\S+) from /;
 
 	// the pane takes the height the window has left, so the page itself does not scroll; the height of the page content
 	// is not held to the window, so the pane grows in a taller window too, and a second pass takes the reflow of a
@@ -74,92 +75,16 @@ $(function(){
 		showState();
 	}
 
-	// --- what is shown: a source, the lines of a download, and with "only matches" the lines found
-	function timeOf(el){
-		var t = el.querySelector('.log-time');
-		return t ? Date.parse(t.textContent.replace(/\s+/, 'T')) : NaN;
-	}
-
-	function plain(text){
-		return ' ' + text.toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
-	}
-
-	// the episodes a line names, as S29E05, s29e5 or 29x5, each as season x episode
-	function episodesIn(text){
-		var found = [], rx = / s(\d{1,4})e(\d{1,4}) | (\d{1,4})x(\d{1,4}) /g, m;
-		text = text.replace(/ /g, '  ');
-		while ((m = rx.exec(text)))
-			found.push((+(m[1] || m[3])) + 'x' + (+(m[2] || m[4])));
-		return found;
-	}
-
-	// the lines of a download, from the log of .200 and of live: in its thread, the lines of the same search run before
-	// the snatch that name the release, its episode, or its show with no other episode (a backlog thread is one show
-	// and names it on every line); the snatch; the lines just after it in its thread, as the client reply and the IMDb
-	// look up, up to the next line of a provider; and any later line of another thread that names the release, as the
-	// processing of its file
-	function relatedSet(snatch){
-		var all = Array.prototype.slice.call(entries()), at = all.indexOf(snatch), set = new Set([snatch]),
-			release = plain(related.release), show = related.show, ep = related.ep.trim(), last = timeOf(snatch),
-			el, i, t, text, eps;
-		for (i = at - 1; 0 <= i && 1500 > set.size; i--){
-			el = all[i];
-			if (related.thread !== el.getAttribute('data-thread'))
-				continue;
-			t = timeOf(el);
-			// a gap of minutes is the run before
-			if (120000 < last - t)
-				break;
-			last = t;
-			text = plain(el.textContent);
-			// the start of the search run, as "Beginning backlog search for: [South Park]", is the first line
-			if (/ beginning (?:backlog|recent|manual|proper) search /.test(text)){
-				set.add(el);
-				break;
-			}
-			if (-1 !== text.indexOf(release)){
-				set.add(el);
-				continue;
-			}
-			eps = episodesIn(text);
-			if (eps.length ? eps.every(function(x){return x === ep;}) : (show && -1 !== text.indexOf(show)))
-				set.add(el);
-		}
-		for (var after = 0, i = at + 1, last = timeOf(snatch); all.length > i; i++){
-			el = all[i];
-			if (related.thread !== el.getAttribute('data-thread')){
-				if (-1 !== plain(el.textContent).indexOf(release))
-					set.add(el);
-				continue;
-			}
-			t = timeOf(el);
-			if (12 > after && !el.querySelector('.log-source') && 120000 > t - last){
-				last = t;
-				set.add(el);
-				after++;
-			} else {
-				after = 12;
-				if (-1 !== plain(el.textContent).indexOf(release))
-					set.add(el);
-			}
-		}
-		return set;
-	}
-
-	function isRelated(el){
-		return related.set.has(el);
-	}
-
+	// --- what is shown: a source, and with "only matches" the lines found
 	function filter(nodes){
 		var text = find.only && find.text.toLowerCase();
 		Array.prototype.forEach.call(nodes, function(el){
 			var hide = (thread && thread !== el.getAttribute('data-thread'))
-				|| (related && !isRelated(el))
 				|| (text && -1 === el.textContent.toLowerCase().indexOf(text));
 			el.classList.toggle('log-hide', !!hide);
 		});
 		// the restart dividers stand between lines that a filter may hide, so they go too
-		pane$.toggleClass('log-filtered', !!(thread || related || text));
+		pane$.toggleClass('log-filtered', !!(thread || text));
 	}
 
 	function showCount(){
@@ -238,7 +163,7 @@ $(function(){
 		showFind();
 	}
 
-	// all that is shown is worked out again, after a find, source or download change, or a refill
+	// all that is shown is worked out again, after a find or source change, or a refill
 	function refresh(keepView){
 		unmark(pane);
 		filter(entries());
@@ -277,7 +202,7 @@ $(function(){
 		source$.val(thread);
 	}
 
-	// --- the lines of a download: a snatch row gets a button that shows only the lines of its search and snatch
+	// --- the lines of a download: a snatch row gets a button that adds its event to the events picked
 	function addRelatedButtons(nodes){
 		Array.prototype.forEach.call(nodes, function(el){
 			if (!el.classList.contains('log-snatch') || el.querySelector('.log-related-btn'))
@@ -287,32 +212,222 @@ $(function(){
 			btn.type = 'button';
 			btn.className = 'log-related-btn';
 			btn.setAttribute('aria-label', 'Lines of this download');
-			btn.title = 'show only the lines of the search and snatch of this release';
+			btn.title = 'show only the lines of the search, snatch and processing of this release';
 			el.appendChild(btn);
 		});
 	}
 
-	function setRelated(el){
-		if (!el){
-			related = null;
-			related$.prop('hidden', !0);
-		} else {
-			var release = (el.textContent.match(rxSnatch) || [])[1];
-			if (!release)
-				return;
-			var show = (release.match(rxShow) || [])[1], sxe = release.match(/S(\d{1,4})E(\d{1,4})/i);
-			// the episode as the search lines name it, e.g. 2x5
-			related = {release: release, thread: el.getAttribute('data-thread'), show: show ? plain(show) : '',
-				ep: sxe ? (+sxe[1]) + 'x' + (+sxe[2]) : ''};
-			related.set = relatedSet(el);
-			relatedText$.text(release);
-			related$.prop('hidden', !1);
+	// --- event flows: the server keeps an index of the events of the whole log file and the lines of the flow of each;
+	// the menu picks any number of kinds of event and single events, the pane shows the lines of their flows, and a
+	// kind picked takes in a new event as it is logged. The time from a request to its lines drawn is measured; a page
+	// that shows them too slowly asks for a smaller window, the part at the end of the file the index covers, and says
+	// how much of the file that is
+	var flow = {on: !1, picked: [], gen: null, sig: '', events: {}, share: 0, fast: 0, ms: 0, slow: 0, window: null,
+			page: Math.random().toString(36).slice(2), timer: null, asked: 0},
+		kindNames = {snatch: 'downloads', process: 'processings', notify: 'notifications', fail: 'failures',
+			'snatch-fail': 'failed downloads', 'process-fail': 'failed processings', 'notify-fail': 'failed notifications'},
+		groupNames = {snatch: 'Downloads', process: 'Media processing', notify: 'Notifications'},
+		slowMs = 500, fastMs = 150, minWindow = 1048576;
+	try {
+		flow.share = Math.max(0, Math.min(1, +localStorage.getItem('sg-log-window') || 0));
+	} catch (e) {}
+
+	function saveShare(){
+		try {
+			localStorage.setItem('sg-log-window', flow.share ? String(flow.share) : '');
+		} catch (e) {}
+	}
+
+	function size(n){
+		return 1048576 > n ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+	}
+
+	function showWindow(){
+		var w = flow.window;
+		if (!w)
+			return;
+		window$.text((w.whole ? 'Events of the whole log, ' + size(w.size)
+			: 'Events from ' + (w.first || '').slice(11, 16) + ' to now, ' + size(w.bytes) + ' of ' + size(w.size)
+				+ (flow.slow ? ', window reduced, showing took ' + flow.slow + ' ms' : ''))
+			+ (flow.ms ? ', shown in ' + flow.ms + ' ms' : ''));
+		// the line can wrap to more rows, the pane takes what is left
+		fit();
+		if (follow)
+			toBottom();
+	}
+
+	// too slow halves the window, down to the least the server gives; fast five times in a row doubles it, up to the
+	// whole file
+	function adapt(){
+		var before = flow.share, w = flow.window;
+		if (slowMs < flow.ms){
+			flow.fast = 0;
+			if (w && (w.whole || minWindow < w.bytes)){
+				flow.share = (flow.share || 1) / 2;
+				flow.slow = flow.ms;
+			}
+		} else if (fastMs > flow.ms && flow.share && 5 <= ++flow.fast){
+			flow.fast = 0;
+			flow.share = 1 <= flow.share * 2 ? 0 : flow.share * 2;
+			if (!flow.share)
+				flow.slow = 0;
 		}
+		showWindow();
+		if (before !== flow.share){
+			saveShare();
+			loadEvents(!0);
+		}
+	}
+
+	// the time from a request to its lines drawn, a frame after they are in the page
+	function measure(began){
+		requestAnimationFrame(function(){
+			setTimeout(function(){
+				flow.ms = Math.round(performance.now() - began);
+				adapt();
+			}, 0);
+		});
+	}
+
+	function fillMenu(data){
+		if (event$.data('select2') && event$.select2('isOpen')){
+			// a menu that is open is not filled again under the mouse, the next check fills it
+			flow.gen = null;
+			return !1;
+		}
+		var kinds = $('<optgroup>').attr('label', 'Kinds of event'), groups = {}, fails = 0;
+		flow.events = {};
+		$.each(data.counts, function(key, n){
+			if (/-fail$/.test(key))
+				fails += n;
+		});
+		$.each(kindNames, function(key, name){
+			var n = 'fail' === key ? fails : data.counts[key];
+			if (n)
+				kinds.append($('<option>').val('k:' + key).text('All ' + name + ' (' + n + ')'));
+		});
+		data.events.forEach(function(ev){
+			var g = ev.fail ? 'Failures' : groupNames[ev.kind];
+			flow.events[ev.id] = ev;
+			(groups[g] = groups[g] || $('<optgroup>')).append($('<option>').val('e:' + ev.id).text(ev.time.slice(11, 16)
+				+ '  ' + ev.text + (1 < ev.times ? '  (' + ev.times + ' times)' : '')
+				+ (ev.cut ? '  (starts before the window)' : '')));
+		});
+		event$.empty().append(kinds);
+		['Downloads', 'Media processing', 'Notifications', 'Failures'].forEach(function(g){
+			if (groups[g])
+				event$.append(groups[g].attr('label', g + ' (' + groups[g].children().length + ')'));
+		});
+		// a pick that is no longer in the window goes
+		flow.picked = flow.picked.filter(function(v){
+			return !!event$[0].querySelector('option[value="' + v + '"]');
+		});
+		event$.val(flow.picked).trigger('change.select2');
+		return !0;
+	}
+
+	// the events of the log file for the menu, and the lines of the flows picked when they changed
+	function loadEvents(force){
+		var began = performance.now(), asked = ++flow.asked;
+		$.getJSON(root + '/events/view-log-events', {page: flow.page, share: flow.share, gen: force ? '' : flow.gen})
+			.done(function(data){
+				if (asked !== flow.asked)
+					return;
+				flow.window = data.window;
+				if (data.same){
+					showWindow();
+					if (flow.on)
+						loadFlow(!0);
+					return;
+				}
+				flow.gen = data.gen;
+				if (fillMenu(data))
+					measure(began);
+				if (flow.on)
+					loadFlow(!force);
+			});
+	}
+
+	function describe(){
+		var kinds = [], n = 0;
+		flow.picked.forEach(function(v){
+			if ('k' === v[0])
+				kinds.push('all ' + kindNames[v.slice(2)]);
+			else
+				n++;
+		});
+		if (n)
+			kinds.push(plural(n, 'event'));
+		return kinds.join(', ');
+	}
+
+	// the lines of the flows picked; keep is a check for new lines that leaves the view where it is
+	function loadFlow(keep){
+		var ids = [], kinds = [], began = performance.now();
+		flow.picked.forEach(function(v){
+			('k' === v[0] ? kinds : ids).push(v.slice(2));
+		});
+		$.getJSON(root + '/events/view-log-flow', {page: flow.page, share: flow.share, ids: ids.join(','),
+			kinds: kinds.join(','), min_level: level, sig: keep ? flow.sig : ''})
+			.done(function(data){
+				if (!flow.on)
+					return;
+				flow.window = data.window;
+				if (data.same)
+					return showWindow();
+				flow.sig = data.sig;
+				var top = pane.scrollTop, bottom = follow;
+				pane.innerHTML = data.html;
+				addRelatedButtons(entries());
+				relatedKind$.text('the flows of');
+				relatedText$.text(describe() + (data.total > data.shown
+					? ', the newest ' + data.shown.toLocaleString() + ' of ' + data.total.toLocaleString() + ' lines' : ''));
+				related$.prop('hidden', !1);
+				fit();
+				showSources();
+				refresh(!0);
+				if (keep && bottom)
+					toBottom();
+				else if (keep)
+					pane.scrollTop = top;
+				else {
+					var anchors = shown('.log-anchor');
+					if (anchors.length)
+						reveal(anchors[anchors.length - 1]);
+					else
+						toBottom();
+				}
+				measure(began);
+			});
+	}
+
+	// pick kinds and events, or none for the live log again
+	function pick(values){
+		flow.picked = values || [];
 		jumped = {};
-		setFollow(!related);
-		refresh();
-		if (el && related)
-			reveal(el);
+		// the picks wrap the menu to more rows
+		fit();
+		if (!flow.picked.length){
+			if (flow.on){
+				flow.on = !1;
+				related$.prop('hidden', !0);
+				fit();
+				reload();
+			}
+			return;
+		}
+		flow.on = !0;
+		flow.sig = '';
+		setFollow(!1);
+		loadFlow(!1);
+	}
+
+	// new lines in the log: the menu and the flows picked are checked a moment later
+	function soon(){
+		clearTimeout(flow.timer);
+		flow.timer = setTimeout(function(){
+			loadEvents();
+		}, 1500);
 	}
 
 	// --- new lines and the cap
@@ -332,6 +447,9 @@ $(function(){
 
 	var sourcesTimer;
 	function add(data){
+		if (flow.on)
+			// the pane shows the flows picked, they are checked for new lines
+			return soon();
 		var all, at = pane.lastElementChild, added = [];
 		if (data.last && (all = entries()).length){
 			var last = all[all.length - 1];
@@ -361,6 +479,7 @@ $(function(){
 		showJumps();
 		clearTimeout(sourcesTimer);
 		sourcesTimer = setTimeout(showSources, 2000);
+		soon();
 		if (follow)
 			toBottom();
 		showState();
@@ -371,7 +490,7 @@ $(function(){
 			source.close();
 		retry$.prop('hidden', !0);
 		state$.text('connecting');
-		source = new EventSource($.SickGear.Root + '/events/view-log-stream?min_level=' + level + '&offset=' + offset);
+		source = new EventSource(root + '/events/view-log-stream?min_level=' + level + '&offset=' + offset);
 		source.onopen = showState;
 		source.onmessage = function(e){
 			offset = +e.lastEventId || offset;
@@ -454,11 +573,27 @@ $(function(){
 		refresh();
 	});
 
+	// a snatch row adds its event, found in the menu by its time and release
 	pane$.on('click', '.log-related-btn', function(){
-		setRelated(this.closest('.log-entry'));
+		var el = this.closest('.log-entry'), release = (el.textContent.match(rxSnatch) || [])[1],
+			time = ((el.querySelector('.log-time') || {}).textContent || '').replace(/\s+/, ' '), hit;
+		$.each(flow.events, function(id, ev){
+			if ('snatch' === ev.key && release === ev.name && time === ev.time)
+				hit = 'e:' + id;
+		});
+		if (!hit)
+			return;
+		var values = flow.picked.concat(-1 === flow.picked.indexOf(hit) ? [hit] : []);
+		event$.val(values).trigger('change.select2');
+		pick(values);
 	});
 	$('#log-related-clear').on('click', function(){
-		setRelated(null);
+		event$.val([]).trigger('change.select2');
+		pick([]);
+	});
+	event$.select2({placeholder: 'Event flows, pick kinds and events', width: '100%', closeOnSelect: !1,
+		dropdownCssClass: 'log-event-results'}).on('change', function(){
+		pick(event$.val());
 	});
 
 	// wrap long lines or scroll them sideways, kept for the next visit of this browser
@@ -492,23 +627,18 @@ $(function(){
 	// the pane keeps at least the lines loaded, and room for new ones
 	cap = Math.max(cap, lines * 2);
 
-	// another level or count of lines fills the pane again from the server and starts a new stream, no page load
-	$('#minLevel, #log-lines').on('change', function(){
-		level = $('#minLevel').val();
-		lines = +$('#log-lines').val() || lines;
-		cap = Math.max(2000, lines * 2);
+	// the newest lines of the level and count fill the pane again from the server and start a new stream, no page load
+	function reload(){
 		if (source){
 			source.close();
 			source = null;
 		}
 		state$.text('loading');
-		$.getJSON($.SickGear.Root + '/events/view-log-lines', {min_level: level, max_lines: lines})
+		$.getJSON(root + '/events/view-log-lines', {min_level: level, max_lines: lines})
 			.done(function(data){
 				pane.innerHTML = data.html;
 				offset = data.offset;
 				jumped = {};
-				related = null;
-				related$.prop('hidden', !0);
 				addRelatedButtons(entries());
 				fit();
 				showSources();
@@ -517,6 +647,18 @@ $(function(){
 				history.replaceState(null, '', '?' + levelVar + '=' + level + (1000 === lines ? '' : '&max_lines=' + lines));
 				connect();
 			});
+	}
+
+	$('#minLevel, #log-lines').on('change', function(){
+		level = $('#minLevel').val();
+		lines = +$('#log-lines').val() || lines;
+		cap = Math.max(2000, lines * 2);
+		if (flow.on){
+			flow.sig = '';
+			loadFlow(!1);
+			history.replaceState(null, '', '?' + levelVar + '=' + level + (1000 === lines ? '' : '&max_lines=' + lines));
+		} else
+			reload();
 	});
 
 	$(window).on('resize load', function(){
@@ -528,6 +670,12 @@ $(function(){
 	fit();
 	showSources();
 	refresh();
+	loadEvents(!0);
+	// a page with no live updates still finds new events
+	setInterval(function(){
+		if (!source)
+			loadEvents();
+	}, 15000);
 	toBottom();
 	connect();
 });

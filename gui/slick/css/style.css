@@ -5239,14 +5239,14 @@ pre{
 
 /* the find group takes a row of its own on a narrow window, its parts on one line as far as they fit */
 #log-bar .log-bar-find{
-	flex:1 1 360px;
-	max-width:640px
+	flex:0 1 auto
 }
 
 /* find and source shrink on a narrow window, so the bar wraps and the page does not scroll sideways */
 #log-bar #log-find{
-	flex:1 1 150px;
+	flex:0 1 200px;
 	width:200px;
+	min-width:120px;
 	max-width:100%
 }
 
@@ -5296,10 +5296,48 @@ pre{
 	overflow-wrap:anywhere
 }
 
+#log-bar .log-bar-events{
+	flex:1 1 260px;
+	max-width:min(520px, 100%)
+}
+
+#log-bar .log-bar-events .select2-container{
+	min-width:0
+}
+
+#log-bar .log-bar-events .select2-selection--multiple{
+	min-height:30px
+}
+
+/* a long event wraps in the menu, no scroll sideways */
+.log-event-results .select2-results > .select2-results__options{
+	overflow-x:hidden;
+	max-height:360px
+}
+
+.log-event-results .select2-results__option{
+	white-space:normal;
+	overflow-wrap:anywhere
+}
+
+#log-window{
+	margin:-4px 0 6px;
+	font-size:12px
+}
+
+#log-window:empty{
+	display:none
+}
+
+/* the line of an event picked in the events menu */
+#log-pane .log-anchor{
+	box-shadow:inset 3px 0 0 var(--log-source)
+}
+
 #log-bar #log-source{
 	flex:1 1 140px;
 	width:auto;
-	max-width:min(240px, 100%)
+	max-width:min(200px, 100%)
 }
 
 #log-bar .btn[hidden],
@@ -5419,6 +5457,11 @@ pre{
 #log-bar .log-jump-snatch{
 	color:#fff;
 	background:#1e7a34 none
+}
+
+#log-bar .log-jump-anchor{
+	color:#fff;
+	background:#2a6aa8 none
 }
 
 /* the line jumped to, marked for a moment */

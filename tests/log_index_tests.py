@@ -1,0 +1,224 @@
+import os
+import sys
+import tempfile
+import unittest
+from os.path import abspath, dirname, join
+
+sys.path.insert(1, abspath(join(dirname(__file__), '..')))
+sys.path.insert(1, abspath(join(dirname(__file__), '..', 'lib')))
+
+from sickgear import log_index
+from sickgear.log_index import LogIndex
+
+REL = 'Dexter.Resurrection.S02E05.1080p.WEB.H264-CAKES'
+BAD = 'South.Park.S29E05.720p.10bit.WEBRip.2CH.x265.HEVC-PSA'
+
+# the messages as search.py, processTV.py, postProcessor.py and a notifier write them, in the order of a day
+SNATCH = f"""
+2026-11-28 01:56:00 INFO     RECENT-SEARCH :: Beginning recent search for episodes
+2026-11-28 01:56:01 DEBUG    RECENT-SEARCH :: [Milkie] :: Checking if found episode 2x5 is wanted at quality 1080p WEB-DL
+2026-11-28 01:56:01 DEBUG    RECENT-SEARCH :: [Milkie] :: Checking if found episode 3x1 is wanted at quality 1080p WEB-DL
+2026-11-28 01:56:01 INFO     RECENT-SEARCH :: [Milkie] :: Found result {REL} at https://example/x
+2026-11-28 01:56:02 DEBUG    RECENT-SEARCH :: [Milkie] :: Picked as the best [{REL}]
+2026-11-28 01:56:02 INFO     SHOW-UPDATE :: a line of another thread
+2026-11-28 01:56:02 INFO     RECENT-SEARCH :: Downloading {REL} from Milkie
+2026-11-28 01:56:03 INFO     RECENT-SEARCH :: Saved .torrent data and moved to BlackHole
+2026-11-28 01:56:03 DEBUG    RECENT-SEARCH :: Retrieving show info [Dexter: Resurrection] from IMDb
+2026-11-28 01:56:04 DEBUG    RECENT-SEARCH :: [Milkie] :: Add to cache: [{REL}]
+"""
+PROCESS = f"""
+2026-11-28 04:00:00 INFO     PROCESSMEDIA :: Processing folder... V:\\pp
+2026-11-28 04:00:01 INFO     PROCESSMEDIA :: Processing... {REL}\\{REL}.mkv .. from nzb {REL}
+2026-11-28 04:00:01 DEBUG    PROCESSMEDIA :: Found a match in history for Dexter: Resurrection
+2026-11-28 04:00:02 INFO     RECENT-SEARCH :: We want 2 episodes for Futurama
+2026-11-28 04:00:03 INFO     PROCESSMEDIA :: Successfully processed {REL}.mkv in 3 secs
+2026-11-28 04:00:03 INFO     PROCESSMEDIA :: Emby: Success: update episode sent to host http://h:8096 in a library updated call
+2026-11-28 04:00:04 INFO     PROCESSMEDIA :: Processing... {BAD}\\{BAD}.mkv
+2026-11-28 04:00:04 DEBUG    PROCESSMEDIA :: Marking it unsafe to replace because the existing episode status is archived
+2026-11-28 04:00:05 WARNING  PROCESSMEDIA :: Did not use file V:\\pp\\{BAD}\\{BAD}.mkv .. Post Processing Failed
+2026-11-28 04:00:05 WARNING  PROCESSMEDIA :: Emby: Failed to authenticate with http://h:8096
+2026-11-28 04:00:05 INFO     PROCESSMEDIA :: Successfully processed at least one video file and skipped another.
+2026-11-28 04:00:06 INFO     PROCESSMEDIA :: MediaProcess(job_run) completed
+"""
+NOKEYS = """
+2026-11-28 05:{0:02d}:00 WARNING  SHOW-UPDATE :: Emby: Not enough Api keys for hosts, check your settings
+"""
+
+
+def _text(text):
+    return '\n'.join(_l.strip() for _l in text.strip().splitlines()) + '\n'
+
+
+class LogIndexTests(unittest.TestCase):
+
+    def setUp(self):
+        fd, self.path = tempfile.mkstemp(suffix='.log')
+        os.close(fd)
+        self.now = [1000.0]
+        self.index = LogIndex(lambda: self.path, lambda: self.now[0])
+
+    def tearDown(self):
+        os.remove(self.path)
+
+    def write(self, text, mode='a'):
+        with open(self.path, mode, encoding='utf-8', newline='\n') as fh:
+            fh.write(_text(text))
+        # the index takes a file of the same size and time as unchanged, a test writes faster than the clock
+        os.utime(self.path, (self.now[0], self.now[0] + len(self.index.events) + os.path.getsize(self.path)))
+
+    def events(self, **kw):
+        return self.index.events_for(**kw)
+
+    def flow(self, **kw):
+        result = self.index.flow_for(**kw)
+        return [t.split(' :: ', 1)[-1].strip() for _, t, _ in result['lines']], result
+
+    def event(self, key, text_part=''):
+        return next(e for e in self.events()['events'] if e['key'] == key and text_part in e['text'])
+
+    def test_kinds(self):
+        self.write(SNATCH + PROCESS)
+        found = sorted((e['key'], e['text'][:30]) for e in self.events()['events'])
+        self.assertEqual([('notify', 'Emby: Success: update episode '),
+                          ('notify-fail', 'Emby: Failed to authenticate w'),
+                          ('process', REL[:30]),
+                          ('process-fail', BAD[:30]),
+                          ('snatch', REL[:30])], found)
+
+    def test_snatch_flow_end_to_end(self):
+        self.write(SNATCH + PROCESS)
+        lines, _ = self.flow(ids=[self.event('snatch')['id']])
+        self.assertEqual('Beginning recent search for episodes', lines[0])
+        # the episode of the release, not another one, and not a line of another thread
+        self.assertIn('[Milkie] :: Checking if found episode 2x5 is wanted at quality 1080p WEB-DL', lines)
+        self.assertNotIn('[Milkie] :: Checking if found episode 3x1 is wanted at quality 1080p WEB-DL', lines)
+        self.assertNotIn('a line of another thread', lines)
+        # the client reply, then the processing of its file through to the notification
+        self.assertIn('Saved .torrent data and moved to BlackHole', lines)
+        self.assertIn(f'Successfully processed {REL}.mkv in 3 secs', lines)
+        self.assertEqual('Emby: Success: update episode sent to host http://h:8096 in a library updated call', lines[-1])
+        self.assertNotIn('We want 2 episodes for Futurama', lines)
+
+    def test_notify_is_part_of_processing(self):
+        self.write(SNATCH + PROCESS)
+        lines, _ = self.flow(ids=[self.event('notify')['id']])
+        self.assertIn(f'Successfully processed {REL}.mkv in 3 secs', lines)
+        self.assertIn('Downloading %s from Milkie' % REL, lines)
+
+    def test_notify_before_its_result(self):
+        # on .200 the Emby line of a processing is logged before the line of its result
+        result = f'2026-11-28 04:00:03 INFO     PROCESSMEDIA :: Successfully processed {REL}.mkv in 3 secs\n'
+        emby = 'in a library updated call\n'
+        self.write(SNATCH + PROCESS.replace(result, '').replace(emby, emby + result, 1))
+        lines, _ = self.flow(ids=[self.event('notify')['id']])
+        self.assertIn('Downloading %s from Milkie' % REL, lines)
+        self.assertIn(f'Successfully processed {REL}.mkv in 3 secs', lines)
+
+    def test_failed_processing(self):
+        self.write(SNATCH + PROCESS)
+        lines, _ = self.flow(ids=[self.event('process-fail')['id']])
+        self.assertEqual(f'Processing... {BAD}\\{BAD}.mkv', lines[0])
+        self.assertEqual('Successfully processed at least one video file and skipped another.', lines[-1])
+        self.assertEqual(5, len(lines))
+
+    def test_many_picks_are_one_set_of_lines(self):
+        self.write(SNATCH + PROCESS)
+        both, result = self.flow(ids=[self.event('snatch')['id'], self.event('notify')['id']])
+        alone, _ = self.flow(ids=[self.event('snatch')['id']])
+        self.assertEqual(len(set(both)), len(both))
+        self.assertEqual(alone, both)
+        self.assertEqual(2, result['events'])
+        anchors = [t for _, t, a in result['lines'] if a]
+        self.assertEqual(2, len(anchors))
+
+    def test_kind_picks_and_new_lines(self):
+        self.write(SNATCH)
+        lines, result = self.flow(kinds=['process'])
+        self.assertEqual([], lines)
+        self.write(PROCESS)
+        lines, result2 = self.flow(kinds=['process'], sig=result['sig'])
+        self.assertIn(f'Successfully processed {REL}.mkv in 3 secs', lines)
+        self.assertNotEqual(result['sig'], result2['sig'])
+        # nothing new, the same lines
+        self.assertTrue(self.index.flow_for(kinds=['process'], sig=result2['sig']).get('same'))
+
+    def test_all_failures(self):
+        self.write(SNATCH + PROCESS)
+        lines, result = self.flow(kinds=['fail'])
+        self.assertEqual(2, result['events'])
+
+    def test_repeated_failure_counted(self):
+        self.write(SNATCH + ''.join(NOKEYS.format(n) for n in range(5)))
+        fails = [e for e in self.events()['events'] if e['fail']]
+        self.assertEqual(1, len(fails))
+        self.assertEqual(5, fails[0]['times'])
+        self.assertEqual(5, self.events()['counts']['notify-fail'])
+
+    def test_same_gen_is_no_change(self):
+        self.write(SNATCH)
+        first = self.events()
+        self.assertTrue(self.events(gen=first['gen'])['same'])
+        self.write(PROCESS)
+        self.assertNotIn('same', self.events(gen=first['gen']))
+
+    def test_edit_on_disk_makes_the_index_again(self):
+        self.write(SNATCH + PROCESS)
+        snatch = self.event('snatch')
+        builds = self.index.gen
+        with open(self.path, 'r+b') as fh:
+            # a hand edit in the first block, same size
+            fh.seek(30)
+            fh.write(b'X')
+        lines, _ = self.flow(ids=[snatch['id']])
+        self.assertLess(builds, self.index.gen)
+        self.assertIn('Saved .torrent data and moved to BlackHole', lines)
+
+    def test_smaller_file_is_new(self):
+        self.write(SNATCH + PROCESS)
+        self.write(PROCESS, mode='w')
+        self.assertEqual([], [e for e in self.events()['events'] if 'snatch' == e['key']])
+        self.assertEqual(4, len(self.events()['events']))
+
+    def test_window(self):
+        old = log_index.MIN_WINDOW, log_index.BLOCK
+        log_index.MIN_WINDOW, log_index.BLOCK = 256, 256
+        try:
+            self.write(SNATCH + PROCESS)
+            size = os.path.getsize(self.path)
+            whole = self.events(page='a')
+            self.assertTrue(whole['window']['whole'])
+            # a slow page asks for a small part, the snatch is before it
+            part = self.events(page='a', share=0.3)
+            self.assertFalse(part['window']['whole'])
+            self.assertLess(part['window']['bytes'], size)
+            self.assertTrue(part['window']['first'].startswith('2026-11-28 04:00'))
+            self.assertNotIn('snatch', [e['key'] for e in part['events']])
+            self.assertLess(self.index.index_start, size)
+            # the index is smaller only when no other page wants more
+            self.assertLess(0, self.index.index_start)
+            self.events(page='b')
+            self.assertEqual(0, self.index.index_start)
+            self.assertIn('snatch', [e['key'] for e in self.events(page='b')['events']])
+            # a page that is gone no longer counts
+            self.now[0] += log_index.PAGE_GONE + 1
+            self.events(page='a', share=0.3)
+            self.assertLess(0, self.index.index_start)
+        finally:
+            log_index.MIN_WINDOW, log_index.BLOCK = old
+
+    def test_most_lines_newest(self):
+        self.write(SNATCH + PROCESS)
+        lines, result = self.flow(kinds=['snatch'], most=3)
+        self.assertEqual(3, len(lines))
+        self.assertLess(3, result['total'])
+        self.assertEqual('Emby: Success: update episode sent to host http://h:8096 in a library updated call', lines[-1])
+
+    def test_traceback_stays_with_its_line(self):
+        self.write(SNATCH + PROCESS.replace(
+            '.. Post Processing Failed\n', '.. Post Processing Failed\nTraceback (most recent call last):\n  File "x"\n'))
+        _, result = self.flow(ids=[self.event('process-fail')['id']])
+        self.assertTrue(any('Traceback' in t for _, t, _ in result['lines']))
+
+
+if '__main__' == __name__:
+    unittest.main()

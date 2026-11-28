@@ -76,8 +76,8 @@ from exceptions_helper import ex, MultipleShowObjectsException
 from json_helper import json_dumps, json_loads, json_dump, json_load, is_orjson, JSONEncoder
 from sg_helpers import copy_file, remove_file, scantree, is_virtualenv, strip_html_tags
 from sg_futures import SgThreadPoolExecutor
-from . import classes, clients, config, db, helpers, history, image_cache, logger, name_cache, naming, \
-    network_timezones, notifiers, nzbget, processTV, sab, scene_exceptions, search_queue, subtitles, ui
+from . import classes, clients, config, db, helpers, history, image_cache, log_index, logger, name_cache, \
+    naming, network_timezones, notifiers, nzbget, processTV, sab, scene_exceptions, search_queue, subtitles, ui
 from .anime import AniGroupList, pull_anidb_groups, short_group_names
 from .browser import folders_at_path
 from .common import ARCHIVED, DOWNLOADED, FAILED, IGNORED, SKIPPED, SNATCHED, SNATCHED_ANY, UNAIRED, UNKNOWN, WANTED, \
@@ -11014,6 +11014,31 @@ class EventLogs(MainHandler):
         # the entries of another level or count, for the page to fill its log pane again
         html, offset = self.log_page_html(helpers.try_int(min_level, logger.MESSAGE), self.log_line_count(max_lines))
         return json_dumps({'html': html, 'offset': offset})
+
+    @staticmethod
+    def view_log_events(page='', share=0, gen=None):
+        # the events of the log file for the menu of the page, in the window the page asks for
+        return json_dumps(log_index.index.events_for(page, helpers.try_float(share), gen))
+
+    def view_log_flow(self, page='', share=0, ids='', kinds='', min_level=logger.MESSAGE, most=5000, sig=''):
+        """
+        the lines of the flows of the events picked on the page and of each event of a kind picked, each a block of the
+        pane with its offset, the line of a picked event marked
+        """
+        data = log_index.index.flow_for(
+            page, helpers.try_float(share), [helpers.try_int(x, -1) for x in ids.split(',') if x],
+            [x for x in kinds.split(',') if x], min(max(helpers.try_int(most, 5000), 100), 5000), sig)
+        if data.get('same'):
+            return json_dumps(data)
+        min_level = helpers.try_int(min_level, logger.MESSAGE)
+        html = []
+        for cur_offset, cur_text, cur_picked in data.pop('lines'):
+            for cur_entry in self.log_entries(cur_text.splitlines(True), min_level):
+                html.append(self.entry_block(self.entry_html(cur_entry)).replace(
+                    '<span class="log-entry', '<span data-offset="%s" class="log-entry%s' % (
+                        cur_offset, ('', ' log-anchor')[cur_picked]), 1))
+        data['html'] = ''.join(html)
+        return json_dumps(data)
 
 
 class WebFileBrowser(MainHandler):

@@ -1802,6 +1802,32 @@ body .select2-container--default .select2-search--dropdown .select2-search__fiel
 body .select2-container--default .select2-selection--single .select2-selection__rendered{
 	color:var(--text);
 }
+/* a menu of many picks, as the events of the log page: the picks dark grey with light text */
+body .select2-container--default .select2-selection--multiple,
+body .select2-container--default.select2-container--focus .select2-selection--multiple{
+	background-color:#121212;
+	border:1px solid #666
+}
+body .select2-container--default .select2-selection--multiple .select2-selection__choice{
+	background-color:#2e3a46;
+	border-color:#56606a;
+	color:var(--text)
+}
+body .select2-container--default .select2-selection--multiple .select2-selection__choice__remove{
+	color:#ccc;
+	border-right-color:#56606a
+}
+body .select2-container--default .select2-selection--multiple .select2-selection__choice__remove:hover,
+body .select2-container--default .select2-selection--multiple .select2-selection__choice__remove:focus{
+	background-color:#44505c;
+	color:#fff
+}
+body .select2-container--default .select2-search--inline .select2-search__field{
+	color:var(--text)
+}
+body .select2-container--default .select2-search--inline .select2-search__field::placeholder{
+	color:#999
+}
 body .select2-container--default .select2-selection--single .select2-selection__arrow b {
 	border-color: #ddd transparent transparent transparent;
 }

@@ -13,6 +13,8 @@
 ##
 #import os.path
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
+<script src="$sbRoot/js/lib/select2.full.min.js"></script>
+<link href="$sbRoot/css/lib/select2.css" rel="stylesheet">
 
 #if $varExists('header')
 	<h1 class="header">$header</h1>
@@ -43,7 +45,8 @@
 
 ## the log pane scrolls on its own, not the page; new lines are pushed to it and it follows them at the bottom
 ## the bar: follow and wrap; find, its steps, the count and only the lines that match; a source; the jumps to the errors,
-## warnings and snatches shown; the line count and state. Under it the note of a download whose lines alone are shown
+## warnings and snatches shown; the line count and state. Under it the note of the event flows whose lines alone are
+## shown, and the window of the log file the events are from
 <div id="log-bar" role="toolbar" aria-label="Log view">
 	<span class="log-bar-group">
 		<button type="button" class="btn btn-xs" id="log-follow" aria-pressed="true" title="stop or go on following new lines">Pause</button>
@@ -54,7 +57,10 @@
 		<button type="button" class="btn btn-xs" id="log-find-prev" title="the match before (Shift+Enter)" disabled>Previous</button>
 		<button type="button" class="btn btn-xs" id="log-find-next" title="the next match (Enter)" disabled>Next</button>
 		<span id="log-find-count" class="grey-text" aria-live="polite"></span>
-		<label class="log-find-only"><input type="checkbox" id="log-find-only"> only lines that match</label>
+		<label class="log-find-only"><input type="checkbox" id="log-find-only"> only matches</label>
+	</span>
+	<span class="log-bar-group log-bar-events">
+		<select id="log-event" multiple aria-label="Show the lines of event flows, any kinds of event and single events, a download, a processing or a notification"></select>
 	</span>
 	<span class="log-bar-group">
 		<select id="log-source" class="form-control input-sm" aria-label="Show the lines of one source"></select>
@@ -63,6 +69,7 @@
 		<button type="button" class="btn btn-xs log-jump log-jump-error" id="log-errors" hidden></button>
 		<button type="button" class="btn btn-xs log-jump log-jump-warning" id="log-warnings" hidden></button>
 		<button type="button" class="btn btn-xs log-jump log-jump-snatch" id="log-snatches" hidden></button>
+		<button type="button" class="btn btn-xs log-jump log-jump-anchor" id="log-anchors" hidden></button>
 	</span>
 	<span class="log-bar-group">
 		<span id="log-count" class="grey-text"></span>
@@ -71,9 +78,10 @@
 	</span>
 </div>
 <div id="log-related" hidden>
-	<span>Only the lines of the search and snatch of <span id="log-related-text"></span></span>
+	<span>Only the lines of <span id="log-related-kind"></span> <span id="log-related-text"></span></span>
 	<button type="button" class="btn btn-xs" id="log-related-clear">Show all lines</button>
 </div>
+<div id="log-window" class="grey-text" aria-live="polite"></div>
 <pre id="log-pane" tabindex="0" aria-label="Log, newest line at the bottom" data-offset="$log_offset" data-level="$log_level" data-level-var="$log_level_var" data-lines="$max_lines">$logLines</pre>
 
 <script src="$sbRoot/js/viewLog.js?v=$sbPID"></script>
