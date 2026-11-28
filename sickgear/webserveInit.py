@@ -221,6 +221,8 @@ class WebServer(threading.Thread):
             (rf"{self.options['web_root']}/manage/(/?.*)", webserve.Manage),
             (rf"{self.options['web_root']}/config(/?.*)", webserve.Config),
             (rf"{self.options['web_root']}/browser(/?.*)", webserve.WebFileBrowser),
+            # the stream of new log lines of the view-log page, before the events route that would take it
+            (rf"{self.options['web_root']}/events/view-log-stream/?", webserve.LogStreamHandler),
             (rf"{self.options['web_root']}/errors(/?.*)", webserve.EventLogs),
             (rf"{self.options['web_root']}/events(/?.*)", webserve.EventLogs),
             (rf"{self.options['web_root']}/history(/?.*)", webserve.History),

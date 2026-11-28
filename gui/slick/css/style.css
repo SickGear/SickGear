@@ -5208,6 +5208,50 @@ pre{
 	background-color:currentColor
 }
 
+/* view log, the pane scrolls on its own and holds an entry, a line with its traceback, per block */
+#log-bar{
+	display:flex;
+	align-items:center;
+	gap:10px;
+	margin:20px 0 6px
+}
+
+/* each entry as wide as the widest line, so the band of a shutdown and a divider reach across a line scrolled to */
+#log-pane{
+	display:grid;
+	grid-template-columns:max-content;
+	align-content:start;
+	container-type:inline-size;
+	overflow:auto;
+	margin:0;
+	text-align:left
+}
+
+#log-pane .log-entry{
+	display:block
+}
+
+/* an entry or divider at least as wide as the pane, the widest line sets the width of them all */
+#log-pane > *{
+	min-width:100cqw
+}
+
+/* wrapped, a long line breaks at the pane edge, anywhere in a long word, and nothing scrolls sideways */
+#log-pane.wrap{
+	grid-template-columns:100%;
+	overflow-x:hidden
+}
+
+#log-pane.wrap > *{
+	min-width:0;
+	white-space:pre-wrap;
+	overflow-wrap:anywhere
+}
+
+#log-bar .btn[hidden]{
+	display:none
+}
+
 /* view log, the start of a run, the lines of the shutdown before it, and a divider between the two */
 pre .log-start,
 pre .log-stop{

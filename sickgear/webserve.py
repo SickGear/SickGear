@@ -1054,6 +1054,79 @@ class WrongHostWebHandler(BaseHandler):
         self.send_error(404)
 
 
+class LogStreamHandler(BaseHandler):
+    """
+    push the log entries that are written after the offset of a view-log page to it, as server-sent events, for as long
+    as the page is open; each event has the html of the new entries and the offset as its id, so a reconnect by the
+    browser goes on from there
+    """
+    max_streams = 5  # the log pages that get new entries at once
+    open_streams = 0
+
+    def on_connection_close(self):
+        # a page that is closed frees its place at the next check, not only at the next write
+        self.page_gone = True
+
+    # noinspection PyUnusedLocal
+    @authenticated
+    @gen.coroutine
+    def get(self, *args, **kwargs):
+        if LogStreamHandler.max_streams <= LogStreamHandler.open_streams:
+            # this status stops the browser from trying again
+            self.set_status(503)
+            self.finish()
+            return
+        LogStreamHandler.open_streams += 1
+        try:
+            min_level = helpers.try_int(self.get_argument('min_level', None), logger.MESSAGE)
+            offset = helpers.try_int(self.request.headers.get('Last-Event-ID') or self.get_argument('offset', None), 0)
+            self.set_header('Content-Type', 'text/event-stream; charset=utf-8')
+            self.set_header('Cache-Control', 'no-cache')
+            self.set_header('X-Accel-Buffering', 'no')
+            # the headers go at once, so the page sees the stream open before the first new line
+            self.write(': open\n\n')
+            try:
+                yield self.flush()
+            except iostream.StreamClosedError:
+                return
+            last, quiet = None, 0
+            while not getattr(self, 'page_gone', False):
+                entries, new_offset = EventLogs.read_log_after(offset, min_level)
+                event = ''
+                if entries:
+                    first = entries[0]
+                    data = {'html': ''}
+                    # a message that repeats the last one sent adds to its count
+                    if last and last[1] == first[1] and not last[3] and not last[4] \
+                            and not first[3] and not first[4]:
+                        last[0], last[2] = first[0], last[2] + first[2]
+                        data['last'] = EventLogs.entry_html(last)
+                        entries = entries[1:]
+                    if entries:
+                        last = entries[-1]
+                        data['html'] = ''.join(['<span class="log-entry">%s</span>' % EventLogs.entry_html(e)
+                                                for e in entries])
+                    event = 'id: %s\ndata: %s\n\n' % (new_offset, json_dumps(data))
+                elif new_offset != offset:
+                    # lines under the level of the page, the offset goes on
+                    event = 'id: %s\n\n' % new_offset
+                elif 15 <= quiet:
+                    # a comment line keeps the connection open, and finds a page that is gone
+                    event = ': keep-alive\n\n'
+                offset = new_offset
+                if event:
+                    quiet = 0
+                    self.write(event)
+                    try:
+                        yield self.flush()
+                    except iostream.StreamClosedError:
+                        return
+                yield gen.sleep(1)
+                quiet += 1
+        finally:
+            LogStreamHandler.open_streams -= 1
+
+
 class LoadingWebHandler(BaseHandler):
 
     def __init__(self, *arg, **kwargs):
@@ -10757,92 +10830,152 @@ class EventLogs(MainHandler):
             end_run()
         return result
 
+    # a log line, its level, thread and message
+    rxc_log_line = re.compile(r'^\d{4}-\d{2}-\d{2}\s*\d{2}:\d{2}:\d{2}\s*([A-Z]+)\s*(\S+)\s+:{2}\s*(.*\r?\n)$')
+
+    @classmethod
+    def log_entries(cls, lines, min_level):
+        # type: (List[AnyStr], int) -> List[List]
+        """
+        make the log entries of lines in file order, oldest first: a line with its traceback or command output, a run
+        of the same message folded into one entry with a count
+
+        :param lines: log lines in file order, decoded
+        :param min_level: the lowest level shown
+        :return: entries, each [line, message, repeats, more lines, command output lines], html escaped
+        """
+        entries = []
+        shown = False
+        for cur_line in lines:
+            cur_line = helpers.xhtml_escape(cur_line, False)
+            match = cls.rxc_log_line.match(cur_line)
+            if not match:
+                # a line of a traceback belongs to the entry before it
+                if shown and cur_line.strip():
+                    entries[-1][3].append(re.sub(r'\r?\n', '<br>', cur_line))
+                continue
+            level, log = match.group(1), ' '.join(match.groups()[1:])
+            shown = level in logger.reverseNames and min_level <= logger.reverseNames[level]
+            if not shown:
+                continue
+
+            # noinspection HttpUrlsUsage
+            if 'https://' in cur_line or 'http://' in cur_line:
+                cur_line = logger.RedactingFilter.mask_text(cur_line)
+
+            # the output of a command is one line in the file, show its lines as they were before
+            joined = []
+            if logger.JOINED_LINES in cur_line and ':: git output: ' in cur_line:
+                cur_line, *joined = cur_line.rstrip('\r\n').split(logger.JOINED_LINES)
+                cur_line += '\n'
+
+            last = entries and entries[-1]
+            if last and last[1] == log and not last[3] and not last[4] and not joined:
+                last[0], last[2] = cur_line, last[2] + 1
+                continue
+            entries.append([cur_line, log, 1, [], joined])
+        return entries
+
+    @staticmethod
+    def entry_html(entry):
+        # type: (List) -> AnyStr
+        """
+        :param entry: a log entry of log_entries
+        :return: the html of the entry, one block of the page
+        """
+        line, _, repeats, more, joined = entry
+        result = line.rstrip('\r\n')
+        if 1 < repeats:
+            result += ' <span class="grey-text">(...%s repeat lines)</span>' % repeats
+        for cur_lines, br in ((joined, '<br>'), (more, '')):
+            if cur_lines:
+                result += ('\n<code><span class="prelight">'
+                           + ''.join(['<span class="prelight-num">%02s)</span> %s%s' % (n + 1, x, br)
+                                      for n, x in enumerate(cur_lines)])
+                           + '</span></code>')
+        return result
+
+    @classmethod
+    def read_log_tail(cls, min_level, max_entries=1000):
+        # type: (int, int) -> Tuple[List[List], int]
+        """
+        the newest entries of the log file, read from its end, more of it until there are enough
+
+        :return: the entries oldest first, and the offset of the end of the last whole line read
+        """
+        log_file = logger.current_log_file()
+        if not os.path.isfile(log_file):
+            return [], 0
+        size = os.path.getsize(log_file)
+        chunk, start, entries = 2 ** 18, size, []
+        with io.open(log_file, 'rb') as fh:
+            while start:
+                start = max(0, start - chunk)
+                chunk *= 2
+                fh.seek(start)
+                data = fh.read(size - start)
+                # a line still being written is left for the stream
+                end = data.rfind(b'\n') + 1
+                lines = decode_str(data[:end], errors='replace').splitlines(True)
+                if start:
+                    # the first line read is likely a part of a line
+                    lines = lines[1:]
+                entries = cls.log_entries(lines, min_level)
+                if max_entries <= len(entries):
+                    break
+            else:
+                end = (data.rfind(b'\n') + 1) if size else 0
+        return entries[-max_entries:], start + end
+
+    @staticmethod
+    def read_log_after(offset, min_level, most=2 ** 20):
+        # type: (int, int, int) -> Tuple[List[List], int]
+        """
+        the entries written to the log file after an offset, whole lines only; a log file smaller than the offset is a
+        new one, it is read from its start
+
+        :return: the entries oldest first, and the offset of the end of the last whole line read
+        """
+        log_file = logger.current_log_file()
+        size = os.path.getsize(log_file) if os.path.isfile(log_file) else 0
+        if size < offset:
+            offset = 0
+        if size == offset:
+            return [], offset
+        with io.open(log_file, 'rb') as fh:
+            fh.seek(offset)
+            data = fh.read(min(size - offset, most))
+        end = data.rfind(b'\n') + 1
+        return (EventLogs.log_entries(decode_str(data[:end], errors='replace').splitlines(True), min_level),
+                offset + end)
+
+    def log_page_html(self, min_level, max_lines=1000):
+        # type: (int, int) -> Tuple[AnyStr, int]
+        """
+        :return: the html of the newest entries in reading order, each a block, with the marks of a restart, and the
+        offset the stream of new entries goes on from
+        """
+        entries, offset = self.read_log_tail(min_level, max_lines)
+        # the marks of a run are made on entries newest first
+        blocks = self.mark_runs([self.entry_html(e) for e in entries][::-1])[::-1]
+        return ''.join(['<span class="log-entry">%s</span>' % x if not x.startswith('<span class="log-run">') else x
+                        for x in blocks if x]), offset
+
     def view_log(self, min_level=logger.MESSAGE, max_lines=1000):
 
         t = PageTemplate(web_handler=self, file='viewlogs.tmpl')
         t.submenu = self.error_logs_menu
 
-        min_level = int(min_level)
+        t.min_level = helpers.try_int(min_level, logger.MESSAGE)
         # a value given in the url is a string
-        max_lines = helpers.try_int(max_lines, 1000)
-
-        regex = re.compile(r'^\d{4}-\d{2}-\d{2}\s*\d{2}:\d{2}:\d{2}\s*([A-Z]+)\s*(\S+)\s+:{2}\s*(.*\r?\n)$')
-
-        final_data = []
-        normal_data = []
-        truncate = []
-        repeated = None
-        num_lines = 0
-        if os.path.isfile(logger.sb_log_instance.log_file_path):
-            for cur_line in logger.sb_log_instance.reverse_readline(logger.sb_log_instance.log_file_path):
-
-                cur_line = helpers.xhtml_escape(decode_str(cur_line, errors='replace'), False)
-                try:
-                    match = regex.findall(cur_line)[0]
-                except(BaseException, Exception):
-                    if not any(normal_data) and not any([cur_line.strip()]):
-                        continue
-
-                    normal_data.append(re.sub(r'\r?\n', '<br>', cur_line))
-                else:
-                    level, log = match[0], ' '.join(match[1:])
-                    if level not in logger.reverseNames:
-                        normal_data = []
-                        continue
-
-                    if logger.reverseNames[level] < min_level:
-                        normal_data = []
-                        continue
-                    else:
-                        if truncate and not normal_data and truncate[0] == log:
-                            truncate += [log]
-                            repeated = cur_line
-                            continue
-
-                        if 1 < len(truncate):
-                            data = repeated.strip() + \
-                                   ' <span class="grey-text">(...%s repeat lines)</span>\n' % len(truncate)
-                            if not final_data:
-                                final_data = [data]
-                            else:
-                                final_data[-1] = data
-
-                        truncate = [log]
-
-                        # noinspection HttpUrlsUsage
-                        if 'https://' in cur_line or 'http://' in cur_line:
-                            cur_line = logger.RedactingFilter.mask_text(cur_line)
-
-                        # the output of a command is one line in the file, show its lines as they were before
-                        joined = None
-                        if logger.JOINED_LINES in cur_line and ':: git output: ' in cur_line:
-                            cur_line, *joined = cur_line.rstrip('\r\n').split(logger.JOINED_LINES)
-                            cur_line += '\n'
-                        final_data.append(cur_line)
-                        if joined:
-                            final_data += (['<code><span class="prelight">']
-                                           + ['<span class="prelight-num">%02s)</span> %s<br>' % (n + 1, x)
-                                              for n, x in enumerate(joined)]
-                                           + ['</span></code><br>'])
-                        if any(normal_data):
-                            final_data += ['<code><span class="prelight">'] + \
-                                          ['<span class="prelight-num">%02s)</span> %s' % (n + 1, x)
-                                           for n, x in enumerate(normal_data[::-1])] + \
-                                          ['</span></code><br>']
-                            num_lines += len(normal_data)
-                            normal_data = []
-
-                num_lines += 1
-
-                if num_lines >= max_lines:
-                    break
-
-        result = ''.join(self.mark_runs(final_data))
-
-        t.logLines = result
-        t.min_level = min_level
+        t.logLines, t.log_offset = self.log_page_html(t.min_level, helpers.try_int(max_lines, 1000))
 
         return t.respond()
+
+    def view_log_lines(self, min_level=logger.MESSAGE):
+        # the entries of another level, for the page to fill its log pane again
+        html, offset = self.log_page_html(helpers.try_int(min_level, logger.MESSAGE))
+        return json_dumps({'html': html, 'offset': offset})
 
 
 class WebFileBrowser(MainHandler):

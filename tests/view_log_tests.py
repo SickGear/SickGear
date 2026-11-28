@@ -1,10 +1,14 @@
+import os
 import sys
+import tempfile
 import unittest
 from os.path import abspath, dirname, join
+from unittest import mock
 
 sys.path.insert(1, abspath(join(dirname(__file__), '..')))
 sys.path.insert(1, abspath(join(dirname(__file__), '..', 'lib')))
 
+from sickgear import logger
 from sickgear.webserve import EventLogs
 
 
@@ -71,6 +75,98 @@ class MarkRunsTests(unittest.TestCase):
             a line of a traceback
             """)
         self.assertEqual(lines, EventLogs.mark_runs(lines))
+
+
+class LogEntriesTests(unittest.TestCase):
+    """ the log page makes its entries front to back, the same for the first lines and for the lines pushed later """
+
+    def test_repeats_fold_into_the_newest(self):
+        entries = EventLogs.log_entries(_lines("""
+            2026-11-28 10:00:01 INFO     SEARCHQUEUE :: Nothing found
+            2026-11-28 10:00:02 INFO     SEARCHQUEUE :: Nothing found
+            2026-11-28 10:00:03 INFO     SEARCHQUEUE :: Nothing found
+            2026-11-28 10:00:04 INFO     SEARCHQUEUE :: Found one
+            """), logger.MESSAGE)
+        self.assertEqual(2, len(entries))
+        self.assertEqual(3, entries[0][2])
+        self.assertTrue(entries[0][0].startswith('2026-11-28 10:00:03'))
+        self.assertIn('(...3 repeat lines)', EventLogs.entry_html(entries[0]))
+
+    def test_traceback_joins_its_line(self):
+        entries = EventLogs.log_entries(_lines("""
+            2026-11-28 10:00:01 ERROR    MAIN :: It failed
+            Traceback (most recent call last):
+            ValueError: bad
+            2026-11-28 10:00:02 INFO     MAIN :: Next
+            """), logger.MESSAGE)
+        self.assertEqual(2, len(entries))
+        html = EventLogs.entry_html(entries[0])
+        self.assertIn('<span class="prelight-num"> 1)</span> Traceback', html)
+        self.assertIn('<span class="prelight-num"> 2)</span> ValueError: bad', html)
+
+    def test_level_leaves_out_a_line_and_its_traceback(self):
+        entries = EventLogs.log_entries(_lines("""
+            2026-11-28 10:00:01 DEBUG    MAIN :: A detail
+            a line under the detail
+            2026-11-28 10:00:02 INFO     MAIN :: Shown
+            """), logger.MESSAGE)
+        self.assertEqual(['Shown'], [e[0].split(':: ')[1].strip() for e in entries])
+        self.assertEqual([], entries[0][3])
+
+    def test_html_is_escaped(self):
+        entries = EventLogs.log_entries(_lines("""
+            2026-11-28 10:00:01 INFO     MAIN :: Name <b>bold</b>
+            """), logger.MESSAGE)
+        self.assertIn('&lt;b&gt;bold&lt;/b&gt;', entries[0][0])
+
+
+class ReadLogTests(unittest.TestCase):
+    """ the newest entries are read from the end of the log file, and later lines from an offset, whole lines only """
+
+    def setUp(self):
+        fd, self.log_file = tempfile.mkstemp(suffix='.log')
+        os.close(fd)
+        self.patch = mock.patch.object(logger, 'current_log_file', return_value=self.log_file)
+        self.patch.start()
+
+    def tearDown(self):
+        self.patch.stop()
+        os.remove(self.log_file)
+
+    def write(self, text, mode='ab'):
+        with open(self.log_file, mode) as fh:
+            fh.write(text.encode('utf-8'))
+
+    @staticmethod
+    def line(n):
+        return '2026-11-28 10:00:%02d INFO     MAIN :: line %s\n' % (n % 60, n)
+
+    def test_tail_is_the_newest_lines(self):
+        self.write(''.join(self.line(n) for n in range(1, 31)))
+        entries, offset = EventLogs.read_log_tail(logger.MESSAGE, 10)
+        self.assertEqual(['line %s' % n for n in range(21, 31)], [e[1].split(None, 1)[1].strip() for e in entries])
+        self.assertEqual(os.path.getsize(self.log_file), offset)
+
+    def test_a_line_being_written_is_left_for_later(self):
+        self.write(self.line(1) + '2026-11-28 10:00:02 INFO     MAIN :: half')
+        entries, offset = EventLogs.read_log_tail(logger.MESSAGE)
+        self.assertEqual(1, len(entries))
+        self.assertEqual(len(self.line(1)), offset)
+        entries, offset = EventLogs.read_log_after(offset, logger.MESSAGE)
+        self.assertEqual(([], len(self.line(1))), (entries, offset))
+        self.write(' a line\n')
+        entries, offset = EventLogs.read_log_after(offset, logger.MESSAGE)
+        self.assertEqual(1, len(entries))
+        self.assertIn('half a line', entries[0][0])
+        self.assertEqual(os.path.getsize(self.log_file), offset)
+
+    def test_a_new_log_file_is_read_from_its_start(self):
+        self.write(''.join(self.line(n) for n in range(1, 11)))
+        _, offset = EventLogs.read_log_tail(logger.MESSAGE)
+        self.write(self.line(99), 'wb')
+        entries, new_offset = EventLogs.read_log_after(offset, logger.MESSAGE)
+        self.assertEqual(['line 99'], [e[1].split(None, 1)[1].strip() for e in entries])
+        self.assertEqual(len(self.line(99)), new_offset)
 
 
 if '__main__' == __name__:
