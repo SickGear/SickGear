@@ -5289,11 +5289,46 @@ pre{
 }
 
 /* find and source shrink on a narrow window, so the bar wraps and the page does not scroll sideways */
-#log-bar #log-find{
+#log-bar .log-find-box{
+	position:relative;
+	display:inline-flex;
 	flex:0 1 200px;
-	width:200px;
 	min-width:120px;
 	max-width:100%
+}
+
+#log-bar #log-find{
+	width:100%;
+	padding-right:28px
+}
+
+/* the clear button inside the find box, at its right end */
+#log-bar #log-find-clear{
+	position:absolute;
+	top:50%;
+	right:4px;
+	display:flex;
+	align-items:center;
+	justify-content:center;
+	width:22px;
+	height:22px;
+	margin-top:-11px;
+	padding:0;
+	border:0;
+	border-radius:3px;
+	background:transparent;
+	color:var(--log-dim);
+	cursor:pointer
+}
+
+#log-bar #log-find-clear:hover,
+#log-bar #log-find-clear:focus-visible{
+	background-color:rgba(128, 128, 128, 0.25);
+	color:inherit
+}
+
+#log-bar #log-find-clear[hidden]{
+	display:none
 }
 
 #log-bar #log-find-count{

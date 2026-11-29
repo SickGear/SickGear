@@ -1059,7 +1059,21 @@ $(function(){
 
 	// find as it is typed; Enter and Shift+Enter step, Esc clears
 	var findTimer;
+	// the clear button inside the find box, shown when it has text
+	var findClear$ = $('#log-find-clear');
+	function clearFind(){
+		find$.val('');
+		find.text = '';
+		findClear$.prop('hidden', !0);
+		refresh();
+	}
+	findClear$.on('click', function(){
+		clearFind();
+		find$.trigger('focus');
+	});
+
 	find$.on('input', function(){
+		findClear$.prop('hidden', !find$.val());
 		clearTimeout(findTimer);
 		findTimer = setTimeout(function(){
 			find.text = find$.val().trim();
@@ -1076,9 +1090,7 @@ $(function(){
 			step(e.shiftKey ? -1 : 1);
 		} else if ('Escape' === e.key && find$.val()){
 			e.preventDefault();
-			find$.val('');
-			find.text = '';
-			refresh();
+			clearFind();
 		}
 	});
 	findNext$.on('click', function(){

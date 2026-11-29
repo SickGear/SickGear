@@ -38,7 +38,10 @@
 		<button type="button" class="btn btn-xs" id="log-more" aria-expanded="false" title="more of the bar, the source, only matches, wrap and the download">More</button>
 	</span>
 	<span class="log-bar-group log-bar-find" role="search">
-		<input type="search" id="log-find" class="form-control input-sm" placeholder="Find" aria-label="Find in the log" title="Enter for the next match, Shift+Enter for the one before, Esc clears" autocomplete="off" spellcheck="false">
+		<span class="log-find-box">
+			<input type="search" id="log-find" class="form-control input-sm" placeholder="Find" aria-label="Find in the log" title="Enter for the next match, Shift+Enter for the one before, Esc clears" autocomplete="off" spellcheck="false">
+			<button type="button" id="log-find-clear" aria-label="Clear find" title="clear find (Esc)" hidden><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+		</span>
 		<span class="log-step">
 			<button type="button" class="btn btn-xs" id="log-find-prev" title="previous match (Shift+Enter)" aria-label="Previous match" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M10 4l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 			<button type="button" class="btn btn-xs" id="log-find-next" title="next match (Enter)" aria-label="Next match" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
