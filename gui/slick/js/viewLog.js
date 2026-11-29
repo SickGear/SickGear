@@ -17,7 +17,7 @@ $(function(){
 		fresh$ = $('#log-fresh'),
 		retry$ = $('#log-retry'), find$ = $('#log-find'), findOnly$ = $('#log-find-only'), findCount$ = $('#log-find-count'),
 		findPrev$ = $('#log-find-prev'), findNext$ = $('#log-find-next'), source$ = $('#log-source'),
-		related$ = $('#log-related'), relatedText$ = $('#log-related-text'), relatedKind$ = $('#log-related-kind'),
+		related$ = $('#log-related'), relatedText$ = $('#log-related-text'),
 		event$ = $('#log-event'), window$ = $('#log-window'), root = $.SickGear.Root,
 		jumps = {error: $('#log-errors'), warning: $('#log-warnings'), snatch: $('#log-snatches'), anchor: $('#log-anchors')},
 		words = {error: 'error', warning: 'warning', snatch: 'snatch', anchor: 'event'},
@@ -322,9 +322,12 @@ $(function(){
 		var c = flow.cover;
 		if (!c)
 			return;
-		window$.text((c.yesterday ? 'Events of yesterday and today, ' + size(c.yesterday + c.size)
+		var text = (c.yesterday ? 'Events of yesterday and today, ' + size(c.yesterday + c.size)
 			: 'Events of today, ' + size(c.size) + (c.skipped ? ', yesterday left out as it took too long to read' : ''))
-			+ ', indexed in ' + (c.build_ms / 1000).toFixed(1) + ' s');
+			+ ', indexed in ' + (c.build_ms / 1000).toFixed(1) + ' s';
+		// the same text is not set again, a screen reader would read it again
+		if (window$.text() !== text)
+			window$.text(text);
 		// the line can wrap to more rows, the pane takes what is left
 		fit();
 		if (follow)
@@ -454,9 +457,8 @@ $(function(){
 				view.live = !0;
 				edge();
 				addRelatedButtons(entries());
-				relatedKind$.text('the flows of');
-				relatedText$.text(describe() + (data.total > data.shown
-					? ', ' + data.total.toLocaleString() + ' lines, scroll up for older' : ''));
+				relatedText$.text(describe() + ', ' + plural(data.total, 'line')
+					+ (data.total > data.shown ? ', scroll up for older' : ''));
 				related$.prop('hidden', !1);
 				fit();
 				showSources();
@@ -484,6 +486,7 @@ $(function(){
 		if (!flow.picked.length){
 			if (flow.on){
 				flow.on = !1;
+				pane$.removeClass('log-flow');
 				related$.prop('hidden', !0);
 				fit();
 				reload();
@@ -491,6 +494,8 @@ $(function(){
 			return;
 		}
 		flow.on = !0;
+		// a row of a flow already shows the lines of its download, it has no button for them
+		pane$.addClass('log-flow');
 		flow.sig = '';
 		setFollow(!1);
 		loadFlow(!1);
@@ -999,7 +1004,8 @@ $(function(){
 
 	// --- tips: the titles of the controls of this view as qtips, each made when the pointer is first over it, so a
 	// button added later, as on a snatch row, has one too; under the bar, left of the buttons over the pane
-	$(document).on('mouseenter', '#log-bar [title], #log-related [title], #log-nav [title], #log-pane .log-related-btn[title],'
+	// the tip shows on keyboard focus too, not only under the mouse
+	$(document).on('mouseenter focusin', '#log-bar [title], #log-related [title], #log-nav [title], #log-pane .log-related-btn[title],'
 		+ ' .h2footer a[title]', function(){
 		var el$ = $(this);
 		if (el$.data('qtip'))
@@ -1008,7 +1014,8 @@ $(function(){
 		var side = !!this.closest('#log-nav'), over = el$.hasClass('log-bar-events');
 		el$.qtip({
 			content: {attr: 'title'},
-			show: {solo: !0, ready: !0},
+			show: {event: 'mouseenter focusin', solo: !0, ready: !0},
+			hide: {event: 'mouseleave focusout'},
 			position: {viewport: $(window), my: side ? 'right center' : (over ? 'bottom center' : 'top center'),
 				at: side ? 'left center' : (over ? 'top center' : 'bottom center')},
 			style: {classes: 'qtip-dark qtip-rounded qtip-shadow'}
@@ -1099,8 +1106,22 @@ $(function(){
 		dropdownCssClass: 'log-event-results'}).on('select2:opening', function(){
 		// a tip open on the page goes, the list of the menu is under the pointer now
 		$('.qtip').qtip('hide');
-	}).on('change', function(){
-		pick(event$.val() || []);
+	}).on('change select2:close', function(e){
+		nameEvents();
+		if ('change' === e.type)
+			pick(event$.val() || []);
+	});
+
+	// the field select2 makes for the events menu is read out by the name of the menu, not as a search
+	function nameEvents(){
+		event$.next('.select2').find('.select2-search__field').attr('aria-label', 'Event flows');
+	}
+	nameEvents();
+
+	// Esc closes the events menu wherever the focus is
+	$(document).on('keydown', function(e){
+		if ('Escape' === e.key && event$.data('select2') && event$.select2('isOpen'))
+			event$.select2('close');
 	});
 
 	// wrap long lines or scroll them sideways, kept for the next visit of this browser
@@ -1210,6 +1231,21 @@ $(function(){
 		} else
 			reload();
 	});
+
+	// what is over the pane can change its height at any time, as the chips of the events menu or the banner of a flow
+	// do; the pane fits again then, so its foot stays at the foot of the window
+	if (window.ResizeObserver){
+		var refit = new ResizeObserver(function(){
+			fit();
+			if (follow)
+				toBottom();
+		});
+		['log-bar', 'log-related', 'log-window'].forEach(function(id){
+			var el = document.getElementById(id);
+			if (el)
+				refit.observe(el);
+		});
+	}
 
 	$(window).on('resize load', function(){
 		fit();
