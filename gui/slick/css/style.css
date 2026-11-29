@@ -5269,10 +5269,14 @@ pre{
 /* a narrow window: the find count has a row of its own from the start, so a count does not add one */
 @media (max-width:600px){
 	#log-bar #log-find-count{
+		min-width:18ch
+	}
+
+	/* the jumps have a row of their own from the first paint, so chips that come do not push the state to a new row */
+	#log-bar .log-bar-group.log-bar-jumps.log-bar-jumps{
+		display:inline-flex;
 		flex-basis:100%;
-		order:9;
-		min-width:0;
-		min-height:20px
+		min-height:22px
 	}
 }
 
@@ -5416,18 +5420,18 @@ pre{
 }
 
 /* the lines of one download alone, a note over the pane with the way back to all lines */
-#log-related{
-	display:flex;
-	flex-wrap:wrap;
-	align-items:center;
-	gap:6px 14px;
-	margin:0 0 8px;
-	padding:5px 10px;
+/* the note of the lines shown, in the row of the state, a band of its own colour */
+#log-bar #log-related{
+	/* the note gives way before the count of lines does, its words wrap */
+	flex:0 6 auto;
+	min-width:12em;
+	gap:6px 12px;
+	padding:2px 4px 2px 10px;
 	border-radius:4px;
 	background-color:var(--log-snatch-bg)
 }
 
-#log-related[hidden]{
+#log-bar #log-related[hidden]{
 	display:none
 }
 
@@ -5452,8 +5456,7 @@ pre{
 
 #log-bar .log-bar-events{
 	flex:1 1 220px;
-	min-width:0;
-	max-width:520px
+	min-width:0
 }
 
 /* the steps of find, two chevrons side by side as the buttons over the pane */
@@ -5506,13 +5509,29 @@ pre{
 }
 
 #log-bar .log-bar-events .select2-selection__choice{
+	display:flex;
+	flex:0 1 auto;
+	min-width:0;
+	max-width:calc(100% - 3em);
 	margin:0;
 	font-size:12px
 }
 
+#log-bar .log-bar-events .select2-selection__choice__display{
+	overflow:hidden;
+	text-overflow:ellipsis;
+	white-space:nowrap
+}
+
 #log-bar .log-bar-events .select2-search--inline{
 	display:flex;
-	flex:1 1 auto
+	flex:1 1 2em;
+	min-width:2em
+}
+
+/* the parts of the filter group stay at its top line when the events box has more than one line of picks */
+#log-bar .log-bar-group.log-bar-filter{
+	align-items:flex-start
 }
 
 #log-bar .log-bar-events .select2-search__field{
@@ -5562,12 +5581,12 @@ pre{
 }
 
 #log-pane{
-	height:max(200px, calc(100vh - 222px))
+	height:max(200px, calc(100vh - 384px))
 }
 
 @media (max-width:600px){
 	#log-pane{
-		height:max(200px, calc(100vh - 364px))
+		height:max(200px, calc(100vh - 579px))
 	}
 }
 
@@ -5683,7 +5702,29 @@ pre{
 }
 
 #log-bar .log-faq{
-	color:var(--log-source)
+	color:var(--log-source);
+	font-size:14px
+}
+
+#log-bar .log-keys{
+	font-size:12px;
+	white-space:nowrap
+}
+
+/* a disabled button beside the pane or of find is dim, it does not look like a button of the bar that works */
+#log-nav .btn[disabled],
+#log-bar .log-step .btn[disabled]{
+	opacity:0.45
+}
+
+/* the label of a restart stays at the left of the pane when the lines are not wrapped and scroll sideways */
+#log-pane:not(.wrap) .log-run::before{
+	flex:0 0 24px
+}
+
+#log-pane:not(.wrap) .log-run > span{
+	position:sticky;
+	left:9px
 }
 
 /* the field to type in after a picked event, no box of its own */
@@ -5725,7 +5766,7 @@ pre{
 	--log-flash:rgba(42, 106, 168, 0.4);
 	--log-hit:rgba(255, 200, 0, 0.45);
 	--log-hit-now:#e8720c;
-	--log-hit-now-text:#fff;
+	--log-hit-now-text:#1a1000;
 	--log-btn-bg:#e6f2e9
 }
 

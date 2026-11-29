@@ -66,7 +66,7 @@
 		<button type="button" class="btn btn-xs log-jump log-jump-error" id="log-errors" title="go to the next error" hidden></button>
 		<button type="button" class="btn btn-xs log-jump log-jump-warning" id="log-warnings" title="go to the next warning" hidden></button>
 		<button type="button" class="btn btn-xs log-jump log-jump-snatch" id="log-snatches" title="go to the next snatch" hidden></button>
-		<button type="button" class="btn btn-xs log-jump log-jump-anchor" id="log-anchors" title="go to the next event you picked" hidden></button>
+		<button type="button" class="btn btn-xs log-jump log-jump-anchor" id="log-anchors" title="go to the next event you picked; [ and ] step flow to flow, a download and its processing are one flow" hidden></button>
 	</span>
 	<span class="log-bar-group log-bar-status">
 		<span id="log-count" class="grey-text"></span>
@@ -74,14 +74,15 @@
 		<span id="log-fresh" class="grey-text"></span>
 		<button type="button" class="btn btn-xs" id="log-retry" hidden>Retry</button>
 	</span>
+	<span id="log-related" class="log-bar-group" aria-live="polite" hidden>
+		<span>Showing only: <span id="log-related-text"></span></span>
+		<button type="button" class="btn btn-xs" id="log-related-clear">Show all lines</button>
+	</span>
 	<span class="log-bar-group log-bar-end">
+		<span class="log-keys log-more grey-text">keys: / find, [ ] step, End live, Esc clear</span>
 		<a class="btn btn-xs log-more" id="log-download" href="$sbRoot/events/download-log/" title="the whole of today's log file">Download</a>
 		<a class="log-more log-faq" href="https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found" title="the question asked most">Episode not found / Snatch failed</a>
 	</span>
-</div>
-<div id="log-related" aria-live="polite" hidden>
-	<span>Showing only: <span id="log-related-text"></span></span>
-	<button type="button" class="btn btn-xs" id="log-related-clear">Show all lines</button>
 </div>
 <div id="log-window" class="grey-text" aria-live="polite"></div>
 ## wrap is chosen before the lines are drawn, so they do not move when the page script runs: as this browser chose, or

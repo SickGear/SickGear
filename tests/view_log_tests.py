@@ -295,6 +295,18 @@ class ReadLogTests(unittest.TestCase):
         self.assertEqual(os.path.getsize(self.log_file) - len('2026-11-28 10:01:09 INFO     MAIN :: needle 9\n'),
                          offsets[-1])
 
+    def test_find_skips_time_level_and_thread(self):
+        # a thread name, a level or a time is not a match, the message and a traceback line are
+        self.write('2026-11-28 10:00:01 INFO     RECENT-SEARCH :: Beginning recent search\n'
+                   '2026-11-28 10:00:02 INFO     SEARCH-QUEUE :: nothing here\n'
+                   '2026-11-28 10:00:03 ERROR    MAIN :: failed\n  File "search.py", line 1\n')
+        entries, _ = EventLogs.read_log_tail(logger.DEBUG)
+        offsets, total = EventLogs.find_in_log('search', logger.DEBUG)
+        self.assertEqual(2, total)
+        self.assertEqual([entries[0][5], entries[2][5]], offsets)
+        self.assertEqual(0, EventLogs.find_in_log('info', logger.DEBUG)[1])
+        self.assertEqual(0, EventLogs.find_in_log('10:00', logger.DEBUG)[1])
+
     def test_newer_find_stops_older(self):
         self.write(''.join(self.line(n) for n in range(1, 9)))
         real = EventLogs.find_chunk

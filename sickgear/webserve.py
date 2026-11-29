@@ -11089,6 +11089,12 @@ class EventLogs(MainHandler):
             while -1 != pos:
                 line_start = buf.rfind(b'\n', 0, pos) + 1
                 at, match = header_at(buf, line_start)
+                # a match in the time, level or thread name of the line that starts an entry is not one
+                if match and at == line_start:
+                    sep = buf.find(b' :: ', match.end(), buf.find(b'\n', pos) % (len(buf) + 1))
+                    if -1 == sep or pos < sep + 4:
+                        pos = low.find(needle, pos + 1)
+                        continue
                 entry, ok = (base + at, is_shown(match)) if match else (state['header'] or (None, False))
                 if ok and None is not entry and entry != state['last']:
                     found.append(entry)

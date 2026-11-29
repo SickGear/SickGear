@@ -26,8 +26,16 @@ $(function(){
 	// the pane reaches to the bottom of the window, the site footer under it is below the fold; the log is what this page
 	// is for, so it gets the room
 	function fit(){
-		var top = pane.getBoundingClientRect().top + window.pageYOffset;
-		pane.style.height = Math.max(200, window.innerHeight - top - 12) + 'px';
+		var top = pane.getBoundingClientRect().top + window.pageYOffset,
+			height = Math.max(200, window.innerHeight - top - 12);
+		pane.style.height = height + 'px';
+		// the foot of the page below the pane fits in the window too, so the page does not scroll beside the pane
+		var over = document.documentElement.scrollHeight - window.innerHeight;
+		if (0 < over)
+			pane.style.height = Math.max(200, height - over) + 'px';
+		// a pane made shorter stays at its foot when it follows
+		if (follow)
+			toBottom();
 	}
 
 	function entries(){
@@ -50,8 +58,13 @@ $(function(){
 	function reveal(el, across){
 		var p = pane.getBoundingClientRect(), b = el.getBoundingClientRect();
 		pane.scrollTop += b.top - p.top - (pane.clientHeight - b.height) / 2;
-		if (across)
-			pane.scrollLeft += b.left - p.left - (pane.clientWidth - b.width) / 2;
+		if (across){
+			var right = p.left + pane.clientWidth;
+			if (b.right > right - 16)
+				pane.scrollLeft += b.right - right + 48;
+			else if (b.left < p.left + 16)
+				pane.scrollLeft += b.left - p.left - 48;
+		}
 		else if (b.left < p.left || b.left > p.left + pane.clientWidth)
 			pane.scrollLeft = 0;
 	}
@@ -64,9 +77,12 @@ $(function(){
 	// beside it, not read out each time; with event flows picked, new lines are watched for new events
 	function showState(){
 		if (source && !failedWhat){
-			var word = follow ? (flow.on ? 'watching for new events' : 'live') : 'paused';
+			// one short word, so a change of state does not crowd the count beside it; the tip says what live shows
+			var word = follow ? 'live' : 'paused';
 			if (state$.text() !== word)
 				state$.text(word);
+			setTip(state$[0], follow ? (flow.on ? 'new lines of the events picked show as they come'
+				: 'new lines show as they come') : 'new lines wait, Follow or End goes back to them');
 			state$.toggleClass('log-is-live', follow).removeClass('log-is-failed');
 			fresh$.text(!follow && fresh ? fresh + ' new' : '');
 		}
@@ -104,15 +120,30 @@ $(function(){
 	}
 
 	// --- what is shown: a source, and with "only lines found" the lines with the find text
+	// the message of a line and any traceback under it, after the time, the level and the thread name
+	function message(el){
+		var thr = el.querySelector('.log-thread'), all = el.textContent;
+		return thr ? all.slice(all.indexOf(thr.textContent) + thr.textContent.length) : all;
+	}
+
+	function inMessage(el, tn){
+		var thr = el.querySelector('.log-thread');
+		return !thr || !(thr.contains(tn) || (tn.compareDocumentPosition(thr) & Node.DOCUMENT_POSITION_FOLLOWING));
+	}
+
 	function filter(nodes){
 		var text = find.only && find.text.toLowerCase();
 		Array.prototype.forEach.call(nodes, function(el){
 			var hide = (thread && thread !== el.getAttribute('data-thread'))
-				|| (text && -1 === el.textContent.toLowerCase().indexOf(text));
+				|| (text && -1 === message(el).toLowerCase().indexOf(text));
 			el.classList.toggle('log-hide', !!hide);
 		});
 		// the restart dividers stand between lines that a filter may hide, so they go too
 		pane$.toggleClass('log-filtered', !!(thread || text));
+	}
+
+	function isNarrow(){
+		return 600 >= window.innerWidth;
 	}
 
 	// the view in the address of the page, so a link opens the same view: the level, the text to find, the events picked
@@ -197,7 +228,8 @@ $(function(){
 		Array.prototype.forEach.call(nodes, function(el){
 			var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), texts = [], node;
 			while ((node = walker.nextNode()))
-				texts.push(node);
+				if (inMessage(el, node))
+					texts.push(node);
 			texts.forEach(function(tn){
 				var value = tn.nodeValue, lower = value.toLowerCase(), i = lower.indexOf(needle);
 				if (-1 === i)
@@ -225,17 +257,20 @@ $(function(){
 
 	// --- find over the whole log: the server gives the offsets of the entries of yesterday and today with the text, so a
 	// step past the lines loaded goes on to the next match there
-	var wide = {text: '', offsets: [], total: 0, asked: 0};
+	var wide = {text: '', offsets: [], total: 0, asked: 0, pending: !1};
 	function findWide(){
 		var text = find.text, asked = ++wide.asked;
 		wide.text = '';
 		wide.offsets = [];
 		wide.total = 0;
-		if (flow.on || 2 > text.length)
+		wide.pending = !flow.on && 2 <= text.length;
+		if (!wide.pending)
 			return showFind();
+		showFind();
 		$.getJSON(root + '/events/view-log-find', {q: text, min_level: level}).done(function(data){
-			if (asked !== wide.asked)
+			if (asked !== wide.asked || data.stale)
 				return;
+			wide.pending = !1;
 			wide.text = text;
 			wide.offsets = data.offsets;
 			wide.total = data.total;
@@ -248,10 +283,12 @@ $(function(){
 	}
 
 	function showFind(){
-		var n = find.hits.length, more = wideMore();
-		// find marks the lines loaded; the count of the whole log is beside it when there are more
+		var n = find.hits.length, more = wideMore(), inLog = isNarrow() ? ')' : ' in log)';
+		// find marks the lines loaded; the count of the whole log is beside it when there are more, and while it is
+		// counted; a narrow window leaves out "in log", the tip says it
 		findCount$.text(!find.text ? '' : (n ? (0 <= find.at ? (find.at + 1) + ' of ' + n : plural(n, 'match'))
-			: '0 here') + (more ? ' (' + wide.total.toLocaleString() + ' in log)' : ''))
+			: '0 here') + (more ? ' (' + wide.total.toLocaleString() + inLog
+			: (wide.pending && 2 <= find.text.length ? ' (\u2026' + inLog : '')))
 			.attr('title', find.text ? (more ? 'in the lines loaded, ' + loadedSpan() + ', and ' + wide.total.toLocaleString()
 				+ ' in the log of yesterday and today, a step past the lines loaded goes to the next of them'
 				: (n ? null : 'in the lines loaded, ' + loadedSpan() + ', and none in the log of yesterday and today')) : null)
@@ -580,9 +617,8 @@ $(function(){
 				edge();
 				addRelatedButtons(entries());
 				var n = entries().length;
-				relatedText$.text(describe() + ', ' + plural(n, 'line') + ', '
-					+ $('#minLevel option:selected').text().toLowerCase()
-					+ (data.total > n ? ', ' + data.total.toLocaleString() + ' at all levels' : '')
+				relatedText$.text(describe() + ', ' + $('#minLevel option:selected').text().toLowerCase()
+					+ (data.total > n ? ', ' + data.total.toLocaleString() + ' lines at all levels' : '')
 					+ (data.total > data.shown ? ', scroll up for older' : ''));
 				related$.prop('hidden', !1);
 				fit();
@@ -1093,6 +1129,11 @@ $(function(){
 			// the first line of yesterday's log, its offsets are below 0, or of today's
 			jumpTo({start: flow.cover && flow.cover.yesterday ? -flow.cover.yesterday : 0});
 	});
+	pane$.on('keyup', function(e){
+		if ('End' === e.key && view.live && atBottom())
+			setFollow(!0);
+	});
+
 	navBottom$.on('click', function(){
 		if (!view.live)
 			return goLive();

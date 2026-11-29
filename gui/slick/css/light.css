@@ -36,6 +36,19 @@ pre .log-run{
 	color:#66670f
 }
 
+/* view log, Pause or Follow is the one filled button of the bar */
+#log-bar #log-follow{
+	border-color:#1d5a91;
+	background:#2a6aa8 none;
+	color:#fff;
+	text-shadow:none
+}
+
+#log-bar #log-follow:hover,
+#log-bar #log-follow:focus-visible{
+	background-color:#1d5a91
+}
+
 pre .log-stop{
 	background-color:rgba(183, 184, 44, 0.16)
 }

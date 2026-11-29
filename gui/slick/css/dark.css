@@ -1975,7 +1975,7 @@ select[size] option:checked{
 #log-bar,
 #log-related,
 #log-pane{
-	--log-dim:#a8a8a8;
+	--log-dim:#b2b2b2;
 	--log-source:#8cc4f0;
 	--log-error:#ff9b93;
 	--log-error-bg:rgba(255, 90, 80, 0.14);
