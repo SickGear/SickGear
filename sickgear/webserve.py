@@ -20,6 +20,7 @@
 __lazy_modules__ = ['subliminal', 'rarfile.rarfile']
 
 import base64
+import collections
 import copy
 import glob
 import gzip
@@ -11036,47 +11037,103 @@ class EventLogs(MainHandler):
 
     # the start of a log line, its level
     rxb_line_level = re.compile(br'\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+([A-Z]+)\s')
+    # each find counts up, a find that is not the newest stops at its next chunk
+    find_gen = 0
+    find_chunk = 4 << 20
+
+    class FindStale(Exception):
+        pass
 
     @classmethod
     def find_in_log(cls, text, min_level, most=5000):
         # type: (AnyStr, int, int) -> Tuple[List[int], int]
         """
-        the entries of yesterday's and today's log that have a text, in any case, at a level shown
+        the entries of yesterday's and today's log that have a text, in any case, at a level shown; the logs are read in
+        chunks, so the memory used does not grow with them, and a fast find of the text picks the lines to look at
 
         :param text: the text to find
         :param most: the most offsets to give, the newest
         :return: the offsets of the entries, oldest first, as the pane has them, and how many there are
+        :raises FindStale: when a newer find started
         """
         needle = text.lower().encode('utf-8')
         log_file = logger.current_log_file()
         previous = log_index.previous_log(log_file)
-        found = []
+        cls.find_gen += 1
+        gen = cls.find_gen
+        found = collections.deque(maxlen=most)
+        state = dict(total=0, last=None, header=None)
+        shown = {}
 
-        def scan(data, base):
-            entry, shown = None, False
-            for cur_line in data.split(b'\n'):
-                match = cls.rxb_line_level.match(cur_line)
+        def header_at(buf, line_start):
+            # the line itself when it starts an entry, else the entry a traceback line is in, back to the chunk start
+            cur = line_start
+            while True:
+                match = cls.rxb_line_level.match(buf, cur)
                 if match:
-                    entry = base
-                    level = logger.reverseNames.get(match.group(1).decode('ascii', 'replace'))
-                    shown = None is not level and min_level <= level
-                # a line of a traceback finds its entry
-                if shown and None is not entry and needle in cur_line.lower() and (not found or found[-1] != entry):
+                    return cur, match
+                if 0 == cur:
+                    return None, None
+                cur = buf.rfind(b'\n', 0, cur - 1) + 1
+
+        def is_shown(match):
+            name = match.group(1)
+            if name not in shown:
+                level = logger.reverseNames.get(name.decode('ascii', 'replace'))
+                shown[name] = None is not level and min_level <= level
+            return shown[name]
+
+        def process(buf, base):
+            low = buf.lower()
+            pos = low.find(needle)
+            while -1 != pos:
+                line_start = buf.rfind(b'\n', 0, pos) + 1
+                at, match = header_at(buf, line_start)
+                entry, ok = (base + at, is_shown(match)) if match else (state['header'] or (None, False))
+                if ok and None is not entry and entry != state['last']:
                     found.append(entry)
-                base += len(cur_line) + 1
+                    state['total'] += 1
+                    state['last'] = entry
+                line_end = buf.find(b'\n', pos)
+                pos = -1 if -1 == line_end else low.find(needle, line_end + 1)
+            # the entry the next chunk starts in, for a traceback line at its start
+            if buf:
+                at, match = header_at(buf, buf.rfind(b'\n', 0, len(buf) - 1) + 1)
+                if match:
+                    state['header'] = (base + at, is_shown(match))
+
+        def scan(fh, base, size=None, whole=True):
+            carry, read = b'', 0
+            while True:
+                if gen != cls.find_gen:
+                    raise cls.FindStale
+                want = cls.find_chunk if None is size else min(cls.find_chunk, size - read)
+                data = fh.read(want) if 0 < want else b''
+                read += len(data)
+                if not data:
+                    # the last line of yesterday is whole, a line of today still being written is left for later
+                    if carry and whole:
+                        process(carry + b'\n', base)
+                    return
+                buf = carry + data
+                cut = buf.rfind(b'\n') + 1
+                if cut:
+                    process(buf[:cut], base)
+                    base += cut
+                carry = buf[cut:]
 
         if previous:
             try:
                 with zipfile.ZipFile(previous[0]) as zf, zf.open(previous[1]) as fh:
-                    scan(fh.read(), -previous[2])
+                    scan(fh, -previous[2])
+            except cls.FindStale:
+                raise
             except (BaseException, Exception):
                 pass
         if os.path.isfile(log_file):
             with io.open(log_file, 'rb') as fh:
-                data = fh.read()
-            # a line still being written is left for later
-            scan(data[:data.rfind(b'\n') + 1], 0)
-        return found[-most:], len(found)
+                scan(fh, 0, os.path.getsize(log_file), whole=False)
+        return list(found), state['total']
 
     @classmethod
     def read_log_before(cls, end, min_level, max_entries=500):
@@ -11237,7 +11294,11 @@ class EventLogs(MainHandler):
         q = (q or '').strip()
         if 2 > len(q):
             return json_dumps({'offsets': [], 'total': 0})
-        offsets, total = self.find_in_log(q, helpers.try_int(min_level, logger.MESSAGE))
+        try:
+            offsets, total = self.find_in_log(q, helpers.try_int(min_level, logger.MESSAGE))
+        except self.FindStale:
+            # a newer find of the page took over, the page does not use this answer
+            return json_dumps({'offsets': [], 'total': 0, 'stale': True})
         return json_dumps({'offsets': offsets, 'total': total})
 
     @staticmethod

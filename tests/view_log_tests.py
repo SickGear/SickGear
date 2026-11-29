@@ -274,6 +274,41 @@ class ReadLogTests(unittest.TestCase):
         finally:
             os.remove(name + '.zip')
 
+    def test_find_in_small_chunks(self):
+        # a traceback line in the chunk after its entry finds that entry, a line still being written is left out
+        text = (self.line(1) + '2026-11-28 10:00:05 ERROR    MAIN :: an error\n' + ''.join(
+            '  File "x%s", in a traceback\n' % n for n in range(40)) + '  needle at the end of a traceback\n'
+            + self.line(6) + '2026-11-28 10:00:07 INFO     MAIN :: needle being writ')
+        self.write(text)
+        entries, _ = EventLogs.read_log_tail(logger.DEBUG)
+        error_at = [e[5] for e in entries if 'an error' in ' '.join(map(str, e))]
+        with mock.patch.object(EventLogs, 'find_chunk', 64):
+            offsets, total = EventLogs.find_in_log('NEEDLE', logger.DEBUG)
+        self.assertEqual(error_at, offsets)
+        self.assertEqual(1, total)
+        # the most kept are the newest
+        self.write(''.join('2026-11-28 10:01:%02d INFO     MAIN :: needle %s\n' % (n, n) for n in range(10)))
+        offsets, total = EventLogs.find_in_log('needle', logger.DEBUG, most=3)
+        self.assertEqual(11, total)
+        self.assertEqual(3, len(offsets))
+        self.assertEqual(sorted(offsets), offsets)
+        self.assertEqual(os.path.getsize(self.log_file) - len('2026-11-28 10:01:09 INFO     MAIN :: needle 9\n'),
+                         offsets[-1])
+
+    def test_newer_find_stops_older(self):
+        self.write(''.join(self.line(n) for n in range(1, 9)))
+        real = EventLogs.find_chunk
+
+        def newer_find(*_):
+            # a find that starts while this one reads
+            EventLogs.find_gen += 1
+            return real
+
+        with mock.patch.object(EventLogs, 'find_chunk', 64):
+            with mock.patch('sickgear.webserve.os.path.getsize', side_effect=lambda p: (newer_find(), 10 ** 6)[1]):
+                with self.assertRaises(EventLogs.FindStale):
+                    EventLogs.find_in_log('INFO', logger.DEBUG)
+
     def test_a_new_log_file_is_read_from_its_start(self):
         self.write(''.join(self.line(n) for n in range(1, 11)))
         _, offset = EventLogs.read_log_tail(logger.MESSAGE)
