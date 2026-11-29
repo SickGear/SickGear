@@ -36,6 +36,11 @@
 * Fix the update of a branch folded or reworded with code changes, reset it to the rebuilt branch instead of merging
 
 
+### 3.37.2 (2026-11-29 23:15:00 UTC)
+
+* Fix the update check offers lxml 6.2.1 again and again, it has no wheel yet for Python 3.14 or 3.15 on Windows
+
+
 ### 3.37.1 (2026-11-27 00:05:00 UTC)
 
 * Fix a backlog or manual search at a newznab provider fails with an error for a show that uses scene numbering
