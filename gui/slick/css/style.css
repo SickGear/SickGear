@@ -5246,7 +5246,7 @@ pre{
 	height:0
 }
 
-/* live, find and filter in view, only matches, the source, wrap and the download behind More */
+/* live, find and filter in view, only lines found, the source, wrap and the download behind More */
 #log-bar:not(.log-more-open) .log-more{
 	display:none
 }
@@ -5388,6 +5388,12 @@ pre{
 #log-bar .log-find-only input{
 	margin:0 4px 0 0;
 	vertical-align:-2px
+}
+
+/* no text to find, the box waits for one */
+#log-bar .log-find-only:has(input:disabled){
+	opacity:0.55;
+	cursor:default
 }
 
 /* the lines of one download alone, a note over the pane with the way back to all lines */

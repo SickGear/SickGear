@@ -103,7 +103,7 @@ $(function(){
 		showState();
 	}
 
-	// --- what is shown: a source, and with "only matches" the lines found
+	// --- what is shown: a source, and with "only lines found" the lines with the find text
 	function filter(nodes){
 		var text = find.only && find.text.toLowerCase();
 		Array.prototype.forEach.call(nodes, function(el){
@@ -154,7 +154,7 @@ $(function(){
 			+ (view.slow ? ', at most ' + cap.toLocaleString() + ' for speed' : ''));
 		// a filter that leaves no line says why in the pane, not an empty slab
 		var why = all && !n ? (find.only && find.text ? 'No line from ' + loadedSpan() + ' has "' + find.text + '".'
-			+ ' Untick only matches, or scroll up for older lines.' : 'No line of ' + (thread || 'this source') + ' in these lines.') : '';
+			+ ' Untick only lines found, or scroll up for older lines.' : 'No line of ' + (thread || 'this source') + ' in these lines.') : '';
 		pane$.toggleClass('log-none', !!why).attr('data-none', why);
 	}
 
@@ -243,6 +243,8 @@ $(function(){
 				: (n ? null : 'in the lines loaded, ' + loadedSpan() + ', and none in the log of yesterday and today')) : null)
 			.toggleClass('log-find-none', !!find.text && !n && !more);
 		findPrev$.add(findNext$).prop('disabled', !n && !more);
+		// only lines found needs a text to find
+		findOnly$.prop('disabled', !find.text);
 	}
 
 	// a step past the first or last match loaded: the next match of the whole log that is not in the pane

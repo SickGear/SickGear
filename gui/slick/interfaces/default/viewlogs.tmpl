@@ -35,7 +35,7 @@
 	<span class="log-bar-group log-bar-live">
 		<button type="button" class="btn btn-xs" id="log-follow" aria-pressed="true" title="pause or follow new lines">Pause</button>
 		<button type="button" class="btn btn-xs log-more" id="log-wrap" aria-pressed="false" title="wrap long lines, or scroll sideways">Wrap</button>
-		<button type="button" class="btn btn-xs" id="log-more" aria-expanded="false" title="more of the bar: only matches, the source, wrap and the download">More</button>
+		<button type="button" class="btn btn-xs" id="log-more" aria-expanded="false" title="more of the bar: only lines found, the source, wrap and the download">More</button>
 	</span>
 	<span class="log-bar-group log-bar-find" role="search">
 		<span class="log-find-box">
@@ -46,11 +46,11 @@
 			<button type="button" class="btn btn-xs" id="log-find-prev" title="previous match (Shift+Enter)" aria-label="Previous match" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M10 4l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 			<button type="button" class="btn btn-xs" id="log-find-next" title="next match (Enter)" aria-label="Next match" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 		</span>
+		<label class="log-find-only log-more" title="show only the lines with the find text"><input type="checkbox" id="log-find-only" disabled> only lines found</label>
 		<span id="log-find-count" class="grey-text" aria-live="polite"></span>
-		<label class="log-find-only log-more"><input type="checkbox" id="log-find-only"> only matches</label>
 	</span>
 	<span class="log-bar-group log-bar-filter">
-		<select name="minLevel" id="minLevel" class="form-control input-sm" aria-label="Lowest level shown">
+		<select name="minLevel" id="minLevel" class="form-control input-sm" aria-label="Lowest level shown" title="show lines of this level and the levels above it">
 #for $level in $levels
     #set $level_text = '%s%s' % ({'Db': 'Database'}.get($level.title(), $level.title()), (' and above', ' only')[$level == $levels[0]])
 			<option value="$reverseNames[$level]"#if $log_level == $reverseNames[$level]# selected="selected" class="selected"#end if#>$level_text</option>
