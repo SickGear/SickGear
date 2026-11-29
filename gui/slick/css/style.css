@@ -5226,9 +5226,17 @@ pre{
 	clear:both;
 	display:flex;
 	flex-wrap:wrap;
-	align-items:center;
+	align-items:flex-start;
 	gap:8px 18px;
 	margin:0 0 8px
+}
+
+/* the groups of the top row line up on their first line, the height of a box, also when the filter group wraps to two
+   lines, as with the source shown */
+#log-bar .log-bar-live,
+#log-bar .log-bar-find,
+#log-bar .log-bar-filter{
+	min-height:30px
 }
 
 #log-bar #minLevel{
