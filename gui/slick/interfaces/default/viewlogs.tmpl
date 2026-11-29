@@ -46,7 +46,7 @@
 			<button type="button" class="btn btn-xs" id="log-find-prev" title="previous match (Shift+Enter)" aria-label="Previous match" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M10 4l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 			<button type="button" class="btn btn-xs" id="log-find-next" title="next match (Enter)" aria-label="Next match" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 		</span>
-		<label class="log-find-only" title="show only the lines with the find text"><input type="checkbox" id="log-find-only" disabled> only lines found</label>
+		<label class="log-find-only" title="show only the lines with the find text"><input type="checkbox" id="log-find-only" disabled> only<span class="log-wide"> lines found</span></label>
 		<span id="log-find-count" class="grey-text" aria-live="polite"></span>
 	</span>
 	<span class="log-bar-group log-bar-filter">
@@ -80,9 +80,9 @@
 		<button type="button" class="btn btn-xs" id="log-retry" hidden>Retry</button>
 	</span>
 	<span id="log-related" class="log-bar-group" aria-live="polite" hidden>
-		<span>Showing only: <span id="log-related-text"></span></span>
-		<button type="button" class="btn btn-xs" id="log-related-older" title="load the lines before these" hidden>Older lines</button>
-		<button type="button" class="btn btn-xs" id="log-related-clear">Show all lines</button>
+		<span><span class="log-wide">Showing only: </span><span id="log-related-text"></span></span>
+		<button type="button" class="btn btn-xs" id="log-related-older" title="load the lines before these" hidden>Older<span class="log-wide"> lines</span></button>
+		<button type="button" class="btn btn-xs" id="log-related-clear">Show all<span class="log-wide"> lines</span></button>
 	</span>
 </div>
 <div id="log-window" class="grey-text" aria-live="polite"></div>

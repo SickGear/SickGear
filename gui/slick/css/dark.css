@@ -1987,6 +1987,7 @@ select[size] option:checked{
 	--log-hit:rgba(255, 200, 0, 0.32);
 	/* the text of a find match, full white on the amber, a grey thread name is not readable on it */
 	--log-hit-text:#fff;
+	--log-anchor-bg:rgba(120, 170, 230, 0.16);
 	--log-hit-now:#f0a040;
 	--log-hit-now-text:#1a1000;
 	--log-snatch-on:#10301a;

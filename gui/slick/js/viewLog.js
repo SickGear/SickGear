@@ -280,17 +280,36 @@ $(function(){
 		});
 	}
 
+	function wideAt(){
+		var cur = find.hits[find.at];
+		if (!cur || wide.text !== find.text || !wide.offsets.length)
+			return -1;
+		var entry = cur.closest('.log-entry[data-offset]'), i = entry ? wide.offsets.indexOf(+entry.getAttribute('data-offset')) : -1;
+		return 0 > i ? -1 : wide.total - wide.offsets.length + i + 1;
+	}
+
 	function wideMore(){
 		return wide.text === find.text && wide.total > find.hits.length;
 	}
 
 	function showFind(){
-		var n = find.hits.length, more = wideMore(), inLog = isNarrow() ? ')' : ' in log)';
-		// find marks the lines loaded; the count of the whole log is beside it when there are more, and while it is
-		// counted; a narrow window leaves out "in log", the tip says it
-		findCount$.text(!find.text ? '' : (n ? (0 <= find.at ? (find.at + 1) + ' of ' + n : plural(n, 'match'))
-			: '0 here') + (more ? ' (' + wide.total.toLocaleString() + inLog
-			: (wide.pending && 2 <= find.text.length ? ' (\u2026' + inLog : '')))
+		var n = find.hits.length, more = wideMore(), inLog = isNarrow() ? ')' : ' in log)', at = wideAt(), text;
+		// find marks the lines loaded; with more in the whole log, a current match says where it is in all of them; a
+		// word in no line says so; a step that went round says it; a narrow window leaves out "in log", the tip says it
+		if (!find.text)
+			text = '';
+		else if (more && 0 <= at)
+			text = at.toLocaleString() + ' of ' + wide.total.toLocaleString() + (isNarrow() ? '' : ' in log');
+		else if (n)
+			text = (0 <= find.at ? (find.at + 1) + ' of ' + n : plural(n, 'match'))
+				+ (more ? ' (' + wide.total.toLocaleString() + inLog : '');
+		else if (more)
+			text = '0 here (' + wide.total.toLocaleString() + inLog;
+		else if (wide.pending && 2 <= find.text.length)
+			text = '0 here (\u2026' + inLog;
+		else
+			text = isNarrow() ? 'none' : 'not in log';
+		findCount$.text((find.round && text ? '\u21bb ' : '') + text)
 			.attr('title', find.text ? (more ? 'in the lines loaded, ' + loadedSpan() + ', and ' + wide.total.toLocaleString()
 				+ ' in the log of yesterday and today, a step past the lines loaded goes to the next of them'
 				: (n ? null : 'in the lines loaded, ' + loadedSpan() + ', and none in the log of yesterday and today')) : null)
@@ -315,13 +334,17 @@ $(function(){
 	}
 
 	function stepWide(by){
+		find.round = !1;
 		// the next match of the log past the lines loaded, else round to the other end of the log, as the steps in the
 		// lines loaded go round
 		var off = wideTarget(by), offs = wide.offsets;
 		if (null === off && offs.length){
 			var end = 0 < by ? offs[0] : offs[offs.length - 1];
-			if (0 < by ? end < +offsetOf(firstEntry()) : end > +offsetOf(lastEntry()))
+			if (0 < by ? end < +offsetOf(firstEntry()) : end > +offsetOf(lastEntry())){
 				off = end;
+				// round from the newest match of the log to the oldest, or back, the count says so
+				find.round = !0;
+			}
 		}
 		if (null === off && !find.hits.length)
 			off = wideTarget(-by);
@@ -361,6 +384,7 @@ $(function(){
 			cur.classList.remove('log-hit-now');
 		// the first step goes to the match nearest where the reader is, the last at or above the foot of the view, not
 		// the oldest of the lines loaded; the steps go on from there
+		find.round = 0 <= find.at && (0 < by ? find.hits.length - 1 === find.at : 0 === find.at);
 		find.at = 0 > find.at ? nearestHit() : (find.at + by + find.hits.length) % find.hits.length;
 		cur = find.hits[find.at];
 		cur.classList.add('log-hit-now');

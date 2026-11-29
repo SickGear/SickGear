@@ -5687,9 +5687,29 @@ pre{
 }
 
 /* the line of an event picked in the events menu */
-/* the mark of a picked event, at the edge of the pane in the padding of the line, not over its first letter */
-#log-pane .log-anchor{
-	box-shadow:inset 4px 0 0 var(--log-source)
+/* the mark of a picked event, at the edge of the pane in the padding of the line, and a tint, the strongest mark of a
+   flow, over the band of a snatch */
+#log-pane .log-anchor,
+#log-pane .log-entry.log-anchor{
+	box-shadow:inset 4px 0 0 var(--log-source);
+	background-color:var(--log-anchor-bg)
+}
+
+#log-bar,
+#log-pane{
+	--log-anchor-bg:rgba(42, 106, 168, 0.16)
+}
+
+/* a narrow window: short words */
+@media (max-width:600px){
+	#log-bar .log-wide{
+		display:none
+	}
+
+	/* the picks of the events box on one line, each shorter, so the row does not grow */
+	#log-bar .log-bar-events .select2-selection--multiple{
+		flex-wrap:nowrap
+	}
 }
 
 /* a button that toggles its word is as wide as its longer word, so a toggle does not move the bar or wrap the picks */
@@ -5772,11 +5792,15 @@ body:has(#log-pane) .footer .stat-table td:nth-child(3){
 	}
 
 	body:has(#log-pane) .footer{
-		max-height:2.8em;
-		overflow:hidden
+		max-height:1.6em;
+		overflow:hidden;
+		white-space:nowrap;
+		text-overflow:ellipsis
 	}
 
 	body:has(#log-pane) .footer br,
+	body:has(#log-pane) .footer .footer-next,
+	body:has(#log-pane) .footer .footer-free,
 	body:has(#log-pane) .footer [id^="next-connect"],
 	body:has(#log-pane) .footer .table-responsive,
 	body:has(#log-pane) .footer p,

@@ -11317,19 +11317,31 @@ class EventLogs(MainHandler):
         the lines of the flows of the events picked on the page and of each event of a kind picked, each a block of the
         pane with its offset, the line of a picked event and the first line of each flow marked
         """
-        data = log_index.index.flow_for(
-            [helpers.try_int(x, None) for x in ids.split(',') if x], [x for x in kinds.split(',') if x],
-            min(max(helpers.try_int(most, 5000), 100), 5000), sig,
-            None if None is before else helpers.try_int(before), None if None is after else helpers.try_int(after))
-        if data.get('same'):
-            return json_dumps(data)
+        id_list, kind_list = [helpers.try_int(x, None) for x in ids.split(',') if x], [x for x in kinds.split(',') if x]
+        most = min(max(helpers.try_int(most, 5000), 100), 5000)
+        before = None if None is before else helpers.try_int(before)
+        after = None if None is after else helpers.try_int(after)
         min_level = helpers.try_int(min_level, logger.MESSAGE)
-        html = []
-        for cur_offset, cur_text, cur_picked, cur_start in data.pop('lines'):
-            for cur_entry in self.log_entries(cur_text.splitlines(True), min_level):
-                html.append(self.with_offset(self.entry_block(self.entry_html(cur_entry)), cur_offset).replace(
-                    'class="log-entry', 'class="log-entry%s%s' % (
-                        ('', ' log-anchor')[cur_picked], ('', ' log-flow-start')[cur_start]), 1))
+        # a block of older or newer lines with none at the level shown, as all debug, goes on to the next block, so a
+        # load of older lines gives lines or reaches the start
+        for _ in range(50):
+            data = log_index.index.flow_for(id_list, kind_list, most, sig, before, after)
+            if data.get('same'):
+                return json_dumps(data)
+            lines = data.pop('lines')
+            html = []
+            for cur_offset, cur_text, cur_picked, cur_start in lines:
+                for cur_entry in self.log_entries(cur_text.splitlines(True), min_level):
+                    html.append(self.with_offset(self.entry_block(self.entry_html(cur_entry)), cur_offset).replace(
+                        'class="log-entry', 'class="log-entry%s%s' % (
+                            ('', ' log-anchor')[cur_picked], ('', ' log-flow-start')[cur_start]), 1))
+            if html or not lines or (None is before and None is after) \
+                    or (None is not before and data.get('at_start')) or (None is not after and data.get('at_end')):
+                break
+            if None is not before:
+                before = lines[0][0]
+            else:
+                after = lines[-1][0]
         data['html'] = ''.join(html)
         return json_dumps(data)
 
