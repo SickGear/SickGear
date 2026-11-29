@@ -5431,7 +5431,9 @@ pre{
 	flex:1 1 0;
 	flex-wrap:nowrap;
 	min-width:12em;
-	line-height:20px;
+	padding-top:0;
+	padding-bottom:0;
+	line-height:22px;
 	gap:6px 12px;
 	padding:2px 4px 2px 10px;
 	border-radius:4px;
@@ -5687,7 +5689,7 @@ pre{
 /* the line of an event picked in the events menu */
 /* the mark of a picked event, at the edge of the pane in the padding of the line, not over its first letter */
 #log-pane .log-anchor{
-	box-shadow:inset 3px 0 0 var(--log-source)
+	box-shadow:inset 4px 0 0 var(--log-source)
 }
 
 /* a button that toggles its word is as wide as its longer word, so a toggle does not move the bar or wrap the picks */
@@ -5745,6 +5747,44 @@ body:has(#log-pane) .footer .stat-table tr{
 	margin:0 6px
 }
 
+body:has(#log-pane) .footer .stat-table td:nth-child(2){
+	order:2
+}
+
+body:has(#log-pane) .footer .stat-table td:nth-child(3){
+	order:1
+}
+
+/* a narrow window: the level and the events on one row, and the foot of the page its first line only */
+@media (max-width:600px){
+	#log-bar .log-bar-group.log-bar-filter{
+		flex-wrap:nowrap
+	}
+
+	#log-bar .log-bar-filter #minLevel{
+		flex:0 0 auto;
+		max-width:45%
+	}
+
+	#log-bar .log-bar-filter .log-bar-events{
+		flex:1 1 0;
+		min-width:0
+	}
+
+	body:has(#log-pane) .footer{
+		max-height:2.8em;
+		overflow:hidden
+	}
+
+	body:has(#log-pane) .footer br,
+	body:has(#log-pane) .footer [id^="next-connect"],
+	body:has(#log-pane) .footer .table-responsive,
+	body:has(#log-pane) .footer p,
+	body:has(#log-pane) .footer .icon-glyph{
+		display:none
+	}
+}
+
 body:has(#log-pane) .footer p{
 	margin:2px 0 0 !important
 }
@@ -5778,6 +5818,16 @@ body:has(#log-pane) .footer p{
 	outline:0;
 	background:transparent;
 	box-shadow:none
+}
+
+html #log-bar .log-bar-events .select2-search__field:focus-visible{
+	outline:0 !important
+}
+
+/* with picks in the box, its field to type in takes only the room left on their line, so it does not wrap */
+#log-bar .log-bar-events .select2-selection--multiple:has(.select2-selection__choice) .select2-search--inline{
+	flex:1 1 0;
+	min-width:1px
 }
 
 #log-bar .log-bar-events .select2-container--focus .select2-selection{
@@ -5984,7 +6034,8 @@ body:has(#log-pane) .footer p{
 
 @media (max-width:600px){
 	#log-pane{
-		--log-hang:10ch
+		/* a narrow pane keeps its width for the text, the time is short there */
+		--log-hang:2ch
 	}
 }
 

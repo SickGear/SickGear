@@ -57,7 +57,8 @@ $(function(){
 	// an element centred in the pane, and a find match also across, by scrolling the pane alone, not the page
 	function reveal(el, across){
 		var p = pane.getBoundingClientRect(), b = el.getBoundingClientRect();
-		pane.scrollTop += b.top - p.top - (pane.clientHeight - b.height) / 2;
+		// a line taller than the pane shows its start at the top, else it is centred
+		pane.scrollTop += b.top - p.top - Math.max(8, (pane.clientHeight - b.height) / 2);
 		if (across){
 			var right = p.left + pane.clientWidth;
 			if (b.right > right - 16)
@@ -85,7 +86,8 @@ $(function(){
 				: 'new lines show as they come') : 'new lines wait, Follow or End goes back to them');
 			state$.toggleClass('log-is-live', follow).removeClass('log-is-failed');
 			fresh$.text(!follow && fresh ? fresh + ' new' : '');
-		}
+		} else if (!failedWhat)
+			fresh$.text('');
 		// another word can wrap the bar to more rows, the pane takes what is left
 		fit();
 	}
@@ -349,7 +351,8 @@ $(function(){
 
 	function step(by){
 		var n = find.hits.length;
-		if ((!n || (0 <= find.at && (0 < by ? n - 1 === find.at : 0 === find.at))) && wideMore() && stepWide(by))
+		if ((!n || (0 <= find.at && (0 < by ? n - 1 === find.at : 0 === find.at))) && wideMore()
+			&& stepWide(n ? by : -1))
 			return;
 		if (!n)
 			return;
@@ -617,10 +620,10 @@ $(function(){
 				edge();
 				addRelatedButtons(entries());
 				var n = entries().length;
-				relatedText$.text(describe() + ', ' + $('#minLevel option:selected').text().toLowerCase()
-					+ (data.total > n ? ', ' + data.total.toLocaleString() + ' lines at all levels' : '')
-					+ (data.total > data.shown ? ', scroll up for older' : ''));
-				relatedText$.attr('title', relatedText$.text());
+				relatedText$.text(describe() + ', ' + $('#minLevel option:selected').text().toLowerCase());
+				relatedText$.attr('title', relatedText$.text()
+					+ (data.total > n ? ', ' + data.total.toLocaleString() + ' lines at all levels' : ''));
+				$('#log-related-older').prop('hidden', !(data.total > data.shown));
 				related$.prop('hidden', !1);
 				fit();
 				showSources();
@@ -1141,6 +1144,13 @@ $(function(){
 			e.preventDefault();
 			('ArrowUp' === e.key ? navTop$ : navBottom$).trigger('click');
 		}
+	});
+
+	$('#log-related-older').on('click', function(){
+		var btn$ = $(this);
+		older(function(){
+			btn$.prop('hidden', !!view.atStart);
+		});
 	});
 
 	navBottom$.on('click', function(){
