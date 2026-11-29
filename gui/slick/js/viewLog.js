@@ -67,6 +67,7 @@ $(function(){
 			var word = follow ? (flow.on ? 'watching for new events' : 'live') : 'paused';
 			if (state$.text() !== word)
 				state$.text(word);
+			state$.toggleClass('log-is-live', follow).removeClass('log-is-failed');
 			fresh$.text(!follow && fresh ? fresh + ' new' : '');
 		}
 		// another word can wrap the bar to more rows, the pane takes what is left
@@ -79,7 +80,7 @@ $(function(){
 		failedWhat = what;
 		retryFn = again;
 		fresh$.text('');
-		state$.text('couldn\'t load ' + what);
+		state$.text('couldn\'t load ' + what).removeClass('log-is-live').addClass('log-is-failed');
 		retry$.prop('hidden', !1);
 	}
 
@@ -112,6 +113,16 @@ $(function(){
 		});
 		// the restart dividers stand between lines that a filter may hide, so they go too
 		pane$.toggleClass('log-filtered', !!(thread || text));
+	}
+
+	// the view in the address of the page, so a link opens the same view: the level, the text to find, the events picked
+	function syncUrl(){
+		var q = '?' + levelVar + '=' + level;
+		if (find.text)
+			q += '&find=' + encodeURIComponent(find.text);
+		if (flow.picked.length)
+			q += '&events=' + encodeURIComponent(flow.picked.join(','));
+		history.replaceState(null, '', q);
 	}
 
 	// a day as people say it, today and yesterday by name, another day by its date
@@ -198,14 +209,79 @@ $(function(){
 		});
 	}
 
+	// --- find over the whole log: the server gives the offsets of the entries of yesterday and today with the text, so a
+	// step past the lines loaded goes on to the next match there
+	var wide = {text: '', offsets: [], total: 0, asked: 0};
+	function findWide(){
+		var text = find.text, asked = ++wide.asked;
+		wide.text = '';
+		wide.offsets = [];
+		wide.total = 0;
+		if (flow.on || 2 > text.length)
+			return showFind();
+		$.getJSON(root + '/events/view-log-find', {q: text, min_level: level}).done(function(data){
+			if (asked !== wide.asked)
+				return;
+			wide.text = text;
+			wide.offsets = data.offsets;
+			wide.total = data.total;
+			showFind();
+		});
+	}
+
+	function wideMore(){
+		return wide.text === find.text && wide.total > find.hits.length;
+	}
+
 	function showFind(){
-		var n = find.hits.length;
-		// find looks in the lines loaded, no match says so short, its tip and the empty pane say which lines
+		var n = find.hits.length, more = wideMore();
+		// find marks the lines loaded; the count of the whole log is beside it when there are more
 		findCount$.text(!find.text ? '' : (n ? (0 <= find.at ? (find.at + 1) + ' of ' + n : plural(n, 'match'))
-			: 'no match here'))
-			.attr('title', find.text && !n ? 'in the lines loaded, ' + loadedSpan() + ', scroll up for older lines' : null)
-			.toggleClass('log-find-none', !!find.text && !n);
-		findPrev$.add(findNext$).prop('disabled', !n);
+			: 'none here') + (more ? ' (' + wide.total.toLocaleString() + ' in log)' : ''))
+			.attr('title', find.text ? (more ? 'in the lines loaded, ' + loadedSpan() + ', and ' + wide.total.toLocaleString()
+				+ ' in the log of yesterday and today, a step past the lines loaded goes to the next of them'
+				: (n ? null : 'in the lines loaded, ' + loadedSpan() + ', and none in the log of yesterday and today')) : null)
+			.toggleClass('log-find-none', !!find.text && !n && !more);
+		findPrev$.add(findNext$).prop('disabled', !n && !more);
+	}
+
+	// a step past the first or last match loaded: the next match of the whole log that is not in the pane
+	function wideTarget(by){
+		var first = +offsetOf(firstEntry()), last = +offsetOf(lastEntry()), offs = wide.offsets, i;
+		if (0 < by){
+			for (i = 0; i < offs.length; i++)
+				if (offs[i] > last)
+					return offs[i];
+		} else
+			for (i = offs.length - 1; 0 <= i; i--)
+				if (offs[i] < first)
+					return offs[i];
+		return null;
+	}
+
+	function stepWide(by){
+		// the next match of the log past the lines loaded, else round to the other end of the log, as the steps in the
+		// lines loaded go round
+		var off = wideTarget(by), offs = wide.offsets;
+		if (null === off && offs.length){
+			var end = 0 < by ? offs[0] : offs[offs.length - 1];
+			if (0 < by ? end < +offsetOf(firstEntry()) : end > +offsetOf(lastEntry()))
+				off = end;
+		}
+		if (null === off && !find.hits.length)
+			off = wideTarget(-by);
+		if (null === off)
+			return !1;
+		jumpTo({start: off}, function(){
+			var hit = pane.querySelector('.log-entry[data-offset="' + off + '"] mark.log-hit');
+			find.at = hit ? find.hits.indexOf(hit) : -1;
+			if (hit){
+				hit.classList.add('log-hit-now');
+				reveal(hit, !0);
+			}
+			showFind();
+		});
+		return !0;
 	}
 
 	function nearestHit(){
@@ -219,7 +295,10 @@ $(function(){
 	}
 
 	function step(by){
-		if (!find.hits.length)
+		var n = find.hits.length;
+		if ((!n || (0 <= find.at && (0 < by ? n - 1 === find.at : 0 === find.at))) && wideMore() && stepWide(by))
+			return;
+		if (!n)
 			return;
 		var cur = find.hits[find.at];
 		if (cur)
@@ -422,6 +501,17 @@ $(function(){
 				}
 				flow.gen = data.gen;
 				fillMenu(data);
+				// the events picked in the address of the page, once the menu has them
+				if (flow.initial){
+					var want = flow.initial.filter(function(v){
+						return !!event$[0].querySelector('option[value="' + v + '"]');
+					});
+					flow.initial = null;
+					if (want.length){
+						event$.val(want).trigger('change.select2');
+						pick(want);
+					}
+				}
 				showCover();
 				markEvents();
 				if (flow.on)
@@ -495,6 +585,7 @@ $(function(){
 	function pick(values){
 		flow.picked = values || [];
 		jumped = {};
+		syncUrl();
 		// the picks wrap the menu to more rows
 		fit();
 		if (!flow.picked.length){
@@ -1066,6 +1157,8 @@ $(function(){
 		find.text = '';
 		findClear$.prop('hidden', !0);
 		refresh();
+		findWide();
+		syncUrl();
 	}
 	findClear$.on('click', function(){
 		clearFind();
@@ -1078,6 +1171,8 @@ $(function(){
 		findTimer = setTimeout(function(){
 			find.text = find$.val().trim();
 			refresh();
+			findWide();
+			syncUrl();
 		}, 200);
 	}).on('keydown', function(e){
 		if ('Enter' === e.key){
@@ -1086,6 +1181,8 @@ $(function(){
 			if (find.text !== find$.val().trim()){
 				find.text = find$.val().trim();
 				refresh(!0);
+				findWide();
+				syncUrl();
 			}
 			step(e.shiftKey ? -1 : 1);
 		} else if ('Escape' === e.key && find$.val()){
@@ -1160,6 +1257,20 @@ $(function(){
 		event$.next('.select2').find('.select2-search__field').attr('aria-label', 'Event flows');
 	}
 	nameEvents();
+
+	// keys of the page, when the focus is not in a field: / to find, [ and ] for the event before and after
+	$(document).on('keydown', function(e){
+		var t = e.target;
+		if (e.ctrlKey || e.metaKey || e.altKey || (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)))
+			return;
+		if ('/' === e.key){
+			e.preventDefault();
+			find$.trigger('focus').trigger('select');
+		} else if ('[' === e.key || ']' === e.key){
+			e.preventDefault();
+			stepEvent('[' === e.key ? -1 : 1);
+		}
+	});
 
 	// Esc closes the events menu wherever the focus is
 	$(document).on('keydown', function(e){
@@ -1260,7 +1371,7 @@ $(function(){
 				setFollow(!0);
 				refresh();
 				markEvents();
-				history.replaceState(null, '', '?' + levelVar + '=' + level);
+				syncUrl();
 				connect();
 			});
 	}
@@ -1270,7 +1381,7 @@ $(function(){
 		if (flow.on){
 			flow.sig = '';
 			loadFlow(!1);
-			history.replaceState(null, '', '?' + levelVar + '=' + level);
+			syncUrl();
 		} else
 			reload();
 	});
@@ -1295,11 +1406,22 @@ $(function(){
 		if (follow)
 			toBottom();
 	});
+	// the view in the address of the page: the level, the text to find and the events picked, for a link to it
+	var asked = new URLSearchParams(location.search);
+	if (asked.get('find')){
+		find$.val(asked.get('find'));
+		find.text = asked.get('find').trim();
+		findClear$.prop('hidden', !1);
+	}
+	if (asked.get('events'))
+		flow.initial = asked.get('events').split(',');
+
 	addRelatedButtons(entries());
 	edge();
 	fit();
 	showSources();
 	refresh();
+	findWide();
 	loadEvents(!0);
 	// a page with no live updates still finds new events
 	setInterval(function(){

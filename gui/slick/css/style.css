@@ -5246,23 +5246,60 @@ pre{
 	height:0
 }
 
-#log-bar #log-more{
+/* live, find and filter in view, only matches, the source, wrap and the download behind More */
+#log-bar:not(.log-more-open) .log-more{
 	display:none
 }
 
-/* a narrow window: live, find and filter in view, the rest behind More; the date of a line goes, its time stays */
+/* find, its steps and its count on one row, the count does not drop under the box */
+@media (min-width:601px){
+	#log-bar .log-bar-group.log-bar-find{
+		flex-wrap:nowrap
+	}
+}
+
+/* a narrow window: the date of a line goes, its time stays; the date is clipped off the front of the time, so the time
+   is one text for find to match across */
 @media (max-width:600px){
-	#log-bar #log-more{
-		display:inline-block
+	#log-pane .log-time{
+		display:inline-block;
+		width:8ch;
+		overflow:hidden;
+		text-indent:-11ch;
+		white-space:nowrap;
+		vertical-align:top
 	}
+}
 
-	#log-bar:not(.log-more-open) .log-more{
-		display:none
-	}
+/* the state, live, paused or a failure, as a pill with a dot */
+#log-bar #log-state{
+	display:inline-flex;
+	align-items:center;
+	gap:6px;
+	padding:0 8px;
+	border:1px solid currentColor;
+	border-radius:10px;
+	line-height:20px
+}
 
-	#log-pane .log-date{
-		display:none
-	}
+#log-bar #log-state::before{
+	content:"";
+	width:7px;
+	height:7px;
+	border-radius:50%;
+	background-color:currentColor
+}
+
+#log-bar #log-state:empty{
+	display:none
+}
+
+#log-bar #log-state.log-is-live{
+	color:var(--log-snatch)
+}
+
+#log-bar #log-state.log-is-failed{
+	color:var(--log-error)
 }
 
 /* the download and the FAQ at the end of the bar */
@@ -5332,7 +5369,7 @@ pre{
 }
 
 #log-bar #log-find-count{
-	min-width:7em;
+	min-width:11em;
 	font-variant-numeric:tabular-nums
 }
 

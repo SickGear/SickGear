@@ -10896,10 +10896,8 @@ class EventLogs(MainHandler):
         if not match:
             return '<span class="log-entry">%s</span>' % html
         time_, sp1, level, sp2, thread, sep, source, sep2 = match.groups()
-        # the day apart in the time, a narrow page hides it
-        day, _, clock = time_.partition(' ')
-        head = ('<span class="log-time"><span class="log-date">%s </span>%s</span>%s<span class="log-level">%s</span>%s'
-                '<span class="log-thread">%s</span>%s' % (day, clock.strip(), sp1, level, sp2, thread, sep))
+        head = ('<span class="log-time">%s</span>%s<span class="log-level">%s</span>%s<span class="log-thread">%s</span>%s'
+                % (time_, sp1, level, sp2, thread, sep))
         if source:
             head += '<span class="log-source">%s</span>%s' % (source, sep2)
         kind = ' log-snatch' if cls.rxc_entry_snatch.search(html, match.start()) else ''
@@ -11035,6 +11033,50 @@ class EventLogs(MainHandler):
                 break
             chunk *= 2
         return entries[:max_entries], at_end and len(entries) <= max_entries, stop + shift
+
+    # the start of a log line, its level
+    rxb_line_level = re.compile(br'\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+([A-Z]+)\s')
+
+    @classmethod
+    def find_in_log(cls, text, min_level, most=5000):
+        # type: (AnyStr, int, int) -> Tuple[List[int], int]
+        """
+        the entries of yesterday's and today's log that have a text, in any case, at a level shown
+
+        :param text: the text to find
+        :param most: the most offsets to give, the newest
+        :return: the offsets of the entries, oldest first, as the pane has them, and how many there are
+        """
+        needle = text.lower().encode('utf-8')
+        log_file = logger.current_log_file()
+        previous = log_index.previous_log(log_file)
+        found = []
+
+        def scan(data, base):
+            entry, shown = None, False
+            for cur_line in data.split(b'\n'):
+                match = cls.rxb_line_level.match(cur_line)
+                if match:
+                    entry = base
+                    level = logger.reverseNames.get(match.group(1).decode('ascii', 'replace'))
+                    shown = None is not level and min_level <= level
+                # a line of a traceback finds its entry
+                if shown and None is not entry and needle in cur_line.lower() and (not found or found[-1] != entry):
+                    found.append(entry)
+                base += len(cur_line) + 1
+
+        if previous:
+            try:
+                with zipfile.ZipFile(previous[0]) as zf, zf.open(previous[1]) as fh:
+                    scan(fh.read(), -previous[2])
+            except (BaseException, Exception):
+                pass
+        if os.path.isfile(log_file):
+            with io.open(log_file, 'rb') as fh:
+                data = fh.read()
+            # a line still being written is left for later
+            scan(data[:data.rfind(b'\n') + 1], 0)
+        return found[-most:], len(found)
 
     @classmethod
     def read_log_before(cls, end, min_level, max_entries=500):
@@ -11189,6 +11231,14 @@ class EventLogs(MainHandler):
         at_start = None is not start and not self.read_log_before(offset, min_level, 1)[0]
         return json_dumps({'html': self.blocks_html(entries), 'at_start': at_start, 'at_end': at_end,
                            'offset': stop, 'day': day})
+
+    def view_log_find(self, q='', min_level=logger.MESSAGE):
+        # the entries of yesterday's and today's log with a text, for find to step past the lines the page has
+        q = (q or '').strip()
+        if 2 > len(q):
+            return json_dumps({'offsets': [], 'total': 0})
+        offsets, total = self.find_in_log(q, helpers.try_int(min_level, logger.MESSAGE))
+        return json_dumps({'offsets': offsets, 'total': total})
 
     @staticmethod
     def view_log_events(gen=None):

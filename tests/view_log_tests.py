@@ -252,6 +252,28 @@ class ReadLogTests(unittest.TestCase):
         finally:
             os.remove(name + '.zip')
 
+    def test_find_in_both_days(self):
+        import zipfile
+        name = self.log_file.rpartition('.')[0] + '_2026-11-27'
+        with zipfile.ZipFile(name + '.zip', 'w', zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(os.path.basename(name) + '.log', self.line(1) + '2026-11-27 10:00:02 DEBUG    MAIN :: Needle low\n'
+                        + self.line(3))
+        try:
+            self.write(self.line(4) + '2026-11-28 10:00:05 ERROR    MAIN :: an error\n  File "x", NEEDLE in a traceback\n'
+                       + '2026-11-28 10:00:06 INFO     MAIN :: needle today\n')
+            offsets, total = EventLogs.find_in_log('needle', logger.MESSAGE)
+            # the debug line of yesterday is under the level, the traceback line finds its entry, case does not matter
+            self.assertEqual(2, total)
+            entries, _ = EventLogs.read_log_tail(logger.MESSAGE)
+            by_offset = dict((e[5], e[1]) for e in entries)
+            self.assertEqual(['MAIN an error', 'MAIN needle today'],
+                             [' '.join(by_offset[o].split()[:1] + by_offset[o].split()[-2:]) for o in offsets])
+            offsets, total = EventLogs.find_in_log('needle', logger.DEBUG)
+            self.assertEqual(3, total)
+            self.assertLess(offsets[0], 0)
+        finally:
+            os.remove(name + '.zip')
+
     def test_a_new_log_file_is_read_from_its_start(self):
         self.write(''.join(self.line(n) for n in range(1, 11)))
         _, offset = EventLogs.read_log_tail(logger.MESSAGE)

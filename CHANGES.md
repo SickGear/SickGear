@@ -50,6 +50,7 @@
 * Change a failed view-log load to say so and offer Retry, and announce only changes of state
 * Change the view-log levels to "and above" and list notifier problems apart in the events menu
 * Change the narrow view-log bar to keep live, find and filter in view with the rest behind More
+* Change view-log find to reach matches past the loaded lines, and add links, keys and a live or paused pill
 
 
 ### 3.37.4 (2026-11-30 10:20:00 UTC)

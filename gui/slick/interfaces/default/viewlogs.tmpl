@@ -35,11 +35,11 @@
 	<span class="log-bar-group log-bar-live">
 		<button type="button" class="btn btn-xs" id="log-follow" aria-pressed="true" title="pause or follow new lines">Pause</button>
 		<button type="button" class="btn btn-xs log-more" id="log-wrap" aria-pressed="false" title="wrap long lines, or scroll sideways">Wrap</button>
-		<button type="button" class="btn btn-xs" id="log-more" aria-expanded="false" title="more of the bar, the source, only matches, wrap and the download">More</button>
+		<button type="button" class="btn btn-xs" id="log-more" aria-expanded="false" title="more of the bar: only matches, the source, wrap and the download">More</button>
 	</span>
 	<span class="log-bar-group log-bar-find" role="search">
 		<span class="log-find-box">
-			<input type="search" id="log-find" class="form-control input-sm" placeholder="Find" aria-label="Find in the log" title="Enter for the next match, Shift+Enter for the one before, Esc clears" autocomplete="off" spellcheck="false">
+			<input type="search" id="log-find" class="form-control input-sm" placeholder="Find" aria-label="Find in the log" title="Enter for the next match, Shift+Enter for the one before, Esc clears; press / to find from anywhere" autocomplete="off" spellcheck="false">
 			<button type="button" id="log-find-clear" aria-label="Clear find" title="clear find (Esc)" hidden><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
 		</span>
 		<span class="log-step">
@@ -74,8 +74,8 @@
 		<span id="log-fresh" class="grey-text"></span>
 		<button type="button" class="btn btn-xs" id="log-retry" hidden>Retry</button>
 	</span>
-	<span class="log-bar-group log-bar-end log-more">
-		<a class="btn btn-xs" id="log-download" href="$sbRoot/events/download-log/" title="the whole of today's log file">Download</a>
+	<span class="log-bar-group log-bar-end">
+		<a class="btn btn-xs log-more" id="log-download" href="$sbRoot/events/download-log/" title="the whole of today's log file">Download</a>
 		<a href="https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found" title="the question asked most">Episode not found / Snatch failed</a>
 	</span>
 </div>
@@ -87,8 +87,8 @@
 <div id="log-pane-wrap">
 <div id="log-nav" role="group" aria-label="Move in the log">
 	<button type="button" class="btn btn-xs" id="log-nav-top" title="go to the start of the log" aria-label="Go to the start of the log"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 3h10M4 11l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-	<button type="button" class="btn btn-xs" id="log-nav-prev" title="previous event" aria-label="Previous event"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-	<button type="button" class="btn btn-xs" id="log-nav-next" title="next event" aria-label="Next event"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+	<button type="button" class="btn btn-xs" id="log-nav-prev" title="previous event ([)" aria-label="Previous event"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+	<button type="button" class="btn btn-xs" id="log-nav-next" title="next event (])" aria-label="Next event"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 	<button type="button" class="btn btn-xs" id="log-nav-bottom" title="go to the newest line and follow" aria-label="Go to the newest line and follow"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 13h10M4 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 </div>
 <pre id="log-pane" tabindex="0" role="log" aria-live="off" aria-label="Log, newest line at the bottom" data-offset="$log_offset" data-level="$log_level" data-level-var="$log_level_var" data-at-start="#echo ('', '1')[$log_at_start]#" data-day="$log_day">$logLines</pre>
