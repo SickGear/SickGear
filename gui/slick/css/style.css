@@ -5266,6 +5266,16 @@ pre{
 	}
 }
 
+/* a narrow window: the find count has a row of its own from the start, so a count does not add one */
+@media (max-width:600px){
+	#log-bar #log-find-count{
+		flex-basis:100%;
+		order:9;
+		min-width:0;
+		min-height:20px
+	}
+}
+
 /* a narrow window: the date of a line goes, its time stays; the date is clipped off the front of the time, so the time
    is one text for find to match across */
 @media (max-width:600px){
@@ -5377,7 +5387,8 @@ pre{
 }
 
 #log-bar #log-find-count{
-	min-width:11em;
+	min-width:26ch;
+	white-space:nowrap;
 	font-variant-numeric:tabular-nums
 }
 
@@ -5586,13 +5597,14 @@ pre{
 	gap:6px
 }
 
+/* the pane leaves the column of the buttons from the first paint, the buttons come after it in the page */
 #log-pane-wrap > #log-pane{
 	flex:1 1 auto;
-	min-width:0
+	min-width:0;
+	max-width:calc(100% - 36px)
 }
 
 #log-nav{
-	order:2;
 	--log-nav-edge:#1d5a91;
 	--log-nav-off:#6b6b6b;
 	--log-nav-off-bg:#ececec;
@@ -5632,8 +5644,40 @@ pre{
 }
 
 /* the line of an event picked in the events menu */
+/* the mark of a picked event, left of the line in the padding of the pane, not over its first letter */
 #log-pane .log-anchor{
-	box-shadow:inset 3px 0 0 var(--log-source)
+	box-shadow:-5px 0 0 var(--log-source)
+}
+
+/* the buttons of the bar that are not the state: plain, so Pause or Follow is the one filled button */
+#log-bar #log-more,
+#log-bar #log-wrap,
+#log-bar #log-download{
+	border:1px solid currentColor;
+	background:transparent none;
+	color:var(--log-source);
+	text-shadow:none;
+	box-shadow:none
+}
+
+#log-bar #log-more:hover,
+#log-bar #log-wrap:hover,
+#log-bar #log-download:hover,
+#log-bar #log-more:focus-visible,
+#log-bar #log-wrap:focus-visible,
+#log-bar #log-download:focus-visible{
+	background-color:rgba(128, 128, 128, 0.2)
+}
+
+#log-bar .log-faq{
+	color:var(--log-source)
+}
+
+/* the field to type in after a picked event, no box of its own */
+#log-bar .log-bar-events .select2-search__field{
+	border:0;
+	background:transparent;
+	box-shadow:none
 }
 
 #log-bar #log-source{
@@ -5742,7 +5786,7 @@ pre{
 	padding:0;
 	border-radius:2px;
 	background-color:var(--log-hit);
-	color:inherit
+	color:var(--log-hit-text, inherit)
 }
 
 #log-pane mark.log-hit-now{

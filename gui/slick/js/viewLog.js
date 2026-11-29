@@ -20,7 +20,7 @@ $(function(){
 		related$ = $('#log-related'), relatedText$ = $('#log-related-text'),
 		event$ = $('#log-event'), window$ = $('#log-window'), root = $.SickGear.Root,
 		jumps = {error: $('#log-errors'), warning: $('#log-warnings'), snatch: $('#log-snatches'), anchor: $('#log-anchors')},
-		words = {error: 'error', warning: 'warning', snatch: 'snatch', anchor: 'picked event'},
+		words = {error: 'error', warning: 'warning', snatch: 'snatch', anchor: 'event'},
 		rxSnatch = /Downloading (\S+) from /;
 
 	// the pane reaches to the bottom of the window, the site footer under it is below the fold; the log is what this page
@@ -237,7 +237,7 @@ $(function(){
 		var n = find.hits.length, more = wideMore();
 		// find marks the lines loaded; the count of the whole log is beside it when there are more
 		findCount$.text(!find.text ? '' : (n ? (0 <= find.at ? (find.at + 1) + ' of ' + n : plural(n, 'match'))
-			: 'none here') + (more ? ' (' + wide.total.toLocaleString() + ' in log)' : ''))
+			: '0 here') + (more ? ' (' + wide.total.toLocaleString() + ' in log)' : ''))
 			.attr('title', find.text ? (more ? 'in the lines loaded, ' + loadedSpan() + ', and ' + wide.total.toLocaleString()
 				+ ' in the log of yesterday and today, a step past the lines loaded goes to the next of them'
 				: (n ? null : 'in the lines loaded, ' + loadedSpan() + ', and none in the log of yesterday and today')) : null)
@@ -452,7 +452,8 @@ $(function(){
 			// all failures is left out when it is the same as one kind of failure
 			if (n && !('fail' === key && [data.counts['snatch-fail'], data.counts['process-fail'],
 				data.counts['notify-fail']].indexOf(n) !== -1))
-				kinds.append($('<option>').val('k:' + key).text('All ' + name + ' (' + n + ')'));
+				kinds.append($('<option>').val('k:' + key).text('All ' + name + ' ('
+					+ ('notify-fail' === key ? plural(n, 'time') : n) + ')'));
 		});
 		data.events.forEach(function(ev){
 			// a problem of a notifier, as a missing key that repeats, is apart from a failed download or processing
@@ -563,7 +564,10 @@ $(function(){
 				view.live = !0;
 				edge();
 				addRelatedButtons(entries());
-				relatedText$.text(describe() + ', ' + plural(data.total, 'line')
+				var n = entries().length;
+				relatedText$.text(describe() + ', ' + plural(n, 'line') + ', '
+					+ $('#minLevel option:selected').text().toLowerCase()
+					+ (data.total > n ? ', ' + data.total.toLocaleString() + ' at all levels' : '')
 					+ (data.total > data.shown ? ', scroll up for older' : ''));
 				related$.prop('hidden', !1);
 				fit();
@@ -1113,15 +1117,18 @@ $(function(){
 	// button added later, as on a snatch row, has one too; under the bar, left of the buttons over the pane
 	// the tip shows on keyboard focus too, not only under the mouse
 	$(document).on('mouseenter focusin', '#log-bar [title], #log-related [title], #log-nav [title], #log-pane .log-related-btn[title],'
-		+ ' .h2footer a[title]', function(){
+		+ ' .h2footer a[title]', function(e){
 		var el$ = $(this);
 		if (el$.data('qtip'))
 			return;
-		// the tip of the events menu is over it, so it is not over the list the menu opens under it
-		var side = !!this.closest('#log-nav'), over = el$.hasClass('log-bar-events');
+		// the tips of find and the events menu are over them and under the mouse only, so typing or a list open does not
+		// hide the count, the state or the list
+		var side = !!this.closest('#log-nav'), over = el$.hasClass('log-bar-events') || 'log-find' === this.id;
+		if (over && 'focusin' === e.type)
+			return;
 		el$.qtip({
 			content: {attr: 'title'},
-			show: {event: 'mouseenter focusin', solo: !0, ready: !0},
+			show: {event: over ? 'mouseenter' : 'mouseenter focusin', solo: !0, ready: !0},
 			hide: {event: 'mouseleave focusout'},
 			position: {viewport: $(window), my: side ? 'right center' : (over ? 'bottom center' : 'top center'),
 				at: side ? 'left center' : (over ? 'top center' : 'bottom center')},
@@ -1227,7 +1234,7 @@ $(function(){
 		event$.val([]).trigger('change.select2');
 		pick([]);
 	});
-	event$.select2({placeholder: 'Event flows, pick any', width: '100%', closeOnSelect: !1,
+	event$.select2({placeholder: 'Pick events to show', width: '100%', closeOnSelect: !1,
 		dropdownCssClass: 'log-event-results'}).on('select2:opening', function(){
 		// a tip open on the page goes, the list of the menu is under the pointer now
 		$('.qtip').qtip('hide');

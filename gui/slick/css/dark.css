@@ -508,6 +508,8 @@ home_newShow.tmpl
 .btn-inverse.dark-bg,
 #addRootDirTable td label .filepath,
 .grey-text{color:#a3a3a3}
+/* a note in a log line, as the count of repeat lines, light enough on a tinted row */
+#log-pane .grey-text{color:#b8b8b8}
 .highlight-text{color:#fff}
 #display-show.back-art.pro.ii .tablesorter tr .grey-text{color:#555}
 
@@ -1983,6 +1985,8 @@ select[size] option:checked{
 	--log-snatch-bg:rgba(80, 190, 110, 0.13);
 	--log-flash:rgba(120, 170, 230, 0.4);
 	--log-hit:rgba(255, 200, 0, 0.32);
+	/* the text of a find match, full white on the amber, a grey thread name is not readable on it */
+	--log-hit-text:#fff;
 	--log-hit-now:#f0a040;
 	--log-hit-now-text:#1a1000;
 	--log-snatch-on:#10301a;
