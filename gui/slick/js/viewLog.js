@@ -194,14 +194,25 @@ $(function(){
 		findPrev$.add(findNext$).prop('disabled', !n);
 	}
 
+	function nearestHit(){
+		var foot = pane.getBoundingClientRect().bottom, at = 0;
+		for (var i = 0; i < find.hits.length; i++){
+			if (find.hits[i].getBoundingClientRect().top > foot)
+				break;
+			at = i;
+		}
+		return at;
+	}
+
 	function step(by){
 		if (!find.hits.length)
 			return;
 		var cur = find.hits[find.at];
 		if (cur)
 			cur.classList.remove('log-hit-now');
-		find.at = 0 > find.at ? (0 < by ? 0 : find.hits.length - 1)
-			: (find.at + by + find.hits.length) % find.hits.length;
+		// the first step goes to the match nearest where the reader is, the last at or above the foot of the view, not
+		// the oldest of the lines loaded; the steps go on from there
+		find.at = 0 > find.at ? nearestHit() : (find.at + by + find.hits.length) % find.hits.length;
 		cur = find.hits[find.at];
 		cur.classList.add('log-hit-now');
 		setFollow(!1);
@@ -535,15 +546,16 @@ $(function(){
 
 	// the note at the top of the pane when its first line is the first of the log file
 	function edge(){
-		var note = pane.querySelector('.log-edge');
-		if (view.atStart && !note){
+		// the event flows picked start where they start, not at the start of a log, they get no note
+		var note = pane.querySelector('.log-edge'), atStart = view.atStart && !flow.on;
+		if (atStart && !note){
 			var height = pane.scrollHeight;
 			// the first line the server has, of yesterday's zip or of today's file, older days are in other zips
 			var t = pane.querySelector('.log-entry .log-time'), day = t ? dayName(t.textContent.slice(0, 10)) : 'today';
 			pane.insertAdjacentHTML('afterbegin', '<span class="log-edge">'
 				+ (/^\d/.test(day) ? 'Start of the log of ' + day : 'Start of ' + day + '\'s log') + '</span>');
 			pane.scrollTop += pane.scrollHeight - height;
-		} else if (!view.atStart && note)
+		} else if (!atStart && note)
 			note.parentNode.removeChild(note);
 	}
 
