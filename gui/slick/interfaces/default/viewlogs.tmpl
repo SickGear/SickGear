@@ -22,9 +22,9 @@
 	<h1 class="title">$title</h1>
 #end if
 
-## the levels, lowest first, each with the levels above it
+## the levels, most severe first, so "and above" is the level picked and the ones above it in the menu
 #set $levels = $list($reverseNames)
-#set void = $levels.sort(key=lambda x: $reverseNames[$x])
+#set void = $levels.sort(key=lambda x: $reverseNames[$x], reverse=True)
 
 ## the log pane scrolls on its own, not the page; new lines are pushed to it and it follows them at the bottom
 ## the bar in groups: live, follow and wrap; find, its steps, the count and only the lines that match; filter, the
@@ -48,10 +48,8 @@
 	</span>
 	<span class="log-bar-group log-bar-filter">
 		<select name="minLevel" id="minLevel" class="form-control input-sm" aria-label="Lowest level shown">
-#set $level_count = len($levels)
 #for $level in $levels
-    #set $level_count -= 1
-    #set $level_text = '%s%s' % ({'Db': 'Database'}.get($level.title(), $level.title()), (' only', ' and above')[0 < $level_count])
+    #set $level_text = '%s%s' % ({'Db': 'Database'}.get($level.title(), $level.title()), (' and above', ' only')[$level == $levels[0]])
 			<option value="$reverseNames[$level]"#if $log_level == $reverseNames[$level]# selected="selected" class="selected"#end if#>$level_text</option>
 #end for
 		</select>
