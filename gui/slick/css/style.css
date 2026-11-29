@@ -5466,8 +5466,84 @@ pre{
 	min-width:0
 }
 
+/* the events box as tall as find and the level, its text on their line and in their font */
 #log-bar .log-bar-events .select2-selection--multiple{
-	min-height:30px
+	display:flex;
+	flex-wrap:wrap;
+	align-items:center;
+	gap:4px;
+	min-height:30px;
+	padding:3px 9px
+}
+
+#log-bar .log-bar-events .select2-selection__rendered{
+	display:contents
+}
+
+#log-bar .log-bar-events .select2-selection__choice{
+	margin:0;
+	font-size:12px
+}
+
+#log-bar .log-bar-events .select2-search--inline{
+	display:flex;
+	flex:1 1 auto
+}
+
+#log-bar .log-bar-events .select2-search__field{
+	height:22px;
+	margin:0;
+	font:inherit;
+	font-size:12px;
+	line-height:22px;
+	vertical-align:middle
+}
+
+#log-bar .log-bar-events .select2-search__field::placeholder{
+	line-height:22px
+}
+
+/* the page keeps its layout from the first paint to when the scripts have run: the events menu before select2 takes
+   the room of its box, not of a list; the state row and the note of the event index have their line; the pane is about
+   the height it fits to, so no page scroll bar comes and goes */
+#log-bar #log-event:not(.select2-hidden-accessible){
+	display:block;
+	width:100%;
+	height:30px;
+	overflow:hidden;
+	visibility:hidden
+}
+
+#log-bar .log-bar-status{
+	flex:1 1 220px;
+	flex-wrap:nowrap;
+	min-width:0;
+	min-height:22px
+}
+
+/* a longer state word cuts the count short, the row does not wrap */
+#log-bar #log-count{
+	min-width:0;
+	overflow:hidden;
+	text-overflow:ellipsis;
+	white-space:nowrap
+}
+
+#log-bar #log-state,
+#log-bar #log-fresh,
+#log-bar #log-retry{
+	flex:none;
+	white-space:nowrap
+}
+
+#log-pane{
+	height:max(200px, calc(100vh - 222px))
+}
+
+@media (max-width:600px){
+	#log-pane{
+		height:max(200px, calc(100vh - 364px))
+	}
 }
 
 /* a long event wraps in the menu, no scroll sideways */
@@ -5482,12 +5558,10 @@ pre{
 }
 
 #log-window{
+	min-height:17px;
 	margin:-4px 0 6px;
-	font-size:12px
-}
-
-#log-window:empty{
-	display:none
+	font-size:12px;
+	line-height:17px
 }
 
 /* the buttons to move to the first and last line, and to the start of an event, in a column beside the pane at its
@@ -5722,18 +5796,21 @@ pre{
 }
 
 /* wrapped, a long line breaks at the pane edge, anywhere in a long word, and nothing scrolls sideways */
-#log-pane.wrap{
+#log-pane.wrap,
+.log-wrap-first #log-pane{
 	grid-template-columns:100%;
 	overflow-x:hidden
 }
 
 /* a wrapped line hangs under its start, its time and level stay a column */
-#log-pane.wrap > .log-entry{
+#log-pane.wrap > .log-entry,
+.log-wrap-first #log-pane > .log-entry{
 	padding-left:2ch;
 	text-indent:-2ch
 }
 
-#log-pane.wrap > *{
+#log-pane.wrap > *,
+.log-wrap-first #log-pane > *{
 	min-width:0;
 	white-space:pre-wrap;
 	/* a line breaks at a space, a word longer than the pane, as a link, breaks where it must */

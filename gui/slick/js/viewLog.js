@@ -1299,6 +1299,8 @@ $(function(){
 	} catch (e) {}
 	if (wrapChoice || (null === wrapChoice && narrow))
 		setWrap(!0, !0);
+	// the class the page set before the lines were drawn, the pane has its own now
+	document.documentElement.classList.remove('log-wrap-first');
 
 	// More shows the rest of the bar on a narrow window
 	$('#log-more').on('click', function(){

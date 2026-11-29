@@ -84,6 +84,18 @@
 	<button type="button" class="btn btn-xs" id="log-related-clear">Show all lines</button>
 </div>
 <div id="log-window" class="grey-text" aria-live="polite"></div>
+## wrap is chosen before the lines are drawn, so they do not move when the page script runs: as this browser chose, or
+## wrapped on a narrow window
+<script>
+(function(){
+	var choice = null;
+	try {
+		choice = localStorage.getItem('sg-log-wrap');
+	} catch (e) {}
+	if (choice || (null === choice && 600 >= window.innerWidth))
+		document.documentElement.classList.add('log-wrap-first');
+})();
+</script>
 <div id="log-pane-wrap">
 <div id="log-nav" role="group" aria-label="Move in the log">
 	<button type="button" class="btn btn-xs" id="log-nav-top" title="go to the start of the log" aria-label="Go to the start of the log"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 3h10M4 11l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
