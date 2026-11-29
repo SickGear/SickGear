@@ -5236,6 +5236,11 @@ pre{
 }
 
 /* the jumps, the state and the download on a row of their own, a change of a count does not move the pane */
+/* no jump to show, the group takes no room */
+#log-bar .log-bar-jumps:not(:has(.log-jump:not([hidden]))){
+	display:none
+}
+
 #log-bar .log-bar-break{
 	flex-basis:100%;
 	height:0
@@ -5292,7 +5297,7 @@ pre{
 }
 
 #log-bar #log-find-count{
-	min-width:5.5em;
+	min-width:7em;
 	font-variant-numeric:tabular-nums
 }
 
@@ -5360,6 +5365,22 @@ pre{
 	gap:2px
 }
 
+#log-bar .log-step .btn[disabled]{
+	opacity:1;
+	border:1px solid #8a8a8a;
+	background:#ececec none;
+	color:#6b6b6b
+}
+
+/* a filter that leaves no line says why */
+#log-pane.log-none::before{
+	content:attr(data-none);
+	padding:24px 12px;
+	color:var(--log-dim);
+	font-style:italic;
+	white-space:normal
+}
+
 #log-bar .log-step .btn{
 	display:inline-flex;
 	align-items:center;
@@ -5411,6 +5432,7 @@ pre{
 }
 
 #log-nav{
+	order:2;
 	--log-nav-edge:#1d5a91;
 	--log-nav-off:#6b6b6b;
 	--log-nav-off-bg:#ececec;
@@ -5631,6 +5653,12 @@ pre{
 #log-pane.wrap{
 	grid-template-columns:100%;
 	overflow-x:hidden
+}
+
+/* a wrapped line hangs under its start, its time and level stay a column */
+#log-pane.wrap > .log-entry{
+	padding-left:2ch;
+	text-indent:-2ch
 }
 
 #log-pane.wrap > *{

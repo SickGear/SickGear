@@ -78,19 +78,19 @@
 		<a href="https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found" title="the question asked most">Episode not found / Snatch failed</a>
 	</span>
 </div>
-<div id="log-related" hidden>
+<div id="log-related" aria-live="polite" hidden>
 	<span>Showing only: <span id="log-related-text"></span></span>
 	<button type="button" class="btn btn-xs" id="log-related-clear">Show all lines</button>
 </div>
 <div id="log-window" class="grey-text" aria-live="polite"></div>
 <div id="log-pane-wrap">
-<pre id="log-pane" tabindex="0" role="log" aria-live="off" aria-label="Log, newest line at the bottom" data-offset="$log_offset" data-level="$log_level" data-level-var="$log_level_var" data-at-start="#echo ('', '1')[$log_at_start]#" data-day="$log_day">$logLines</pre>
 <div id="log-nav" role="group" aria-label="Move in the log">
 	<button type="button" class="btn btn-xs" id="log-nav-top" title="go to the start of the log" aria-label="Go to the start of the log"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 3h10M4 11l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 	<button type="button" class="btn btn-xs" id="log-nav-prev" title="previous event" aria-label="Previous event"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 	<button type="button" class="btn btn-xs" id="log-nav-next" title="next event" aria-label="Next event"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 	<button type="button" class="btn btn-xs" id="log-nav-bottom" title="go to the newest line and follow" aria-label="Go to the newest line and follow"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M3 13h10M4 5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 </div>
+<pre id="log-pane" tabindex="0" role="log" aria-live="off" aria-label="Log, newest line at the bottom" data-offset="$log_offset" data-level="$log_level" data-level-var="$log_level_var" data-at-start="#echo ('', '1')[$log_at_start]#" data-day="$log_day">$logLines</pre>
 </div>
 
 <script src="$sbRoot/js/viewLog.js?v=$sbPID"></script>

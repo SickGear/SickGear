@@ -20,7 +20,7 @@ $(function(){
 		related$ = $('#log-related'), relatedText$ = $('#log-related-text'),
 		event$ = $('#log-event'), window$ = $('#log-window'), root = $.SickGear.Root,
 		jumps = {error: $('#log-errors'), warning: $('#log-warnings'), snatch: $('#log-snatches'), anchor: $('#log-anchors')},
-		words = {error: 'error', warning: 'warning', snatch: 'snatch', anchor: 'event'},
+		words = {error: 'error', warning: 'warning', snatch: 'snatch', anchor: 'picked event'},
 		rxSnatch = /Downloading (\S+) from /;
 
 	// the pane reaches to the bottom of the window, the site footer under it is below the fold; the log is what this page
@@ -128,12 +128,23 @@ $(function(){
 			+ (onlyToday || d0 === d1 ? '' : dayName(d1) + ' ') + last.slice(11, 16);
 	}
 
+	// the time span of the lines loaded, as "06:29 to 10:34", or "these lines"
+	function loadedSpan(){
+		var els = entries(), first = els.length && els[0].querySelector('.log-time'),
+			last = els.length && els[els.length - 1].querySelector('.log-time');
+		return first && last ? span(first.textContent.replace(/\s+/, ' '), last.textContent.replace(/\s+/, ' ')) : 'these lines';
+	}
+
 	function showCount(){
 		var els = entries(), all = els.length, n = shown().length,
 			first = all && els[0].querySelector('.log-time'), last = all && els[all - 1].querySelector('.log-time');
 		count$.text((all === n ? plural(all, 'line') : n + ' of ' + plural(all, 'line'))
 			+ (first && last ? ', ' + span(first.textContent.replace(/\s+/, ' '), last.textContent.replace(/\s+/, ' ')) : '')
 			+ (view.slow ? ', at most ' + cap.toLocaleString() + ' for speed' : ''));
+		// a filter that leaves no line says why in the pane, not an empty slab
+		var why = all && !n ? (find.only && find.text ? 'No line from ' + loadedSpan() + ' has "' + find.text + '".'
+			+ ' Untick only matches, or scroll up for older lines.' : 'No line of ' + (thread || 'this source') + ' in these lines.') : '';
+		pane$.toggleClass('log-none', !!why).attr('data-none', why);
 	}
 
 	function showJumps(){
@@ -189,7 +200,10 @@ $(function(){
 
 	function showFind(){
 		var n = find.hits.length;
-		findCount$.text(!find.text ? '' : (n ? (0 <= find.at ? (find.at + 1) + ' of ' + n : plural(n, 'match')) : 'no match'))
+		// find looks in the lines loaded, no match says so short, its tip and the empty pane say which lines
+		findCount$.text(!find.text ? '' : (n ? (0 <= find.at ? (find.at + 1) + ' of ' + n : plural(n, 'match'))
+			: 'no match here'))
+			.attr('title', find.text && !n ? 'in the lines loaded, ' + loadedSpan() + ', scroll up for older lines' : null)
 			.toggleClass('log-find-none', !!find.text && !n);
 		findPrev$.add(findNext$).prop('disabled', !n);
 	}
@@ -304,8 +318,8 @@ $(function(){
 	// of each; the menu picks any number of kinds of event and single events, the pane shows the lines of their flows,
 	// and a kind picked takes in a new event as it is logged
 	var flow = {on: !1, picked: [], gen: null, sig: '', events: {}, cover: null, timer: null, asked: 0},
-		kindNames = {snatch: 'downloads', process: 'processings', notify: 'notifications', fail: 'failures',
-			'snatch-fail': 'failed downloads', 'process-fail': 'failed processings', 'notify-fail': 'notifier problems'},
+		kindNames = {snatch: 'downloads', process: 'post-processing', notify: 'notifications', fail: 'failures',
+			'snatch-fail': 'failed downloads', 'process-fail': 'failed post-processing', 'notify-fail': 'notifier problems'},
 		groupNames = {snatch: 'Downloads', process: 'Media processing', notify: 'Notifications'},
 		slowMs = 500;
 	try {
@@ -1106,11 +1120,28 @@ $(function(){
 		dropdownCssClass: 'log-event-results'}).on('select2:opening', function(){
 		// a tip open on the page goes, the list of the menu is under the pointer now
 		$('.qtip').qtip('hide');
+	}).on('select2:selecting', function(e){
+		// Tab leaves the menu, it does not pick the item under the highlight, as select2 does
+		if (tabbing){
+			e.preventDefault();
+			event$.select2('close');
+		}
 	}).on('change select2:close', function(e){
 		nameEvents();
 		if ('change' === e.type)
 			pick(event$.val() || []);
 	});
+
+	// a Tab is being pressed, for the events menu to not pick on it
+	var tabbing = !1;
+	document.addEventListener('keydown', function(e){
+		if ('Tab' === e.key){
+			tabbing = !0;
+			setTimeout(function(){
+				tabbing = !1;
+			}, 0);
+		}
+	}, !0);
 
 	// the field select2 makes for the events menu is read out by the name of the menu, not as a search
 	function nameEvents(){

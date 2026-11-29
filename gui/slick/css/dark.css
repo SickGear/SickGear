@@ -1920,6 +1920,12 @@ select[size] option:checked{
 	--log-dim:#c6c6c6
 }
 
+/* the dim text of a debug line in the shutdown band takes the lighter dim of the band, it is coloured by its line */
+#log-pane .log-debug .log-stop,
+#log-pane .log-db .log-stop{
+	color:var(--log-dim)
+}
+
 /* view log, the jump buttons tinted with an edge on the dark page, not a bright fill */
 #log-bar .log-jump-error,
 #log-bar .log-jump-warning,
@@ -1946,6 +1952,13 @@ select[size] option:checked{
 #log-bar .log-jump-anchor{
 	color:var(--log-source);
 	background:rgba(140, 196, 240, 0.14) none
+}
+
+/* view log, a disabled step of find as a disabled button beside the pane */
+#log-bar .log-step .btn[disabled]{
+	border-color:#8a8a8a;
+	background:#333 none;
+	color:#b5b5b5
 }
 
 /* view log, the buttons beside the pane on the dark page, a light edge, and a disabled look of 3:1 or more */
