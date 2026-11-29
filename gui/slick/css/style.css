@@ -5644,9 +5644,9 @@ pre{
 }
 
 /* the line of an event picked in the events menu */
-/* the mark of a picked event, left of the line in the padding of the pane, not over its first letter */
+/* the mark of a picked event, at the edge of the pane in the padding of the line, not over its first letter */
 #log-pane .log-anchor{
-	box-shadow:-5px 0 0 var(--log-source)
+	box-shadow:inset 3px 0 0 var(--log-source)
 }
 
 /* the buttons of the bar that are not the state: plain, so Pause or Follow is the one filled button */
@@ -5853,6 +5853,17 @@ pre{
 	min-width:100cqw
 }
 
+/* the band of a level, a snatch or a shutdown reaches the edges of the pane, its padding as well, the text stays */
+#log-pane{
+	padding:9px
+}
+
+#log-pane > .log-entry{
+	min-width:calc(100cqw + 18px);
+	margin:0 -9px;
+	padding:0 9px
+}
+
 /* wrapped, a long line breaks at the pane edge, anywhere in a long word, and nothing scrolls sideways */
 #log-pane.wrap,
 .log-wrap-first #log-pane{
@@ -5863,8 +5874,17 @@ pre{
 /* a wrapped line hangs under its start, its time and level stay a column */
 #log-pane.wrap > .log-entry,
 .log-wrap-first #log-pane > .log-entry{
-	padding-left:2ch;
+	padding-left:calc(9px + 2ch);
 	text-indent:-2ch
+}
+
+/* the band of a shutdown line reaches the pane edge over the hanging indent of a wrapped line */
+#log-pane.wrap > .log-entry .log-start,
+#log-pane.wrap > .log-entry .log-stop,
+.log-wrap-first #log-pane > .log-entry .log-start,
+.log-wrap-first #log-pane > .log-entry .log-stop{
+	margin-left:calc(-9px - 2ch);
+	padding-left:calc(9px + 2ch)
 }
 
 #log-pane.wrap > *,

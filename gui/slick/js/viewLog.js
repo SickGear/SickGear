@@ -120,8 +120,9 @@ $(function(){
 		var q = '?' + levelVar + '=' + level;
 		if (find.text)
 			q += '&find=' + encodeURIComponent(find.text);
+		// the events as they read, k:snatch,e:-123, a colon and a comma are fine in a query
 		if (flow.picked.length)
-			q += '&events=' + encodeURIComponent(flow.picked.join(','));
+			q += '&events=' + encodeURIComponent(flow.picked.join(',')).replace(/%3A/gi, ':').replace(/%2C/gi, ',');
 		history.replaceState(null, '', q);
 	}
 
