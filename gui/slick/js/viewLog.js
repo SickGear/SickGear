@@ -1104,22 +1104,34 @@ $(function(){
 	});
 
 	// wrap long lines or scroll them sideways, kept for the next visit of this browser
-	function setWrap(on){
+	function setWrap(on, keep){
 		pane$.toggleClass('wrap', on);
 		wrap$.text(on ? 'Unwrap' : 'Wrap').attr('aria-pressed', on ? 'true' : 'false');
-		try {
-			localStorage.setItem('sg-log-wrap', on ? '1' : '');
-		} catch (e) {}
+		if (!keep)
+			try {
+				localStorage.setItem('sg-log-wrap', on ? '1' : '');
+			} catch (e) {}
 		if (follow)
 			toBottom();
 	}
 	wrap$.on('click', function(){
 		setWrap(!pane$.hasClass('wrap'));
 	});
+	// a narrow window wraps unless this browser chose before, so its lines are read without a scroll sideways
+	var narrow = 600 >= window.innerWidth, wrapChoice = null;
 	try {
-		if (localStorage.getItem('sg-log-wrap'))
-			setWrap(!0);
+		wrapChoice = localStorage.getItem('sg-log-wrap');
 	} catch (e) {}
+	if (wrapChoice || (null === wrapChoice && narrow))
+		setWrap(!0, !0);
+
+	// More shows the rest of the bar on a narrow window
+	$('#log-more').on('click', function(){
+		var open = !$('#log-bar').hasClass('log-more-open');
+		$('#log-bar').toggleClass('log-more-open', open);
+		$(this).attr('aria-expanded', open ? 'true' : 'false').text(open ? 'Less' : 'More');
+		fit();
+	});
 
 	// Retry asks again for what failed, or opens the stream of new lines again
 	retry$.on('click', function(){

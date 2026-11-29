@@ -10896,8 +10896,10 @@ class EventLogs(MainHandler):
         if not match:
             return '<span class="log-entry">%s</span>' % html
         time_, sp1, level, sp2, thread, sep, source, sep2 = match.groups()
-        head = ('<span class="log-time">%s</span>%s<span class="log-level">%s</span>%s<span class="log-thread">%s</span>%s'
-                % (time_, sp1, level, sp2, thread, sep))
+        # the day apart in the time, a narrow page hides it
+        day, _, clock = time_.partition(' ')
+        head = ('<span class="log-time"><span class="log-date">%s </span>%s</span>%s<span class="log-level">%s</span>%s'
+                '<span class="log-thread">%s</span>%s' % (day, clock.strip(), sp1, level, sp2, thread, sep))
         if source:
             head += '<span class="log-source">%s</span>%s' % (source, sep2)
         kind = ' log-snatch' if cls.rxc_entry_snatch.search(html, match.start()) else ''

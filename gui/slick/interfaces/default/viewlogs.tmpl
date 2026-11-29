@@ -34,7 +34,8 @@
 <div id="log-bar" role="toolbar" aria-label="Log view">
 	<span class="log-bar-group log-bar-live">
 		<button type="button" class="btn btn-xs" id="log-follow" aria-pressed="true" title="pause or follow new lines">Pause</button>
-		<button type="button" class="btn btn-xs" id="log-wrap" aria-pressed="false" title="wrap long lines, or scroll sideways">Wrap</button>
+		<button type="button" class="btn btn-xs log-more" id="log-wrap" aria-pressed="false" title="wrap long lines, or scroll sideways">Wrap</button>
+		<button type="button" class="btn btn-xs" id="log-more" aria-expanded="false" title="more of the bar, the source, only matches, wrap and the download">More</button>
 	</span>
 	<span class="log-bar-group log-bar-find" role="search">
 		<input type="search" id="log-find" class="form-control input-sm" placeholder="Find" aria-label="Find in the log" title="Enter for the next match, Shift+Enter for the one before, Esc clears" autocomplete="off" spellcheck="false">
@@ -43,7 +44,7 @@
 			<button type="button" class="btn btn-xs" id="log-find-next" title="next match (Enter)" aria-label="Next match" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 		</span>
 		<span id="log-find-count" class="grey-text" aria-live="polite"></span>
-		<label class="log-find-only"><input type="checkbox" id="log-find-only"> only matches</label>
+		<label class="log-find-only log-more"><input type="checkbox" id="log-find-only"> only matches</label>
 	</span>
 	<span class="log-bar-group log-bar-filter">
 		<select name="minLevel" id="minLevel" class="form-control input-sm" aria-label="Lowest level shown">
@@ -57,8 +58,9 @@
 		<span class="log-bar-events" title="pick downloads, processings, notifications or failures to see only their lines, from the search to the last message">
 			<select id="log-event" multiple aria-label="Event flows"></select>
 		</span>
-		<select id="log-source" class="form-control input-sm" aria-label="Source of the lines" title="show the lines of one part of SickGear, as a search or the processing of files"></select>
+		<select id="log-source" class="form-control input-sm log-more" aria-label="Source of the lines" title="show the lines of one part of SickGear, as a search or the processing of files"></select>
 	</span>
+	<span class="log-bar-break" aria-hidden="true"></span>
 	<span class="log-bar-group log-bar-jumps">
 		<button type="button" class="btn btn-xs log-jump log-jump-error" id="log-errors" title="go to the next error" hidden></button>
 		<button type="button" class="btn btn-xs log-jump log-jump-warning" id="log-warnings" title="go to the next warning" hidden></button>
@@ -71,7 +73,7 @@
 		<span id="log-fresh" class="grey-text"></span>
 		<button type="button" class="btn btn-xs" id="log-retry" hidden>Retry</button>
 	</span>
-	<span class="log-bar-group log-bar-end">
+	<span class="log-bar-group log-bar-end log-more">
 		<a class="btn btn-xs" id="log-download" href="$sbRoot/events/download-log/" title="the whole of today's log file">Download</a>
 		<a href="https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found" title="the question asked most">Episode not found / Snatch failed</a>
 	</span>

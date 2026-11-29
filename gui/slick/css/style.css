@@ -5235,6 +5235,31 @@ pre{
 	width:auto
 }
 
+/* the jumps, the state and the download on a row of their own, a change of a count does not move the pane */
+#log-bar .log-bar-break{
+	flex-basis:100%;
+	height:0
+}
+
+#log-bar #log-more{
+	display:none
+}
+
+/* a narrow window: live, find and filter in view, the rest behind More; the date of a line goes, its time stays */
+@media (max-width:600px){
+	#log-bar #log-more{
+		display:inline-block
+	}
+
+	#log-bar:not(.log-more-open) .log-more{
+		display:none
+	}
+
+	#log-pane .log-date{
+		display:none
+	}
+}
+
 /* the download and the FAQ at the end of the bar */
 #log-bar .log-bar-end{
 	margin-left:auto
@@ -5271,9 +5296,6 @@ pre{
 	font-variant-numeric:tabular-nums
 }
 
-#log-bar #log-find-count:empty{
-	min-width:0
-}
 
 #log-bar #log-find-count.log-find-none{
 	color:var(--log-error)

@@ -49,6 +49,7 @@
 * Change the view-log pane to fill the window, and move the level menu, download and FAQ into the bar
 * Change a failed view-log load to say so and offer Retry, and announce only changes of state
 * Change the view-log levels to "and above" and list notifier problems apart in the events menu
+* Change the narrow view-log bar to keep live, find and filter in view with the rest behind More
 
 
 ### 3.37.4 (2026-11-30 10:20:00 UTC)
