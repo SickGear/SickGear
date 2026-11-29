@@ -5254,9 +5254,14 @@ pre{
 	height:0
 }
 
-/* live, find and filter in view, only lines found, the source, wrap and the download behind More */
+/* More opens a row of its own, the source, the keys, the download and the FAQ, the row above does not change */
 #log-bar:not(.log-more-open) .log-more{
 	display:none
+}
+
+#log-bar .log-bar-group.log-bar-extra{
+	flex-basis:100%;
+	gap:8px 18px
 }
 
 /* find, its steps and its count on one row, the count does not drop under the box */
@@ -5422,9 +5427,11 @@ pre{
 /* the lines of one download alone, a note over the pane with the way back to all lines */
 /* the note of the lines shown, in the row of the state, a band of its own colour */
 #log-bar #log-related{
-	/* the note gives way before the count of lines does, its words wrap */
-	flex:0 6 auto;
+	/* the note gives way before the count of lines does, on one line, its tip has all of it */
+	flex:1 1 0;
+	flex-wrap:nowrap;
 	min-width:12em;
+	line-height:20px;
 	gap:6px 12px;
 	padding:2px 4px 2px 10px;
 	border-radius:4px;
@@ -5436,7 +5443,22 @@ pre{
 }
 
 #log-related-text{
-	overflow-wrap:anywhere
+	overflow:hidden;
+	text-overflow:ellipsis;
+	white-space:nowrap
+}
+
+#log-bar #log-related > span:first-child{
+	display:flex;
+	gap:0.3em;
+	min-width:0;
+	white-space:nowrap
+}
+
+@media (min-width:601px){
+	#log-bar .log-bar-status{
+		flex:0 0 auto
+	}
 }
 
 /* the rows of a flow already are the lines of their download */
@@ -5581,12 +5603,12 @@ pre{
 }
 
 #log-pane{
-	height:max(200px, calc(100vh - 384px))
+	height:max(200px, calc(100vh - 303px))
 }
 
 @media (max-width:600px){
 	#log-pane{
-		height:max(200px, calc(100vh - 579px))
+		height:max(200px, calc(100vh - 537px))
 	}
 }
 
@@ -5706,6 +5728,27 @@ pre{
 	font-size:14px
 }
 
+body:has(#log-pane) .footer{
+	padding:6px 0 4px;
+	line-height:1.35
+}
+
+/* the free space of each drive on one line, not a row each */
+body:has(#log-pane) .footer .stat-table,
+body:has(#log-pane) .footer .stat-table tbody{
+	display:inline
+}
+
+body:has(#log-pane) .footer .stat-table tr{
+	display:inline-flex;
+	gap:0;
+	margin:0 6px
+}
+
+body:has(#log-pane) .footer p{
+	margin:2px 0 0 !important
+}
+
 #log-bar .log-keys{
 	font-size:12px;
 	white-space:nowrap
@@ -5727,11 +5770,19 @@ pre{
 	left:9px
 }
 
-/* the field to type in after a picked event, no box of its own */
-#log-bar .log-bar-events .select2-search__field{
+/* the field to type in after a picked event, no box or focus mark of its own, the box shows the focus */
+#log-bar .log-bar-events .select2-search__field,
+#log-bar .log-bar-events .select2-search__field:focus,
+#log-bar .log-bar-events .select2-search__field:focus-visible{
 	border:0;
+	outline:0;
 	background:transparent;
 	box-shadow:none
+}
+
+#log-bar .log-bar-events .select2-container--focus .select2-selection{
+	outline:2px solid var(--log-source);
+	outline-offset:1px
 }
 
 #log-bar #log-source{
@@ -5767,6 +5818,7 @@ pre{
 	--log-hit:rgba(255, 200, 0, 0.45);
 	--log-hit-now:#e8720c;
 	--log-hit-now-text:#1a1000;
+	--log-hit-text:#1a1000;
 	--log-btn-bg:#e6f2e9
 }
 
@@ -5926,10 +5978,20 @@ pre{
 }
 
 /* a wrapped line hangs under its start, its time and level stay a column */
+#log-pane{
+	--log-hang:21ch
+}
+
+@media (max-width:600px){
+	#log-pane{
+		--log-hang:10ch
+	}
+}
+
 #log-pane.wrap > .log-entry,
 .log-wrap-first #log-pane > .log-entry{
-	padding-left:calc(9px + 2ch);
-	text-indent:-2ch
+	padding-left:calc(9px + var(--log-hang));
+	text-indent:calc(0px - var(--log-hang))
 }
 
 /* the band of a shutdown line reaches the pane edge over the hanging indent of a wrapped line */
@@ -5937,8 +5999,8 @@ pre{
 #log-pane.wrap > .log-entry .log-stop,
 .log-wrap-first #log-pane > .log-entry .log-start,
 .log-wrap-first #log-pane > .log-entry .log-stop{
-	margin-left:calc(-9px - 2ch);
-	padding-left:calc(9px + 2ch)
+	margin-left:calc(-9px - var(--log-hang));
+	padding-left:calc(9px + var(--log-hang))
 }
 
 #log-pane.wrap > *,

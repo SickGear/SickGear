@@ -34,8 +34,8 @@
 <div id="log-bar" role="toolbar" aria-label="Log view">
 	<span class="log-bar-group log-bar-live">
 		<button type="button" class="btn btn-xs" id="log-follow" aria-pressed="true" title="pause or follow new lines">Pause</button>
-		<button type="button" class="btn btn-xs log-more" id="log-wrap" aria-pressed="false" title="wrap long lines, or scroll sideways">Wrap</button>
-		<button type="button" class="btn btn-xs" id="log-more" aria-expanded="false" title="more of the bar: only lines found, the source, wrap, the download and the FAQ">More</button>
+		<button type="button" class="btn btn-xs" id="log-wrap" aria-pressed="false" title="wrap long lines, or scroll sideways">Wrap</button>
+		<button type="button" class="btn btn-xs" id="log-more" aria-expanded="false" title="more: the source of the lines, the keys, the download and the FAQ">More</button>
 	</span>
 	<span class="log-bar-group log-bar-find" role="search">
 		<span class="log-find-box">
@@ -46,7 +46,7 @@
 			<button type="button" class="btn btn-xs" id="log-find-prev" title="previous match (Shift+Enter)" aria-label="Previous match" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M10 4l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 			<button type="button" class="btn btn-xs" id="log-find-next" title="next match (Enter)" aria-label="Next match" disabled><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 		</span>
-		<label class="log-find-only log-more" title="show only the lines with the find text"><input type="checkbox" id="log-find-only" disabled> only lines found</label>
+		<label class="log-find-only" title="show only the lines with the find text"><input type="checkbox" id="log-find-only" disabled> only lines found</label>
 		<span id="log-find-count" class="grey-text" aria-live="polite"></span>
 	</span>
 	<span class="log-bar-group log-bar-filter">
@@ -59,7 +59,12 @@
 		<span class="log-bar-events" title="pick downloads, processings, notifications or failures to see only their lines, from the search to the last message">
 			<select id="log-event" multiple aria-label="Event flows"></select>
 		</span>
-		<select id="log-source" class="form-control input-sm log-more" aria-label="Source of the lines" title="show the lines of one part of SickGear, as a search or the processing of files"></select>
+	</span>
+	<span class="log-bar-group log-bar-extra log-more">
+		<select id="log-source" class="form-control input-sm" aria-label="Source of the lines" title="show the lines of one part of SickGear, as a search or the processing of files"></select>
+		<span class="log-keys grey-text">keys: / find, [ ] step, Ctrl+↑ start, Ctrl+↓ or End live, Esc clear</span>
+		<a class="btn btn-xs" id="log-download" href="$sbRoot/events/download-log/" title="the whole of today's log file">Download</a>
+		<a class="log-faq" href="https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found" title="the question asked most">Episode not found / Snatch failed</a>
 	</span>
 	<span class="log-bar-break" aria-hidden="true"></span>
 	<span class="log-bar-group log-bar-jumps">
@@ -77,11 +82,6 @@
 	<span id="log-related" class="log-bar-group" aria-live="polite" hidden>
 		<span>Showing only: <span id="log-related-text"></span></span>
 		<button type="button" class="btn btn-xs" id="log-related-clear">Show all lines</button>
-	</span>
-	<span class="log-bar-group log-bar-end">
-		<span class="log-keys log-more grey-text">keys: / find, [ ] step, End live, Esc clear</span>
-		<a class="btn btn-xs log-more" id="log-download" href="$sbRoot/events/download-log/" title="the whole of today's log file">Download</a>
-		<a class="log-more log-faq" href="https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found" title="the question asked most">Episode not found / Snatch failed</a>
 	</span>
 </div>
 <div id="log-window" class="grey-text" aria-live="polite"></div>

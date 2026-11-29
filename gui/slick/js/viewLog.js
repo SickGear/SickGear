@@ -620,6 +620,7 @@ $(function(){
 				relatedText$.text(describe() + ', ' + $('#minLevel option:selected').text().toLowerCase()
 					+ (data.total > n ? ', ' + data.total.toLocaleString() + ' lines at all levels' : '')
 					+ (data.total > data.shown ? ', scroll up for older' : ''));
+				relatedText$.attr('title', relatedText$.text());
 				related$.prop('hidden', !1);
 				fit();
 				showSources();
@@ -1003,6 +1004,7 @@ $(function(){
 			source.close();
 		retry$.prop('hidden', !0);
 		state$.text('connecting');
+		follow$.prop('disabled', !1);
 		source = new EventSource(root + '/events/view-log-stream?min_level=' + level + '&offset=' + offset);
 		source.onopen = showState;
 		source.onmessage = function(e){
@@ -1013,7 +1015,9 @@ $(function(){
 			if (EventSource.CLOSED === source.readyState){
 				// refused, at most 5 log pages get new lines at once
 				source = null;
-				state$.text('live updates off, 5 log pages open');
+				state$.text('updates off').removeClass('log-is-live');
+				setTip(state$[0], '5 log pages are open, close one and Retry for new lines');
+				follow$.prop('disabled', !0);
 				retry$.prop('hidden', !1);
 			} else
 				state$.text('reconnecting');
@@ -1132,6 +1136,11 @@ $(function(){
 	pane$.on('keyup', function(e){
 		if ('End' === e.key && view.live && atBottom())
 			setFollow(!0);
+	}).on('keydown', function(e){
+		if (e.ctrlKey && !e.altKey && !e.shiftKey && ('ArrowUp' === e.key || 'ArrowDown' === e.key)){
+			e.preventDefault();
+			('ArrowUp' === e.key ? navTop$ : navBottom$).trigger('click');
+		}
 	});
 
 	navBottom$.on('click', function(){
