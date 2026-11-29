@@ -252,7 +252,7 @@ def _check_pip_env(pip_outdated=False, reset_fails=False):
     names_outdated = dict()
     if pip_outdated and not fresh_install:
         output, err, exit_status = run_pip([
-            'list', '--outdated', '--format', 'json', '--extra-index-url',
+            'list', '--outdated', '--only-binary=:all:', '--format', 'json', '--extra-index-url',
             'https://gitlab+deploy-token-1599941:UNupqjtDab_zxNzvP2gA@gitlab.com/api/v4/projects/279215/packages/'
             'pypi/simple'], suppress_stderr=True)
         try:
