@@ -5649,6 +5649,19 @@ pre{
 	box-shadow:inset 3px 0 0 var(--log-source)
 }
 
+/* a button that toggles its word is as wide as its longer word, so a toggle does not move the bar or wrap the picks */
+#log-bar #log-follow{
+	min-width:4.2em
+}
+
+#log-bar #log-wrap{
+	min-width:4.8em
+}
+
+#log-bar #log-more{
+	min-width:3.6em
+}
+
 /* the buttons of the bar that are not the state: plain, so Pause or Follow is the one filled button */
 #log-bar #log-more,
 #log-bar #log-wrap,
