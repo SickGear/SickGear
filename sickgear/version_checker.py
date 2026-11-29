@@ -14,6 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with SickGear.  If not, see <http://www.gnu.org/licenses/>.
 
+import io
 import os
 import platform
 import re
@@ -463,6 +464,65 @@ class GitUpdateManager(UpdateManager):
 
         return ''
 
+    def _stash_local_edits(self, why):
+        # type: (AnyStr) -> bool
+        """
+        local edits of tracked files go on the git stash, before a change of the code would throw them away
+
+        :param why: the change, for the stash message and the log
+        :return: True when there is no local edit, or the edits are on the stash
+        """
+        # a merge an earlier update left part done has no edit of its own, it is ended, the edits before it stay
+        _, _, exit_status = self._run_git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], fail_ok=True)
+        if 0 == exit_status:
+            self._run_git(['merge', '--abort'], fail_ok=True)
+        edits, _, exit_status = self._run_git(['status', '--porcelain', '--untracked-files=no'], fail_ok=True)
+        if 0 != exit_status:
+            return False
+        if not (edits or '').strip():
+            return True
+        # a stash needs a name, an install may have none set
+        _, _, exit_status = self._run_git(['-c', 'user.name=SickGear', '-c', 'user.email=sickgear@localhost',
+                                           'stash', 'push', '-m', f'SickGear local edits before {why}'])
+        if 0 == exit_status:
+            logger.log(f'Local edits are saved on the git stash before {why}, "git stash list" shows them')
+            return True
+        logger.error(f'Local edits could not be saved on the git stash, no {why}')
+        return False
+
+    def _from_earlier_remote(self):
+        # type: (...) -> bool
+        """
+        a feature, hotfix or release branch rebuilt by a force push, as a fold, a reword or a reorder of its commits:
+        each local commit, other than a merge an earlier update made, was in the remote branch at a tip it had before
+
+        :return: True when the local branch has no commit of its own, so a reset to the remote branch loses nothing
+        """
+        # the tips the remote branch had, before and after each fetch, from the log file of its local copy, as the
+        # tip at a clone is only in the first fetch line; newest first, few enough for a command line
+        ref, _, exit_status = self._run_git(['rev-parse', '--symbolic-full-name', '@{upstream}'], fail_ok=True)
+        if 0 != exit_status or not ref:
+            return False
+        path, _, exit_status = self._run_git(['rev-parse', '--git-path', f'logs/{ref.strip()}'], fail_ok=True)
+        if 0 != exit_status or not path:
+            return False
+        path = path.strip()
+        if not os.path.isabs(path):
+            path = os.path.join(sickgear.PROG_DIR, path)
+        try:
+            with io.open(path, encoding='utf-8', errors='replace') as fh:
+                lines = fh.read().splitlines()
+        except (BaseException, Exception):
+            return False
+        earlier = list(dict.fromkeys(
+            cur_hash for cur_line in reversed(lines) for cur_hash in cur_line.split()[:2]
+            if re.match('^[0-9a-f]{40,64}$', cur_hash) and set(cur_hash) != {'0'}))[:200]
+        if not earlier:
+            return False
+        own, _, exit_status = self._run_git(['rev-list', '--no-merges', 'HEAD', '--not', '@{upstream}'] + earlier,
+                                            fail_ok=True)
+        return 0 == exit_status and not (own or '').strip()
+
     def _check_github_for_update(self):
         """
         Uses git commands to check if there is a newer version that the provided
@@ -523,6 +583,11 @@ class GitUpdateManager(UpdateManager):
                 tree, _, _ = self._run_git(['rev-parse', 'HEAD^{tree}'], fail_ok=True)
                 if tree and tree.strip() in (trees or '').split():
                     logger.log('The remote branch was rewritten and has the local code, an update resets to it')
+                    self._rewritten = True
+                    self._num_commits_ahead = 0
+                elif self._from_earlier_remote():
+                    logger.log('The remote branch was rewritten, the local commits are from it before, an update'
+                               ' resets to it')
                     self._rewritten = True
                     self._num_commits_ahead = 0
 
@@ -643,8 +708,11 @@ class GitUpdateManager(UpdateManager):
 
         if self.branch == self._find_installed_branch():
             if self._rewritten:
-                # a pull would merge the old and the rebuilt commits, the local code is in the remote branch
-                _, _, exit_status = self._run_git(['reset', '--keep', '@{upstream}'])
+                # a pull would merge the old and the rebuilt commits, the local code is in the remote branch; a local
+                # edit of a file the update changes stops the reset, it goes on the stash and the reset is tried again
+                _, _, exit_status = self._run_git(['reset', '--keep', '@{upstream}'], fail_ok=True)
+                if 0 != exit_status and self._stash_local_edits('an update'):
+                    _, _, exit_status = self._run_git(['reset', '--keep', '@{upstream}'])
             elif not self._cur_pr_number:
                 _, _, exit_status = self._run_git(['pull', '-f', '--no-rebase', f'{sickgear.GIT_REMOTE}',
                                                    f'{self.branch}'])
@@ -654,8 +722,11 @@ class GitUpdateManager(UpdateManager):
 
         else:
             self._run_git(['fetch', f'{sickgear.GIT_REMOTE}'])
-            _, _, exit_status = self._run_git(['checkout', '-f', '-B', f'{self.branch}',
-                                               f'{sickgear.GIT_REMOTE}/{self.branch}'])
+            # a forced checkout throws local edits away, they go on the stash first
+            exit_status = 1
+            if self._stash_local_edits(f'a change to branch {self.branch}'):
+                _, _, exit_status = self._run_git(['checkout', '-f', '-B', f'{self.branch}',
+                                                   f'{sickgear.GIT_REMOTE}/{self.branch}'])
 
         try:
             if 0 == exit_status:

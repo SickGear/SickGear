@@ -29,6 +29,11 @@
 * Fix the recent and propers search Force buttons staying busy on the search tasks page after a search ends
 * Change the Shows menu to mark the find row on the add shows pages, and the find tips to read find the show
 * Fix the History new menu shows a snatched icon after an episode status is set to downloaded by hand
+* Change an update to save local edits on the git stash before a reset or branch change throws them away
+
+
+[develop]
+* Fix the update of a branch folded or reworded with code changes, reset it to the rebuilt branch instead of merging
 
 
 ### 3.37.1 (2026-11-27 00:05:00 UTC)

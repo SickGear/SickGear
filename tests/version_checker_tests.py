@@ -98,11 +98,93 @@ class RewrittenBranchTests(unittest.TestCase):
             self.assertTrue(self.gum.update())
         self.assertEqual(self.git(self.remote, 'rev-parse', 'HEAD'), self.git(self.local, 'rev-parse', 'HEAD'))
 
+    def update_resets(self):
+        self.gum._check_github_for_update()
+        self.assertEqual(0, self.gum._num_commits_ahead)
+        with mock.patch('sickgear.version_checker.notifiers'), \
+                mock.patch.object(GitUpdateManager, '_is_python_supported', return_value=True):
+            self.assertTrue(self.gum.update())
+        self.assertEqual(self.git(self.remote, 'rev-parse', 'HEAD'), self.git(self.local, 'rev-parse', 'HEAD'))
+        self.assertEqual('', self.git(self.local, 'status', '--porcelain', '--untracked-files=no'))
+
+    def refold(self, text):
+        # the remote branch rebuilt with other code in its last commit, as a fold or a reword with a change
+        with open(join(self.remote, 'g.txt'), 'w') as fh:
+            fh.write(text)
+        self.git(self.remote, 'add', 'g.txt')
+        self.git(self.remote, 'commit', '-q', '--amend', '-m', 'folded ' + text)
+
+    def test_folded_code_updates(self):
+        self.refold('a')
+        self.update_resets()
+
+    def test_folded_again_after_a_merge_updates(self):
+        # an update that merged a rebuilt branch, as before this check, then the branch rebuilt again
+        self.refold('a')
+        self.git(self.local, 'pull', '-q', '--no-rebase', '--no-edit', '--allow-unrelated-histories', '-X', 'theirs',
+                 'origin', 'dev')
+        self.refold('b')
+        self.update_resets()
+
+    def update(self):
+        with mock.patch('sickgear.version_checker.notifiers'), \
+                mock.patch.object(GitUpdateManager, '_is_python_supported', return_value=True):
+            return self.gum.update()
+
+    def read(self, name):
+        with open(join(self.local, name)) as fh:
+            return fh.read()
+
+    def test_edit_of_changed_file_goes_on_stash(self):
+        # the rebuilt branch changes the file edited here, the edit is saved on the stash, the update goes on
+        with open(join(self.remote, 'f.txt'), 'w') as fh:
+            fh.write('remote')
+        self.git(self.remote, 'commit', '-q', '-am', 'rebuilt')
+        self.git(self.remote, 'reset', '-q', '--soft', 'HEAD~2')
+        self.git(self.remote, 'commit', '-q', '-m', 'folded')
+        with open(join(self.local, 'f.txt'), 'w') as fh:
+            fh.write('local')
+        self.gum._check_github_for_update()
+        self.assertTrue(self.gum._rewritten)
+        self.assertTrue(self.update())
+        self.assertEqual(self.git(self.remote, 'rev-parse', 'HEAD'), self.git(self.local, 'rev-parse', 'HEAD'))
+        self.assertEqual('remote', self.read('f.txt'))
+        self.assertIn('SickGear local edits before an update', self.git(self.local, 'stash', 'list'))
+        self.assertEqual('local', self.git(self.local, 'show', 'stash@{0}:f.txt'))
+
+    def test_edit_of_unchanged_file_stays(self):
+        # the rebuilt branch does not change the file edited here, the edit stays where it is, nothing on the stash
+        self.refold('a')
+        with open(join(self.local, 'f.txt'), 'w') as fh:
+            fh.write('local')
+        self.gum._check_github_for_update()
+        self.assertTrue(self.update())
+        self.assertEqual('local', self.read('f.txt'))
+        self.assertEqual('', self.git(self.local, 'stash', 'list'))
+
+    def test_edit_goes_on_stash_before_branch_change(self):
+        self.git(self.remote, 'branch', 'other')
+        with open(join(self.local, 'f.txt'), 'w') as fh:
+            fh.write('local')
+        self.gum.branch = 'other'
+        self.assertTrue(self.update())
+        self.assertEqual('other', self.git(self.local, 'rev-parse', '--abbrev-ref', 'HEAD'))
+        self.assertEqual('local', self.git(self.local, 'show', 'stash@{0}:f.txt'))
+
     def test_local_change_stops_update(self):
         with open(join(self.local, 'f.txt'), 'w') as fh:
             fh.write('local')
         self.git(self.local, 'commit', '-q', '-am', 'local')
         self.gum._check_github_for_update()
+        self.assertEqual(3, self.gum._num_commits_ahead)
+
+    def test_local_change_on_folded_branch_stops_update(self):
+        self.refold('a')
+        with open(join(self.local, 'f.txt'), 'w') as fh:
+            fh.write('local')
+        self.git(self.local, 'commit', '-q', '-am', 'local')
+        self.gum._check_github_for_update()
+        self.assertFalse(self.gum._rewritten)
         self.assertEqual(3, self.gum._num_commits_ahead)
 
 
