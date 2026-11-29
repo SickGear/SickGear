@@ -126,6 +126,16 @@ $(function(){
 		history.replaceState(null, '', q);
 	}
 
+	// the steps of [ and ] and the buttons beside the pane: event to event, or with events picked flow to flow, a
+	// download and its processing are one flow
+	function navTips(){
+		var what = flow.on ? 'flow' : 'event';
+		setTip(document.getElementById('log-nav-prev'), 'previous ' + what + ' ([)');
+		setTip(document.getElementById('log-nav-next'), 'next ' + what + ' (])');
+		$('#log-nav-prev').attr('aria-label', 'Previous ' + what);
+		$('#log-nav-next').attr('aria-label', 'Next ' + what);
+	}
+
 	// a day as people say it, today and yesterday by name, another day by its date
 	function dayName(day){
 		var today = flow.cover && flow.cover.today || new Date().toISOString().slice(0, 10),
@@ -162,9 +172,12 @@ $(function(){
 	function showJumps(){
 		$.each(jumps, function(kind, btn$){
 			var n = shown('.log-' + kind).length;
-			// the button says its count, its spoken name what it does too
-			btn$.text(plural(n, words[kind])).prop('hidden', !n)
-				.attr('aria-label', 'Go to the next ' + words[kind] + ', ' + plural(n, words[kind]) + ' shown');
+			// the button says its count, its spoken name what it does too; the picked events say how many flows they are
+			// in, of all the lines of the flows, as [ and ] step from flow to flow
+			var text = 'anchor' === kind && flow.on && flow.totals
+				? plural(flow.totals.events, 'event') + ' in ' + plural(flow.totals.flows, 'flow') : plural(n, words[kind]);
+			btn$.text(text).prop('hidden', !n)
+				.attr('aria-label', 'Go to the next ' + words[kind] + ', ' + text);
 		});
 	}
 
@@ -559,6 +572,7 @@ $(function(){
 				if (data.same)
 					return showCover();
 				flow.sig = data.sig;
+				flow.totals = {events: data.events, flows: data.flows};
 				var top = pane.scrollTop, bottom = follow;
 				pane.innerHTML = data.html;
 				view.atStart = !!data.at_start;
@@ -598,6 +612,8 @@ $(function(){
 		if (!flow.picked.length){
 			if (flow.on){
 				flow.on = !1;
+				flow.totals = null;
+				navTips();
 				pane$.removeClass('log-flow');
 				related$.prop('hidden', !0);
 				fit();
@@ -606,6 +622,7 @@ $(function(){
 			return;
 		}
 		flow.on = !0;
+		navTips();
 		// a row of a flow already shows the lines of its download, it has no button for them
 		pane$.addClass('log-flow');
 		flow.sig = '';

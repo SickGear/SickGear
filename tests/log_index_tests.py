@@ -155,6 +155,8 @@ class LogIndexTests(unittest.TestCase):
         # the first line of the flow of each, the snatch and the notification share the search start
         starts = [x[1].split(' :: ', 1)[-1].strip() for x in result['lines'] if x[3]]
         self.assertEqual(['Beginning recent search for episodes'], starts)
+        # two events in one flow, the keys of the page step over flows
+        self.assertEqual(1, result['flows'])
 
     def test_flow_starts(self):
         self.write(SNATCH + PROCESS)

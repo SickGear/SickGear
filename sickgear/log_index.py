@@ -657,8 +657,8 @@ class LogIndex(object):
                     rec = lines[cur_offset]
                     result.append((cur_offset, reader.read(cur_offset, rec[R_END]).decode('utf-8', 'replace'),
                                    cur_offset in picked, cur_offset in starts))
-            return dict(sig=new_sig, lines=result, total=total, shown=len(result), events=len(picked), cover=cover,
-                        at_start=at_start, at_end=at_end)
+            return dict(sig=new_sig, lines=result, total=total, shown=len(result), events=len(picked), flows=len(starts),
+                        cover=cover, at_start=at_start, at_end=at_end)
 
 
 index = LogIndex()
