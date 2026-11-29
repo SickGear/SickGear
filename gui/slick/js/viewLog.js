@@ -162,7 +162,7 @@ $(function(){
 	// the steps of [ and ] and the buttons beside the pane: event to event, or with events picked flow to flow, a
 	// download and its processing are one flow
 	function navTips(){
-		var what = flow.on ? 'flow' : 'event';
+		var what = flow.on ? 'group' : 'event';
 		setTip(document.getElementById('log-nav-prev'), 'previous ' + what + ' ([)');
 		setTip(document.getElementById('log-nav-next'), 'next ' + what + ' (])');
 		$('#log-nav-prev').attr('aria-label', 'Previous ' + what);
@@ -208,7 +208,7 @@ $(function(){
 			// the button says its count, its spoken name what it does too; the picked events say how many flows they are
 			// in, of all the lines of the flows, as [ and ] step from flow to flow
 			var text = 'anchor' === kind && flow.on && flow.totals
-				? plural(flow.totals.events, 'event') + ' in ' + plural(flow.totals.flows, 'flow') : plural(n, words[kind]);
+				? plural(flow.totals.events, 'event') + ' in ' + plural(flow.totals.flows, 'group') : plural(n, words[kind]);
 			btn$.text(text).prop('hidden', !n)
 				.attr('aria-label', 'Go to the next ' + words[kind] + ', ' + text);
 		});
@@ -315,8 +315,8 @@ $(function(){
 				: (n ? null : 'in the lines loaded, ' + loadedSpan() + ', and none in the log of yesterday and today')) : null)
 			.toggleClass('log-find-none', !!find.text && !n && !more);
 		findPrev$.add(findNext$).prop('disabled', !n && !more);
-		// only lines found needs a text to find
-		findOnly$.prop('disabled', !find.text);
+		// only lines found needs a text to find, and one that is in the log
+		findOnly$.prop('disabled', !find.text || (!n && !more && !wide.pending));
 	}
 
 	// a step past the first or last match loaded: the next match of the whole log that is not in the pane
@@ -875,6 +875,8 @@ $(function(){
 			pane.scrollTop += pane.scrollHeight - height;
 			lastTop = pane.scrollTop;
 			view.atStart = !!data.at_start;
+			if (view.marking)
+				markOlder(first, nodes.length);
 			var extra = entries().length - cap;
 			if (0 < extra){
 				drop(!1, extra);
@@ -1170,10 +1172,28 @@ $(function(){
 		}
 	});
 
+	// the join of older lines that a click loaded and the lines before them, with how many came, at the top of the view
+	function markOlder(first, n){
+		var old = pane.querySelector('.log-older');
+		if (old)
+			old.parentNode.removeChild(old);
+		if (!first || !first.parentNode)
+			return;
+		var words = n ? plural(n, 'older line') + ' above' : 'no older lines at this level';
+		first.insertAdjacentHTML('beforebegin', '<span class="log-run log-older"><span>' + words + '</span></span>');
+		var mark = pane.querySelector('.log-older');
+		pane.scrollTop += mark.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 3;
+	}
+
 	$('#log-related-older').on('click', function(){
 		var btn$ = $(this);
+		view.marking = !0;
 		older(function(){
+			view.marking = !1;
 			btn$.prop('hidden', !!view.atStart);
+			// at the start of the log the button goes, the start of the log shows at the top
+			if (view.atStart && !pane.querySelector('.log-older'))
+				pane.scrollTop = 0;
 		});
 	});
 
@@ -1337,7 +1357,13 @@ $(function(){
 		pick([]);
 	});
 	event$.select2({placeholder: 'Pick events to show', width: '100%', closeOnSelect: !1,
-		dropdownCssClass: 'log-event-results'}).on('select2:opening', function(){
+		dropdownCssClass: 'log-event-results', templateSelection: function(item, el){
+			var text = item.text || '';
+			if (el && el.attr)
+				el.attr('title', text);
+			// the release name leads, so its show and episode stay in view when the pick is shortened
+			return text.replace(/^(yesterday|today)?\s*\d{1,2}:\d{2}\s+/, '').replace(/ from [^(]+(\s*\(\d+ times\))?$/, '$1');
+		}}).on('select2:opening', function(){
 		// a tip open on the page goes, the list of the menu is under the pointer now
 		$('.qtip').qtip('hide');
 	}).on('select2:selecting', function(e){

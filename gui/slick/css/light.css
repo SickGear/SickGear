@@ -36,6 +36,11 @@ pre .log-run{
 	color:#66670f
 }
 
+/* view log, the level word of a picked line a darker green on its tint, 4.5:1 and more */
+#log-pane .log-anchor{
+	--log-snatch:#17652b
+}
+
 /* view log, Pause or Follow is the one filled button of the bar */
 #log-bar #log-follow{
 	border-color:#1d5a91;

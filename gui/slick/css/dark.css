@@ -1918,7 +1918,8 @@ select[size] option:checked{
 #log-pane .log-error,
 #log-pane .log-warning,
 #log-pane .log-snatch,
-#log-pane .log-stop{
+#log-pane .log-stop,
+#log-pane .log-anchor{
 	--log-dim:#c6c6c6
 }
 

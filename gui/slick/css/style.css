@@ -5277,6 +5277,10 @@ pre{
 		min-width:18ch
 	}
 
+	#log-bar .log-bar-find .log-find-box{
+		flex-basis:100%
+	}
+
 	/* the jumps have a row of their own from the first paint, so chips that come do not push the state to a new row */
 	#log-bar .log-bar-group.log-bar-jumps.log-bar-jumps{
 		display:inline-flex;
@@ -5458,7 +5462,7 @@ pre{
 }
 
 @media (min-width:601px){
-	#log-bar .log-bar-status{
+	#log-bar .log-bar-group.log-bar-status{
 		flex:0 0 auto
 	}
 }
@@ -5697,7 +5701,7 @@ pre{
 
 #log-bar,
 #log-pane{
-	--log-anchor-bg:rgba(42, 106, 168, 0.16)
+	--log-anchor-bg:rgba(42, 106, 168, 0.1)
 }
 
 /* a narrow window: short words */
@@ -5727,6 +5731,7 @@ pre{
 
 /* the buttons of the bar that are not the state: plain, so Pause or Follow is the one filled button */
 #log-bar #log-more,
+#log-bar #log-keys-hint,
 #log-bar #log-wrap,
 #log-bar #log-download{
 	border:1px solid currentColor;
@@ -5737,6 +5742,8 @@ pre{
 }
 
 #log-bar #log-more:hover,
+#log-bar #log-keys-hint:hover,
+#log-bar #log-keys-hint:focus-visible,
 #log-bar #log-wrap:hover,
 #log-bar #log-download:hover,
 #log-bar #log-more:focus-visible,
@@ -5792,7 +5799,10 @@ body:has(#log-pane) .footer .stat-table td:nth-child(3){
 	}
 
 	body:has(#log-pane) .footer{
+		box-sizing:border-box;
 		max-height:1.6em;
+		padding-right:16px;
+		padding-left:16px;
 		overflow:hidden;
 		white-space:nowrap;
 		text-overflow:ellipsis
@@ -5811,6 +5821,16 @@ body:has(#log-pane) .footer .stat-table td:nth-child(3){
 
 body:has(#log-pane) .footer p{
 	margin:2px 0 0 !important
+}
+
+/* the join of older lines loaded and the lines before them */
+#log-pane .log-run.log-older{
+	color:var(--log-source)
+}
+
+#log-bar #log-keys-hint{
+	min-width:2em;
+	font-weight:bold
 }
 
 #log-bar .log-keys{

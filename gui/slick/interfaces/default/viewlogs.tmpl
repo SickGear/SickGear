@@ -35,6 +35,7 @@
 	<span class="log-bar-group log-bar-live">
 		<button type="button" class="btn btn-xs" id="log-follow" aria-pressed="true" title="pause or follow new lines">Pause</button>
 		<button type="button" class="btn btn-xs" id="log-wrap" aria-pressed="false" title="wrap long lines, or scroll sideways">Wrap</button>
+		<button type="button" class="btn btn-xs" id="log-keys-hint" aria-label="Keys of this page" title="keys: / find, Enter next match, Shift+Enter the one before, [ ] step events, Ctrl+↑ start of the log, Ctrl+↓ or End live, Esc clear">?</button>
 		<button type="button" class="btn btn-xs" id="log-more" aria-expanded="false" title="more: the source of the lines, the keys, the download and the FAQ">More</button>
 	</span>
 	<span class="log-bar-group log-bar-find" role="search">
@@ -57,7 +58,7 @@
 #end for
 		</select>
 		<span class="log-bar-events" title="pick downloads, processings, notifications or failures to see only their lines, from the search to the last message">
-			<select id="log-event" multiple aria-label="Event flows"></select>
+			<select id="log-event" multiple aria-label="Events to show"></select>
 		</span>
 	</span>
 	<span class="log-bar-group log-bar-extra log-more">
@@ -71,7 +72,7 @@
 		<button type="button" class="btn btn-xs log-jump log-jump-error" id="log-errors" title="go to the next error" hidden></button>
 		<button type="button" class="btn btn-xs log-jump log-jump-warning" id="log-warnings" title="go to the next warning" hidden></button>
 		<button type="button" class="btn btn-xs log-jump log-jump-snatch" id="log-snatches" title="go to the next snatch" hidden></button>
-		<button type="button" class="btn btn-xs log-jump log-jump-anchor" id="log-anchors" title="go to the next event you picked; [ and ] step flow to flow, a download and its processing are one flow" hidden></button>
+		<button type="button" class="btn btn-xs log-jump log-jump-anchor" id="log-anchors" title="go to the next event you picked; [ and ] step group to group, a group is one download or processing from its search to its last line" hidden></button>
 	</span>
 	<span class="log-bar-group log-bar-status">
 		<span id="log-count" class="grey-text"></span>
