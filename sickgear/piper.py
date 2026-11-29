@@ -342,9 +342,15 @@ def pip_update(loading_msg, updates_todo, data_dir):
         # pip may output `...WinError 5 Access denied...` yet still install what appears a failure
         # therefore, for any apparent failure, recheck the environment to figure if the failure is actually true
         installed, input_reco = check_pip_installed()
-        if 0 == exit_status or (cur_project_name, pip_version) in installed:
+        env_version = dict(installed).get(cur_project_name)
+        old_version = cur_data.get('info', {}).get('version')
+        if 0 == exit_status and old_version and env_version == old_version:
+            # pip found nothing newer it may install, e.g. a newer release has no wheel for this Python
+            msg_result = f'Kept version: {env_version}'
+            logger.log(f'Kept {cur_project_name} version: {env_version}, no newer release to install')
+        elif 0 == exit_status or (cur_project_name, pip_version) in installed:
             result = True
-            installed_version = pip_version or cur_data.get('info', {}).get('latest_version') or 'n/a'
+            installed_version = env_version or pip_version or 'n/a'
             msg_result = f'Installed version: {installed_version}'
             logger.log(f'Installed {cur_project_name} version: {installed_version}')
         else:

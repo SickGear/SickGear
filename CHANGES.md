@@ -36,6 +36,11 @@
 * Fix the update of a branch folded or reworded with code changes, reset it to the rebuilt branch instead of merging
 
 
+### 3.37.3 (2026-11-29 23:45:00 UTC)
+
+* Fix the package update log says lxml 6.2.1 installed when pip kept 6.2.0, it now logs the version that is installed
+
+
 ### 3.37.2 (2026-11-29 23:15:00 UTC)
 
 * Fix the update check offers lxml 6.2.1 again and again, it has no wheel yet for Python 3.14 or 3.15 on Windows
