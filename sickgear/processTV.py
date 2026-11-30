@@ -51,7 +51,8 @@ class ProcessTVShow(object):
     """ Process a TV Show """
 
     def __init__(self, webhandler=None, is_basedir=True, skip_failure_processing=False, client=None, client_uid=None,
-                 puid=None):
+                 puid=None, scheduled=False):
+        self.scheduled = scheduled  # type: bool
         self.files_passed = 0  # type: int
         self.files_failed = 0  # type: int
         self.fail_detected = False  # type: bool
@@ -534,9 +535,12 @@ class ProcessTVShow(object):
                 _bottom_line(f'Successfully processed at least one video file'
                              f'{(", others were skipped", " and skipped another")[1 == self.files_failed]}.')
         elif sickgear.PROCESS_POSITIVE_LOG:
-            _bottom_line('Success, no media to process.')
+            # a scheduled run with no file is the usual case, every few minutes, the text stays the same for scripts
+            _bottom_line('Success, no media to process.',
+                         (logger.MESSAGE, logger.DEBUG)[self.scheduled and not self.files_failed])
         else:
-            _bottom_line('Failed! Did not process any files.', logger.WARNING)
+            _bottom_line('Failed! Did not process any files.',
+                         (logger.WARNING, logger.DEBUG)[self.scheduled and not self.files_failed])
 
         return self.result
 
