@@ -84,7 +84,7 @@ $(function(){
 	function showState(){
 		if (source && !failedWhat){
 			// one short word, so a change of state does not crowd the count beside it; the tip says what live shows
-			var word = follow ? 'live' : 'paused';
+			var word = follow ? (flow.on ? 'watching' : 'live') : 'paused';
 			if (state$.text() !== word)
 				state$.text(word);
 			setTip(state$[0], follow ? (flow.on ? 'new lines of the events picked show as they come'
@@ -1129,18 +1129,19 @@ $(function(){
 	}
 
 	// --- the jump buttons: the next error, warning or snatch below the one jumped to last, centred and marked a moment
-	function jump(kind, btn){
+	function jump(kind, btn, by){
 		var all = shown('.log-' + kind);
 		if (!all.length)
 			return;
-		var i = (Array.prototype.indexOf.call(all, jumped[kind]) + 1) % all.length, el = all[i];
+		var at = Array.prototype.indexOf.call(all, jumped[kind]),
+			i = 0 > at ? (0 < by ? 0 : all.length - 1) : (at + by + all.length) % all.length, el = all[i];
 		jumped[kind] = el;
 		setFollow(!1);
 		reveal(el);
 		el.classList.remove('log-flash');
 		void el.offsetWidth;
 		el.classList.add('log-flash');
-		setTip(btn, (i + 1) + ' of ' + all.length);
+		setTip(btn, (i + 1) + ' of ' + all.length + ' in the lines loaded, Shift and click for the one before');
 	}
 
 	// --- the buttons over the pane: its first and last line, and the start of the event before or after the top of the
@@ -1343,8 +1344,8 @@ $(function(){
 	}
 
 	$.each(jumps, function(kind, btn$){
-		btn$.on('click', function(){
-			jump(kind, this);
+		btn$.on('click', function(e){
+			jump(kind, this, e.shiftKey ? -1 : 1);
 		});
 	});
 
@@ -1470,7 +1471,7 @@ $(function(){
 
 	// the field select2 makes for the events menu is read out by the name of the menu, not as a search
 	function nameEvents(){
-		event$.next('.select2').find('.select2-search__field').attr('aria-label', 'Event flows');
+		event$.next('.select2').find('.select2-search__field').attr('aria-label', 'Events to show');
 	}
 	nameEvents();
 
