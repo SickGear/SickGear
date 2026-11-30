@@ -11,8 +11,8 @@ mock-up of the show page that was found easy to read.
 	--ng-unaired-text:#d7ceb0;
 	--ng-good:#1a3524;
 	--ng-good-text:#b9d9bf;
-	--ng-snatched:#40163b;
-	--ng-snatched-text:#ecc2e8;
+	--ng-snatched:#35184f;
+	--ng-snatched-text:#dccaf2;
 	--ng-wanted:#4a0c0e;
 	--ng-wanted-text:#f3c4c4;
 	--ng-qual:#3d2f08;
@@ -119,7 +119,7 @@ span.good, .status-badge.good{
 
 span.snatched, .status-badge.snatched{
 	background-color:var(--ng-snatched);
-	border:1px solid #8a3f80;
+	border:1px solid #6a3f9a;
 	color:var(--ng-snatched-text)
 }
 

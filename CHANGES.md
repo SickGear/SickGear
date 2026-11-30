@@ -34,6 +34,7 @@
 
 [develop]
 * Fix the update of a branch folded or reworded with code changes, reset it to the rebuilt branch instead of merging
+* Change NoGlare snatched to violet, it looked like wanted on the show page
 
 
 ### 3.37.4 (2026-11-30 10:20:00 UTC)
