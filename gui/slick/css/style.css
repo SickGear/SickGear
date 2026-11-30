@@ -5333,11 +5333,6 @@ pre{
 	color:var(--log-error)
 }
 
-/* the download and the FAQ at the end of the bar */
-#log-bar .log-bar-end{
-	margin-left:auto
-}
-
 /* the pane does not hand its scroll on to the page at its top or bottom */
 #log-pane{
 	overscroll-behavior:contain
@@ -5504,7 +5499,6 @@ pre{
 }
 
 #log-bar .log-step .btn[disabled]{
-	opacity:1;
 	border:1px solid #8a8a8a;
 	background:#ececec none;
 	color:#6b6b6b
@@ -5516,7 +5510,9 @@ pre{
 	padding:24px 12px;
 	color:var(--log-dim);
 	font-style:italic;
-	white-space:normal
+	white-space:normal;
+	word-break:normal;
+	overflow-wrap:normal
 }
 
 #log-bar .log-step .btn{
@@ -5532,10 +5528,11 @@ pre{
 	min-width:0
 }
 
-/* the events box as tall as find and the level, its text on their line and in their font */
+/* the events box as tall as find and the level, its text on their line and in their font; the picks on one line,
+   each shorter when they are many, their tips have all of each, so the bar does not grow a row as they come */
 #log-bar .log-bar-events .select2-selection--multiple{
 	display:flex;
-	flex-wrap:wrap;
+	flex-wrap:nowrap;
 	align-items:center;
 	gap:4px;
 	min-height:30px;
@@ -5684,7 +5681,6 @@ pre{
 }
 
 #log-nav .btn[disabled]{
-	opacity:1;
 	border-color:var(--log-nav-off-edge);
 	background:var(--log-nav-off-bg) none;
 	color:var(--log-nav-off)
@@ -5716,8 +5712,13 @@ pre{
 
 /* a narrow window: short words */
 @media (max-width:600px){
+	body > .select2-container--open:has(.log-event-results){
+		left:16px !important;
+		width:calc(100vw - 32px) !important
+	}
+
 	.select2-container--open .select2-dropdown.log-event-results{
-		min-width:calc(100vw - 32px)
+		width:100% !important
 	}
 
 	/* the note of the lines shown has a row of its own, so it is not cut where there is room */
@@ -5729,10 +5730,6 @@ pre{
 		display:none
 	}
 
-	/* the picks of the events box on one line, each shorter, so the row does not grow */
-	#log-bar .log-bar-events .select2-selection--multiple{
-		flex-wrap:nowrap
-	}
 }
 
 /* a button that toggles its word is as wide as its longer word, so a toggle does not move the bar or wrap the picks */
@@ -5913,7 +5910,6 @@ html #log-bar .log-bar-events .select2-search__field:focus-visible{
 	max-width:min(200px, 100%)
 }
 
-#log-bar .btn[hidden],
 #log-pane .log-entry.log-hide,
 #log-pane.log-filtered .log-run{
 	display:none

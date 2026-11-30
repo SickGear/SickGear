@@ -90,7 +90,7 @@ $(function(){
 			setTip(state$[0], follow ? (flow.on ? 'new lines of the events picked show as they come'
 				: 'new lines show as they come') : 'new lines wait, Follow or End goes back to them');
 			state$.toggleClass('log-is-live', follow).removeClass('log-is-failed');
-			fresh$.text(!follow && fresh ? fresh + ' new' : '');
+			fresh$.text(!follow && fresh && entries().length ? fresh + ' new' : '');
 		} else if (!failedWhat)
 			fresh$.text('');
 		// another word can wrap the bar to more rows, the pane takes what is left
@@ -197,6 +197,24 @@ $(function(){
 		$('#log-nav-next').attr('aria-label', 'Next ' + what);
 	}
 
+	// the short name of a pick in the events box: a kind by its name, a download or processing by its release, keeping
+	// its start and end, a notification by its notifier and the show it is about
+	function pickLabel(id, text, ev){
+		if ('k' === id[0])
+			return (kindNames[id.slice(2)] || text).replace(/^\w/, function(c){
+				return c.toUpperCase();
+			});
+		text = text.replace(/\.\.\.$/, '');
+		if (ev && 'notify' === ev.kind){
+			var notifier = (ev.text.match(/^([^:]+):/) || [])[1] || '', path = (ev.text.match(/"([^"]+)"/) || [])[1] || '',
+				show = path.split(/[\\/]/).filter(Boolean).pop();
+			if (notifier && show)
+				return notifier + ': ' + show;
+		}
+		text = text.replace(/^(yesterday|today)?\s*\d{1,2}:\d{2}\s+/, '').replace(/ from [^(]+(\s*\(\d+ times\))?$/, '$1');
+		return 46 < text.length ? text.slice(0, 26) + '\u2026' + text.slice(-18) : text;
+	}
+
 	// a day as people say it, today and yesterday by name, another day by its date
 	function dayName(day){
 		var today = flow.cover && flow.cover.today || new Date().toISOString().slice(0, 10),
@@ -228,8 +246,8 @@ $(function(){
 		var why = all && !n ? (find.only && find.text ? 'No line from ' + loadedSpan() + ' has "' + find.text + '".'
 			+ ' Untick only lines found, or scroll up for older lines.' : 'No line of ' + (thread || 'this source') + ' in these lines.')
 			// events picked whose lines are all of a lower level than the one shown
-			: (!all && flow.on && !view.busy ? 'The lines of the events picked are below '
-				+ $('#minLevel option:selected').text().toLowerCase() + ', pick a lower level to see them.' : '');
+			: (!all && flow.on && !view.busy ? 'The lines of the events picked are of a level lower than the one shown, '
+				+ $('#minLevel option:selected').text() + '. All levels shows them.' : '');
 		pane$.toggleClass('log-none', !!why).attr('data-none', why);
 	}
 
@@ -648,7 +666,8 @@ $(function(){
 					if (want.length){
 						event$.val(want).trigger('change.select2');
 						pick(want);
-					}
+					} else
+						related$.prop('hidden', !0);
 				}
 				showCover();
 				markEvents();
@@ -719,7 +738,12 @@ $(function(){
 						reveal(anchors[anchors.length - 1]);
 					else
 						toBottom();
+					// at the foot, as a link to a picked view opens, the new lines of the events come in
+					if (view.live && atBottom())
+						setFollow(!0);
 				}
+				// a pick whose lines are all below the level shown has a button to the lines of every level
+				$('#log-related-lower').prop('hidden', !!entries().length || +level <= +$('#minLevel option').last().val());
 			});
 	}
 
@@ -1137,6 +1161,7 @@ $(function(){
 			i = 0 > at ? (0 < by ? 0 : all.length - 1) : (at + by + all.length) % all.length, el = all[i];
 		jumped[kind] = el;
 		setFollow(!1);
+		userAt = 0;
 		reveal(el);
 		el.classList.remove('log-flash');
 		void el.offsetWidth;
@@ -1197,6 +1222,7 @@ $(function(){
 			return;
 		}
 		setFollow(!1);
+		userAt = 0;
 		pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top;
 		flash(el);
 		showNav();
@@ -1271,6 +1297,10 @@ $(function(){
 			if (view.atStart && !pane.querySelector('.log-older'))
 				pane.scrollTop = 0;
 		});
+	});
+
+	$('#log-related-lower').on('click', function(){
+		$('#minLevel').val($('#minLevel option').last().val()).trigger('change');
 	});
 
 	navBottom$.on('click', function(){
@@ -1437,12 +1467,10 @@ $(function(){
 	});
 	event$.select2({placeholder: 'Pick events to show', width: '100%', closeOnSelect: !1,
 		dropdownCssClass: 'log-event-results', templateSelection: function(item, el){
-			var text = item.text || '';
+			var text = item.text || '', id = item.id || '', ev = flow.events[id.slice(2)];
 			if (el && el.attr)
 				el.attr('title', text);
-			// the release name leads, so its show and episode stay in view when the pick is shortened
-			text = text.replace(/^(yesterday|today)?\s*\d{1,2}:\d{2}\s+/, '').replace(/ from [^(]+(\s*\(\d+ times\))?$/, '$1');
-			return 46 < text.length ? text.slice(0, 26) + '\u2026' + text.slice(-18) : text;
+			return pickLabel(id, text, ev);
 		}}).on('select2:opening', function(){
 		// a tip open on the page goes, the list of the menu is under the pointer now
 		$('.qtip').qtip('hide');

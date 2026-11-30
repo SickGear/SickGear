@@ -83,9 +83,15 @@
 	<span id="log-related" class="log-bar-group" aria-live="polite" hidden>
 		<span><span class="log-wide">Showing only: </span><span id="log-related-text"></span></span>
 		<button type="button" class="btn btn-xs" id="log-related-older" title="load the lines before these" hidden>Older<span class="log-wide"> lines</span></button>
+		<button type="button" class="btn btn-xs" id="log-related-lower" title="show the lines of every level" hidden>All levels</button>
 		<button type="button" class="btn btn-xs" id="log-related-clear">Show all<span class="log-wide"> lines</span></button>
 	</span>
 </div>
+## events picked in the address: the note of them has its row from the first paint, so the log does not move down
+<script>
+if (/[?&]events=/.test(location.search))
+	document.getElementById('log-related').hidden = !1;
+</script>
 <div id="log-window" class="grey-text" aria-live="polite"></div>
 ## wrap is chosen before the lines are drawn, so they do not move when the page script runs: as this browser chose, or
 ## wrapped on a narrow window
