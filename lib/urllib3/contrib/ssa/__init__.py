@@ -296,12 +296,12 @@ class AsyncSocket:
                     type=self.type,
                 )
 
-                if (
-                    not res
-                ):  # Defensive: system resolution normally returns addresses or raises.
+                for _, _, _, _, address in res:
+                    if isinstance(address[0], str):
+                        addr = address
+                        break
+                else:
                     raise socket.gaierror(f"unable to resolve hostname {host}")
-
-                addr = res[0][-1]
 
         if self._external_timeout is not None:
             try:
@@ -437,8 +437,9 @@ class AsyncSocket:
         if not isinstance(reader, asyncio.StreamReader):
             raise OSError("Readiness requires a connected stream")
         async with self._reader_semaphore:
-            if reader.exception() is not None:
-                raise reader.exception()
+            exc = reader.exception()
+            if exc is not None:
+                raise exc
             if getattr(reader, "_buffer") or reader.at_eof():
                 self._read_ready_hint = True
                 return

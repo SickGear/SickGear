@@ -75,7 +75,7 @@ class SystemResolver(AsyncBaseResolver):
                 flags=flags,
             )
 
-        return await asyncio.get_running_loop().getaddrinfo(
+        records = await asyncio.get_running_loop().getaddrinfo(
             host=host,
             port=port,
             family=family,
@@ -83,3 +83,9 @@ class SystemResolver(AsyncBaseResolver):
             proto=proto,
             flags=flags,
         )
+        # Python built without IPv6 may return a raw (family, bytes) sockaddr.
+        return [
+            (af, kind, proto_num, name, address)
+            for af, kind, proto_num, name, address in records
+            if isinstance(address[0], str)
+        ]

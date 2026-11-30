@@ -4,6 +4,7 @@ import sys
 import time
 import typing
 from datetime import datetime, timezone
+from functools import partial
 from socket import SOCK_DGRAM, SOCK_STREAM
 from socket import timeout as SocketTimeout
 
@@ -33,6 +34,7 @@ from ...contrib.hface.events import (
     DataReceived,
     EarlyHeadersReceived,
     Event,
+    GoawayReceived,
     HandshakeCompleted,
     HeadersReceived,
     StreamResetReceived,
@@ -915,6 +917,7 @@ class AsyncHfaceBackend(AsyncBaseBackend):
         respect_end_stream_signal: bool = True,
         maximal_data_in_read: int | None = None,
         data_in_len_from: typing.Callable[[Event], int] | None = None,
+        yield_to_other: bool = False,
         stream_id: int | None = None,
     ) -> list[Event]:
         """This method simplify socket exchange in/out based on what the protocol state machine orders.
@@ -926,7 +929,6 @@ class AsyncHfaceBackend(AsyncBaseBackend):
         blocksize = self.blocksize
         is_h3 = self._svn is HttpVersion.h3
         _has_next_timer = hasattr(protocol, "next_timer")
-        _proto_exc = protocol.exceptions()
 
         async def send_pending() -> None:
             tbs: list[bytes] = []
@@ -964,14 +966,30 @@ class AsyncHfaceBackend(AsyncBaseBackend):
         while True:
             reach_socket: bool = False
             if not protocol.has_pending_event(stream_id=stream_id):
+                if (
+                    yield_to_other
+                    and protocol.has_pending_event(ignore_connection_events=True)
+                    # Empty DATA frames can precede the wait. Keep trailers until FIN.
+                    and not any(isinstance(e, HeadersReceived) for e in events)
+                ):
+                    if reshelve_events:
+                        protocol.reshelve(*reshelve_events)
+                    return []
                 if not receive_first:
                     await send_pending()
 
                 next_timer = protocol.next_timer() if _has_next_timer else None  # type: ignore[union-attr]
-                sub = AsyncSubTimeout(sock, next_timer, send_pending)
+                sub = (
+                    AsyncSubTimeout(sock, next_timer, send_pending)
+                    if next_timer is not None
+                    else None
+                )
                 try:
-                    async with sub:
+                    if sub is None:
                         data_in = await sock.recv(blocksize)
+                    else:
+                        async with sub:
+                            data_in = await sock.recv(blocksize)
                 except (
                     ConnectionAbortedError,
                     ConnectionResetError,
@@ -987,7 +1005,7 @@ class AsyncHfaceBackend(AsyncBaseBackend):
                         raise e
                     data_in = b""
 
-                if sub.timer_fired:
+                if sub is not None and sub.timer_fired:
                     continue
 
                 reach_socket = True
@@ -1003,7 +1021,7 @@ class AsyncHfaceBackend(AsyncBaseBackend):
                     ):
                         try:
                             protocol.eof_received()
-                        except _proto_exc as e:  # Defensive: built-in EOF handlers report termination through events.
+                        except protocol.exceptions() as e:  # Defensive: built-in EOF handlers report termination through events.
                             # overly protective, we hide exception that are behind urllib3.
                             # should not happen, but one truly never known.
                             raise ProtocolError(e) from e  # Defensive:
@@ -1013,7 +1031,7 @@ class AsyncHfaceBackend(AsyncBaseBackend):
                     if isinstance(data_in, list):
                         try:
                             protocol.many_bytes_received(data_in)  # type: ignore[union-attr]
-                        except _proto_exc as e:
+                        except protocol.exceptions() as e:
                             # h2 has a dedicated exception for IncompleteRead (InvalidBodyLengthError)
                             # we convert the exception to our "IncompleteRead" instead.
                             if hasattr(e, "expected_length") and hasattr(
@@ -1032,7 +1050,7 @@ class AsyncHfaceBackend(AsyncBaseBackend):
 
                         try:
                             protocol.bytes_received(data_in)
-                        except _proto_exc as e:
+                        except protocol.exceptions() as e:
                             # h2 has a dedicated exception for IncompleteRead (InvalidBodyLengthError)
                             # we convert the exception to our "IncompleteRead" instead.
                             if hasattr(e, "expected_length") and hasattr(
@@ -1162,7 +1180,8 @@ class AsyncHfaceBackend(AsyncBaseBackend):
                                 data_in_len += data_in_len_from(event)
                             except AttributeError:
                                 pass
-                    else:
+                    # The protocol already recorded the handshake or graceful shutdown.
+                    elif not isinstance(event, (HandshakeCompleted, GoawayReceived)):
                         reshelve_events.append(event)
 
                 # Finish inspecting queued events before accepting the handshake.
@@ -1545,6 +1564,8 @@ class AsyncHfaceBackend(AsyncBaseBackend):
         __stream_id: int | None,
         __respect_end_signal: bool = True,
         __dummy_operation: bool = False,
+        *,
+        yield_to_other: bool = False,
     ) -> tuple[list[bytes], bool, HTTPHeaderDict | None]:
         """Allows us to defer the body loading after constructing the response object.
 
@@ -1579,6 +1600,7 @@ class AsyncHfaceBackend(AsyncBaseBackend):
                 HeadersReceived,
             ),
             maximal_data_in_read=__amt,
+            yield_to_other=yield_to_other,
             # Unbounded reads have no byte target to track.
             data_in_len_from=(
                 (lambda x: len(x.data)) if __amt is not None else None  # type: ignore[attr-defined]
@@ -1652,9 +1674,6 @@ class AsyncHfaceBackend(AsyncBaseBackend):
         if self.sock is None or self._protocol is None or not self._promises:
             raise ResponseNotReady()  # Defensive: Comply with http.client, actually tested but not reported?
 
-        headers = HTTPHeaderDict()
-        status: int | None = None
-
         if not self.is_multiplexed:
             stream_id = self._stream_id
         else:
@@ -1680,13 +1699,7 @@ class AsyncHfaceBackend(AsyncBaseBackend):
         # ...in the sense that we spoke with the remote peer.
         self._last_used_at = time.monotonic()
 
-        for raw_header, raw_value in head_event.headers:
-            # special headers that represent (usually) the HTTP response status, version and reason.
-            if status is None and raw_header[0] == 0x3A:
-                if raw_header == b":status":
-                    status = int(raw_value)
-            else:
-                headers.add(raw_header.decode("ascii"), raw_value.decode("iso-8859-1"))
+        headers, status = HTTPHeaderDict._from_response_headers(head_event.headers)
 
         # 101 = Switching Protocol! It's our final HTTP response, but the stream remains open!
         is_early_response = (
@@ -1770,6 +1783,8 @@ class AsyncHfaceBackend(AsyncBaseBackend):
             stream_abort=self.__abort_st,
         )
 
+        if not eot and dsa is None and self._protocol.multiplexed:
+            self._response._stream_refill = partial(self.__read_st, yield_to_other=True)
         promise.response = self._response
         self._response.from_promise = promise
 

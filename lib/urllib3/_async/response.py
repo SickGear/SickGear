@@ -6,7 +6,7 @@ import json as _json
 import sys
 import typing
 import warnings
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from socket import timeout as SocketTimeout
 
 from .._collections import HTTPHeaderDict
@@ -457,6 +457,8 @@ class AsyncHTTPResponse(HTTPResponse):
 
         return data
 
+    _default_read1 = read1  # type: ignore[assignment]
+
     async def read(  # type: ignore[override]
         self,
         amt: int | None = None,
@@ -546,7 +548,14 @@ class AsyncHTTPResponse(HTTPResponse):
                         )
                         self._decoded_buffer.put(decoded_data)
 
-                    if amt <= len(self._decoded_buffer):
+                    # The decoded tail is ready even if the peer sends FIN separately.
+                    buffered = len(self._decoded_buffer)
+                    if amt <= buffered or (
+                        read1
+                        and buffered
+                        and self.length_remaining == 0
+                        and hasattr(self._fp, "_eot")
+                    ):
                         return self._decoded_buffer.get(amt)  # type: ignore[no-any-return]
 
             if self._police_officer is not None:
@@ -644,19 +653,46 @@ class AsyncHTTPResponse(HTTPResponse):
     async def stream(  # type: ignore[override]
         self, amt: int | None = 2**16, decode_content: bool | None = None
     ) -> typing.AsyncGenerator[bytes, None]:
-        if amt == 0:
+        fp = self._fp
+        if amt == 0 or fp is None:
             return
-        if self._fp is None:
-            return
+        native = fp if type(fp) is AsyncLowLevelResponse else None
         while (
-            not is_fp_closed(self._fp)
+            not is_fp_closed(fp)
             or self._decoded_buffer
             or (self._decoder and self._decoder.has_unconsumed_tail)
         ):
-            data = await self.read1(amt=amt, decode_content=decode_content)
-
+            size = self._stream_block_size(native, amt, decode_content)
+            error = None
+            if native is not None and size:
+                data = b""
+                lease = (
+                    self._police_officer.borrow(self)
+                    if self._police_officer is not None
+                    else AsyncExitStack()
+                )
+                try:
+                    async with lease, self._error_catcher(), native._buffer_stream_block(
+                        size
+                    ):
+                        data = await self._raw_read(size, read1=True)
+                        self._uncached_read_occurred = True
+                except IncompleteRead as exc:
+                    if not data:
+                        raise
+                    error = exc
+                finally:
+                    if (
+                        native.closed or native._eot
+                    ) and self._police_officer is not None:
+                        self._police_officer.forget(self)
+                        self._police_officer = None
+            else:
+                data = await self.read1(amt=amt, decode_content=decode_content)
             if data:
                 yield data
+            if error is not None:
+                raise error
 
     async def _handle_chunk(  # type: ignore[override]
         self, amt: int | None, decode_content: bool | None = None

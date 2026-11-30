@@ -937,10 +937,10 @@ class PoolManager(RequestMethods):
         )
 
         try:
-            if u.scheme not in (None, "http", "https"):
+            if u.scheme is not None and u.scheme not in ("http", "https"):
                 from .contrib.webextensions import load_extension
 
-                extension = load_extension(*parse_extension(u.scheme))  # type: ignore[arg-type]
+                extension = load_extension(*parse_extension(u.scheme))
                 kw["extension"] = extension()
                 kw.update(kw["extension"].urlopen_kwargs)
 

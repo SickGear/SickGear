@@ -35,6 +35,7 @@
 [develop]
 * Fix the update of a branch folded or reworded with code changes, reset it to the rebuilt branch instead of merging
 * Change NoGlare snatched to violet, it looked like wanted on the show page
+* Update urllib3.future 2.25.907 (c2e56e1) to 2.25.908 (0cb3f3a)
 
 
 ### 3.37.4 (2026-11-30 10:20:00 UTC)

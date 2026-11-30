@@ -207,7 +207,10 @@ class HTTPProtocol(metaclass=ABCMeta):
 
     @abstractmethod
     def submit_data(
-        self, stream_id: int, data: bytes, end_stream: bool = False
+        self,
+        stream_id: int,
+        data: bytes | bytearray | memoryview,
+        end_stream: bool = False,
     ) -> None:
         """
         Submit a frame with HTTP data.
@@ -275,8 +278,12 @@ class HTTPProtocol(metaclass=ABCMeta):
         *,
         stream_id: int | None = None,
         excl_event: tuple[type[Event], ...] | None = None,
+        ignore_connection_events: bool = False,
     ) -> bool:
-        """Verify if there is queued event waiting to be consumed."""
+        """Check the queue for one stream, or for any event when stream_id is None.
+
+        Set ignore_connection_events to check all stream queues only.
+        """
         raise NotImplementedError
 
     @abstractmethod

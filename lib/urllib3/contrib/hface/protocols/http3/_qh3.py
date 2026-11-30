@@ -28,6 +28,7 @@ if typing.TYPE_CHECKING:
     from typing_extensions import Literal
 
 from qh3 import (
+    __version__ as qh3_version,
     H3Connection,
     H3Error,
     ProtocolError,
@@ -61,6 +62,9 @@ from ...events import (
     StreamStopSendingReceived,
 )
 from .._protocols import HTTP3Protocol
+
+
+_QH3_REQUIRES_BYTES = tuple(map(int, qh3_version.split(".")[:2])) < (2, 1)
 
 
 QUIC_RELEVANT_EVENT_TYPES = {
@@ -235,12 +239,23 @@ class HTTP3ProtocolAioQuicImpl(HTTP3Protocol):
         self._http.send_headers(stream_id, headers, end_stream)  # type: ignore[arg-type]
 
     def submit_data(
-        self, stream_id: int, data: bytes, end_stream: bool = False
+        self,
+        stream_id: int,
+        data: bytes | bytearray | memoryview,
+        end_stream: bool = False,
     ) -> None:
         assert self._http is not None
         # STOP_SENDING may finish this direction before extension cleanup sends FIN.
-        if end_stream and not data and stream_id not in self._sending_streams:
+        if (
+            end_stream
+            and stream_id not in self._sending_streams
+            and memoryview(data).nbytes == 0
+        ):
             return
+        if _QH3_REQUIRES_BYTES and not isinstance(data, bytes):
+            data = bytes(data)
+        elif isinstance(data, memoryview) and not data.c_contiguous:
+            data = data.tobytes()
         self._http.send_data(stream_id, data, end_stream)
         if end_stream:
             self._sending_streams.discard(stream_id)
@@ -276,8 +291,11 @@ class HTTP3ProtocolAioQuicImpl(HTTP3Protocol):
         *,
         stream_id: int | None = None,
         excl_event: tuple[type[Event], ...] | None = None,
+        ignore_connection_events: bool = False,
     ) -> bool:
-        return self._events.has(stream_id=stream_id, excl_event=excl_event)
+        return self._events.has(
+            stream_id, excl_event, ignore_connection_events=ignore_connection_events
+        )
 
     def connection_lost(self) -> None:
         self._terminated = True
