@@ -11329,12 +11329,15 @@ class EventLogs(MainHandler):
             if data.get('same'):
                 return json_dumps(data)
             lines = data.pop('lines')
-            html = []
-            for cur_offset, cur_text, cur_picked, cur_start in lines:
+            html, marked = [], set()
+            for cur_offset, cur_text, cur_picked, cur_start, cur_group in lines:
                 for cur_entry in self.log_entries(cur_text.splitlines(True), min_level):
+                    # the first line of a group shown at the level is its start, its first line may be of a lower level
+                    first = cur_group not in marked
+                    marked.add(cur_group)
                     html.append(self.with_offset(self.entry_block(self.entry_html(cur_entry)), cur_offset).replace(
                         'class="log-entry', 'class="log-entry%s%s' % (
-                            ('', ' log-anchor')[cur_picked], ('', ' log-flow-start')[cur_start]), 1))
+                            ('', ' log-anchor')[cur_picked], ('', ' log-flow-start')[first]), 1))
             if html or not lines or (None is before and None is after) \
                     or (None is not before and data.get('at_start')) or (None is not after and data.get('at_end')):
                 break

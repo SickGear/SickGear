@@ -158,6 +158,26 @@ class LogIndexTests(unittest.TestCase):
         # two events in one flow, the keys of the page step over flows
         self.assertEqual(1, result['flows'])
 
+    def test_retry_is_one_group_with_its_first_try(self):
+        # a backlog of one show snatches, a retry thread snatches the episode again: one group, a show line of the
+        # backlog thread that is not about the episode is not in it
+        sp = 'South.Park.S29E06.720p.WEB.h264-DiRT'
+        self.write(f"""
+            2026-11-28 01:38:57 INFO     BACKLOG-1:75897 :: Beginning backlog search for: [South Park]
+            2026-11-28 01:38:58 DEBUG    BACKLOG-1:75897 :: [NZBgeek] :: South Park cache update, 40 items
+            2026-11-28 01:38:59 DEBUG    BACKLOG-1:75897 :: [NZBgeek] :: Checking if found episode 29x6 is wanted at quality 720p WEB-DL
+            2026-11-28 01:39:10 INFO     BACKLOG-1:75897 :: Downloading {sp} from NZBgeek
+            2026-11-28 01:40:46 DEBUG    RETRY-1:75897 :: Using cached parse result for: {sp}
+            2026-11-28 01:40:57 INFO     RETRY-1:75897 :: Downloading {sp} from NZBgeek
+            """)
+        lines, result = self.flow(kinds=['snatch'])
+        self.assertEqual(2, result['events'])
+        self.assertEqual(1, result['flows'])
+        self.assertNotIn('[NZBgeek] :: South Park cache update, 40 items', lines)
+        self.assertIn('Using cached parse result for: %s' % sp, lines)
+        # each line says its group, all of the one group
+        self.assertEqual(1, len(set(x[4] for x in result['lines'])))
+
     def test_flow_starts(self):
         self.write(SNATCH + PROCESS)
         _, result = self.flow(ids=[self.event('snatch')['id'], self.event('process-fail')['id']])

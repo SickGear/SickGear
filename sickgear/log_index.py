@@ -77,6 +77,8 @@ rxc_proc_end = re.compile(r'(?:Successfully processed\.|Successfully processed a
 rxc_search_start = re.compile(r'(?i)\bbeginning (?:backlog|recent|manual|proper) search\b')
 rxc_show = re.compile(r'(?i)^(.+?)[. _-](?:S\d{1,4}(?:E\d{1,4})?|\d{1,2}x\d{1,3}|\d{4}[. _-]\d{2}[. _-]\d{2})\b')
 rxc_sxe = re.compile(r'(?i)S(\d{1,4})E(\d{1,4})')
+# a thread that searches one show, as a backlog of it or a retry of a failed download, names the show on every line
+rxc_one_show = re.compile(r'(?i)^(?:BACKLOG|RETRY|MANUAL|SEARCH-QUEUE-MANUAL)')
 rxc_eps = re.compile(r' s(\d{1,4})e(\d{1,4}) | (\d{1,4})x(\d{1,4}) ')
 rxc_media_ext = re.compile(r'(?i)\.(?:mkv|mp4|avi|ts|m2ts|m4v|wmv|mpg|mpeg|mov|webm|nzb|torrent)$')
 
@@ -439,6 +441,14 @@ class LogIndex(object):
             kind = event['kind']
             if 'snatch' == kind and not event['fail']:
                 self.snatch_lines(event, state['search'])
+                # a retry, a snatch of the episode of a snatch before it, is in the one group of the download of it
+                key = self.episode_key(event['name'])
+                if key:
+                    for cur_snatch in reversed(self.snatches):
+                        if key == self.episode_key(cur_snatch['name']):
+                            event['links'].add(cur_snatch['id'])
+                            cur_snatch['links'].add(event['id'])
+                            break
                 state['tails'].append(dict(event=event, count=0, last=secs))
                 words = plain(event['name']).split()
                 if words:
@@ -514,6 +524,15 @@ class LogIndex(object):
         if is_end:
             state['result'] = None
 
+    @staticmethod
+    def episode_key(release):
+        # type: (str) -> str
+        """
+        :return: the show and the episode of a release, as south park 29x6, or nothing when it has no season and episode
+        """
+        show, sxe = rxc_show.search(release or ''), rxc_sxe.search(release or '')
+        return show and sxe and '%s %sx%s' % (plain(show.group(1)).strip(), int(sxe.group(1)), int(sxe.group(2))) or ''
+
     def snatch_lines(self, event, run):
         # type: (Dict, List) -> None
         """
@@ -527,6 +546,8 @@ class LogIndex(object):
         show = plain(show) if show.strip() else ''
         sxe = rxc_sxe.search(release)
         ep = '%sx%s' % (int(sxe.group(1)), int(sxe.group(2))) if sxe else ''
+        if run and rxc_one_show.match(run[-1][R_THREAD]):
+            show = ''
         for cur_rec in reversed(run):
             text = plain(cur_rec[R_MSG])
             if rxc_search_start.search(cur_rec[R_MSG]):
@@ -623,12 +644,16 @@ class LogIndex(object):
                 picked = set(i for i in ids if i in self.events)
                 picked.update(i for i, e in self.events.items() if (
                     self.key_of(e) in kinds or ('fail' in kinds and e['fail'])))
-                lines, starts = {}, set()
+                lines, starts, group = {}, set(), {}
                 for cur_id in picked:
                     flow = self.flow_lines(cur_id)
-                    # the first line of the flow of each event picked, for the page to step through
-                    starts.add(min(flow))
+                    # the first line of the flow of each event picked, for the page to step through; each line is in the
+                    # group of the first flow that has it, so the page marks the first line of a group shown at its level
+                    first = min(flow)
+                    starts.add(first)
                     lines.update(flow)
+                    for cur_off in flow:
+                        group[cur_off] = min(group.get(cur_off, first), first)
                 offsets = sorted(lines)
                 new_sig = hashlib.md5(('%s|%s|%s|%s|%s' % (
                     self.head, self.previous, sorted(picked), len(offsets), offsets and lines[offsets[-1]][R_END])
@@ -656,7 +681,7 @@ class LogIndex(object):
                 for cur_offset in offsets:
                     rec = lines[cur_offset]
                     result.append((cur_offset, reader.read(cur_offset, rec[R_END]).decode('utf-8', 'replace'),
-                                   cur_offset in picked, cur_offset in starts))
+                                   cur_offset in picked, cur_offset in starts, group[cur_offset]))
             return dict(sig=new_sig, lines=result, total=total, shown=len(result), events=len(picked), flows=len(starts),
                         cover=cover, at_start=at_start, at_end=at_end)
 
