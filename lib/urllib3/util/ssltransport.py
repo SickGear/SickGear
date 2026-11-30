@@ -13,7 +13,7 @@ from .._constant import DEFAULT_BLOCKSIZE
 from ..exceptions import ProxySchemeUnsupported
 
 if typing.TYPE_CHECKING:
-    from typing_extensions import Literal
+    from typing_extensions import Buffer, Literal
 
     from .._typing import _TYPE_PEER_CERT_RET, _TYPE_PEER_CERT_RET_DICT
 
@@ -125,7 +125,7 @@ class SSLTransport:
             nbytes = len(buffer)
         return self.read(nbytes, buffer)
 
-    def sendall(self, data: bytes, flags: int = 0) -> None:
+    def sendall(self, data: Buffer, flags: int = 0) -> None:
         if flags != 0:
             raise ValueError("non-zero flags not allowed in calls to sendall")
         count = 0
@@ -135,7 +135,7 @@ class SSLTransport:
                 v = self.send(byte_view[count:])
                 count += v
 
-    def send(self, data: bytes, flags: int = 0) -> int:
+    def send(self, data: Buffer, flags: int = 0) -> int:
         if flags != 0:
             raise ValueError("non-zero flags not allowed in calls to send")
         return self._ssl_io_loop(self.sslobj.write, data)
@@ -226,7 +226,9 @@ class SSLTransport:
 
     # func is sslobj.write, arg1 is data
     @typing.overload
-    def _ssl_io_loop(self, func: typing.Callable[[bytes], int], arg1: bytes) -> int: ...
+    def _ssl_io_loop(
+        self, func: typing.Callable[[Buffer], int], arg1: Buffer
+    ) -> int: ...
 
     # func is sslobj.read, arg1 is len, arg2 is buffer
     @typing.overload
@@ -240,7 +242,7 @@ class SSLTransport:
     def _ssl_io_loop(
         self,
         func: typing.Callable[..., _ReturnValue],
-        arg1: None | bytes | int = None,
+        arg1: None | Buffer | int = None,
         arg2: bytearray | None = None,
     ) -> _ReturnValue:
         """Performs an I/O loop between incoming/outgoing and the socket."""

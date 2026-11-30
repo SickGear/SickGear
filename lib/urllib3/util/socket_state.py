@@ -3,7 +3,6 @@ from __future__ import annotations
 import errno
 import sys
 import socket
-import struct
 import typing
 
 from .._constant import (
@@ -165,7 +164,7 @@ def is_established(sock: socket.socket | AsyncSocket | SSLTransport) -> bool:
                 return True
 
         try:
-            info = sock.getsockopt(socket.IPPROTO_TCP, TCP_CONNECTION_INFO, 1024)
+            info = sock.getsockopt(socket.IPPROTO_TCP, TCP_CONNECTION_INFO, 1)
         except OSError as e:  # Defensive: unlikely as closed state checked higher
             # this path is there for tight racing condition. e.g. fd closed OS level while is_connected proceed.
             if e.errno in SOCKET_CLOSED_ERRNOS:
@@ -175,7 +174,7 @@ def is_established(sock: socket.socket | AsyncSocket | SSLTransport) -> bool:
         if not info:  # Defensive: in theory impossible.
             return True
 
-        state: int = struct.unpack("B", info[0:1])[0]
+        state: int = info[0]
 
         # macOS/BSD TCP states:
         # TCPS_CLOSED      = 0
@@ -194,7 +193,7 @@ def is_established(sock: socket.socket | AsyncSocket | SSLTransport) -> bool:
         TCP_INFO = getattr(socket, "TCP_INFO", 11)
 
         try:
-            info = sock.getsockopt(socket.IPPROTO_TCP, TCP_INFO, 1024)
+            info = sock.getsockopt(socket.IPPROTO_TCP, TCP_INFO, 1)
         except OSError as e:  # Defensive: unlikely as closed state checked higher
             # this path is there for tight racing condition. e.g. fd closed OS level while is_connected proceed.
             if e.errno in SOCKET_CLOSED_ERRNOS:
@@ -204,7 +203,7 @@ def is_established(sock: socket.socket | AsyncSocket | SSLTransport) -> bool:
         if not info:  # Defensive: in theory impossible.
             return True
 
-        state = struct.unpack("B", info[0:1])[0]
+        state = info[0]
 
         # linux header
         # enum {

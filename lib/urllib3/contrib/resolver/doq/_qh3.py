@@ -28,7 +28,7 @@ from ...ssa._gro import (
     GenericSegmentOffloadUnsupported,
     _sock_has_gro,
     _sock_has_gso,
-    sync_recv_gro,
+    sync_recv_dgram,
     sync_send_dgram,
     sync_sendmsg_gso,
 )
@@ -597,10 +597,9 @@ class QUICResolver(PlainResolver):
                         send_pending,
                     )
                     with sub:
-                        if gro_enabled:
-                            data_in = sync_recv_gro(sock, 65535)
-                        else:
-                            data_in = sock.recv(1500)
+                        data_in = sync_recv_dgram(
+                            sock, 65535 if gro_enabled else 1500, gro=gro_enabled
+                        )
                     if sub.timer_fired:
                         continue
 

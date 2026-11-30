@@ -7,7 +7,7 @@ import re
 import sys
 import typing
 import warnings
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from socket import timeout as SocketTimeout
 
 try:
@@ -76,6 +76,7 @@ except ImportError:
     from .util.response import BytesQueueBuffer
 
 if typing.TYPE_CHECKING:
+    from .backend._async._base import AsyncLowLevelResponse
     from email.message import Message
 
     from typing_extensions import Literal
@@ -1108,6 +1109,8 @@ class HTTPResponse(io.IOBase):
 
         return data
 
+    _default_read1 = read1
+
     def read(
         self,
         amt: int | None = None,
@@ -1220,7 +1223,14 @@ class HTTPResponse(io.IOBase):
                         )
                         self._decoded_buffer.put(decoded_data)
 
-                    if amt <= len(self._decoded_buffer):
+                    # The decoded tail is ready even if the peer sends FIN separately.
+                    buffered = len(self._decoded_buffer)
+                    if amt <= buffered or (
+                        read1
+                        and buffered
+                        and self.length_remaining == 0
+                        and hasattr(self._fp, "_eot")
+                    ):
                         return self._decoded_buffer.get(amt)  # type: ignore[no-any-return]
 
             if self._police_officer is not None:
@@ -1318,13 +1328,46 @@ class HTTPResponse(io.IOBase):
                     self._police_officer.forget(self)
                     self._police_officer = None
 
+    def _stream_block_size(
+        self,
+        fp: LowLevelResponse | AsyncLowLevelResponse | None,
+        amt: int | None,
+        decode_content: bool | None,
+    ) -> int:
+        """Size of a full raw block we can deliver, or zero for an incremental read."""
+        if (
+            fp is None
+            or fp.closed
+            or fp._dsa is not None
+            or not fp.length
+            or not self.length_remaining
+            or amt is None
+            or amt <= 0
+            or getattr(self.read1, "__func__", None) is not type(self)._default_read1
+        ):
+            return 0
+        self._init_decoder()
+        if decode_content is None:
+            decode_content = self.decode_content
+        if (
+            self._has_decoded_content
+            or self._decoded_buffer
+            or (self._decoder and (decode_content or self._decoder.has_unconsumed_tail))
+        ):
+            return 0
+        if sys.version_info < (3, 10) and (
+            amt > C_INT_MAX or self.length_remaining > C_INT_MAX
+        ):
+            amt = min(amt, CHUNK_AMT_MAX)
+        return amt if amt <= fp.length else 0
+
     def stream(
         self, amt: int | None = 2**16, decode_content: bool | None = None
     ) -> typing.Generator[bytes, None, None]:
         """
-        A generator wrapper for the read() method. A call will block until
-        ``amt`` bytes have been read from the connection or until the
-        connection is closed.
+        For a fixed-length raw body, collect a full block when enough bytes
+        remain. Yield early for another ready stream or a short final block.
+        Decoded bodies and bodies of unknown length are delivered incrementally.
 
         :param amt:
             How much of the content to read. The generator will return up to
@@ -1337,19 +1380,46 @@ class HTTPResponse(io.IOBase):
             If True, will attempt to decode the body based on the
             'content-encoding' header.
         """
-        if amt == 0:
+        fp = self._fp
+        if amt == 0 or fp is None:
             return
-        if self._fp is None:
-            return
+        native = fp if type(fp) is LowLevelResponse else None
         while (
-            not is_fp_closed(self._fp)
-            or len(self._decoded_buffer) > 0
+            not is_fp_closed(fp)
+            or self._decoded_buffer
             or (self._decoder and self._decoder.has_unconsumed_tail)
         ):
-            data = self.read1(amt=amt, decode_content=decode_content)
-
+            size = self._stream_block_size(native, amt, decode_content)
+            error = None
+            if native is not None and size:
+                data = b""
+                lease = (
+                    self._police_officer.borrow(self)
+                    if self._police_officer is not None
+                    else nullcontext()
+                )
+                try:
+                    with lease, self._error_catcher(), native._buffer_stream_block(
+                        size
+                    ):
+                        data = self._raw_read(size, read1=True)
+                        self._uncached_read_occurred = True
+                except IncompleteRead as exc:
+                    if not data:
+                        raise
+                    error = exc
+                finally:
+                    if (
+                        native.closed or native._eot
+                    ) and self._police_officer is not None:
+                        self._police_officer.forget(self)
+                        self._police_officer = None
+            else:
+                data = self.read1(amt=amt, decode_content=decode_content)
             if data:
                 yield data
+            if error is not None:
+                raise error
 
     def _handle_chunk(
         self, amt: int | None, decode_content: bool | None = None

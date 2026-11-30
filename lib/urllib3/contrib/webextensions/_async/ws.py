@@ -178,7 +178,7 @@ class AsyncWebSocketExtensionFromHTTP(AsyncExtensionFromHTTP):
             if self._read_closed:
                 return None
             text_buf: list[str] = []
-            bytes_buf: list[bytes] = []
+            bytes_buf: list[bytes | bytearray] = []
             before_pick = None
             self._read_deadline = None
             self._ready_socket = None
@@ -211,7 +211,7 @@ class AsyncWebSocketExtensionFromHTTP(AsyncExtensionFromHTTP):
                                     return "".join(text_buf)
                             elif isinstance(event, BytesMessage):
                                 if event.message_finished and not bytes_buf:
-                                    return event.data
+                                    return bytes(event.data)
                                 bytes_buf.append(event.data)
                                 if event.message_finished:
                                     return b"".join(bytes_buf)
@@ -276,7 +276,7 @@ class AsyncWebSocketExtensionFromHTTP(AsyncExtensionFromHTTP):
                                         return "".join(text_buf)
                                 elif isinstance(event, BytesMessage):
                                     if event.message_finished and not bytes_buf:
-                                        return event.data
+                                        return bytes(event.data)
                                     bytes_buf.append(event.data)
                                     if event.message_finished:
                                         return b"".join(bytes_buf)
