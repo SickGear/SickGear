@@ -11,6 +11,7 @@ $(function(){
 	if (!pane)
 		return;
 	var cap = 3000, follow = !0, fresh = 0, source = null, thread = '', jumped = {},
+		streamBroke = !1, liveAtBreak = !1, brokeAt = 0,
 		find = {text: '', only: !1, hits: [], at: -1},
 		offset = +pane$.data('offset'), level = pane$.data('level'), levelVar = pane$.data('level-var'),
 		follow$ = $('#log-follow'), wrap$ = $('#log-wrap'), count$ = $('#log-count'), state$ = $('#log-state'),
@@ -104,6 +105,28 @@ $(function(){
 		fresh$.text('');
 		state$.text('couldn\'t load ' + what).removeClass('log-is-live').addClass('log-is-failed');
 		retry$.prop('hidden', !1);
+		retrySoon();
+	}
+
+	// a failure, as while SickGear restarts, is asked again by the page, 5 s later, then up to 30 s apart, until what
+	// failed loads and the stream of new lines is open
+	var retryWait = 5000, retryTimer = null;
+	function retrySoon(){
+		clearTimeout(retryTimer);
+		retryTimer = setTimeout(function(){
+			if (failedWhat)
+				retryNow();
+			if (!source)
+				connect();
+		}, retryWait);
+		retryWait = Math.min(retryWait * 2, 30000);
+	}
+
+	function recovered(){
+		if (!source || failedWhat)
+			return;
+		clearTimeout(retryTimer);
+		retryWait = 5000;
 	}
 
 	function loaded(what){
@@ -112,6 +135,7 @@ $(function(){
 		failedWhat = '';
 		retryFn = null;
 		retry$.prop('hidden', !0);
+		recovered();
 		showState();
 	}
 
@@ -1068,19 +1092,37 @@ $(function(){
 		state$.text('connecting');
 		follow$.prop('disabled', !1);
 		source = new EventSource(root + '/events/view-log-stream?min_level=' + level + '&offset=' + offset);
-		source.onopen = showState;
+		source.onopen = function(){
+			recovered();
+			// open again after a break, as a restart, the events and the flows picked are read again, and a page that was
+			// live goes live again, unless the reader paused or scrolled since
+			if (streamBroke){
+				loadEvents(!0);
+				if (liveAtBreak && !follow && view.live && !flow.on && userAt < brokeAt)
+					setFollow(!0);
+			}
+			streamBroke = liveAtBreak = !1;
+			showState();
+		};
 		source.onmessage = function(e){
 			offset = +e.lastEventId || offset;
 			add(JSON.parse(e.data));
 		};
 		source.onerror = function(){
+			if (!streamBroke){
+				// the state when the stream broke, as the pane can shift off its foot while the state word changes
+				liveAtBreak = follow && view.live && !flow.on;
+				brokeAt = Date.now();
+			}
+			streamBroke = !0;
 			if (EventSource.CLOSED === source.readyState){
-				// refused, at most 5 log pages get new lines at once
+				// refused, as while SickGear restarts or with 5 log pages open, the page tries again by itself
 				source = null;
 				state$.text('updates off').removeClass('log-is-live');
-				setTip(state$[0], '5 log pages are open, close one and Retry for new lines');
+				setTip(state$[0], 'new lines stopped, as at a restart or with 5 log pages open, the page tries again');
 				follow$.prop('disabled', !0);
 				retry$.prop('hidden', !1);
+				retrySoon();
 			} else
 				state$.text('reconnecting');
 		};
@@ -1310,6 +1352,8 @@ $(function(){
 		if (!follow && !view.live)
 			return goLive();
 		userAt = 0;
+		// a press while the stream is down is the reader's choice, the page keeps it when the stream opens again
+		liveAtBreak = !1;
 		setFollow(!follow);
 	});
 
@@ -1493,14 +1537,15 @@ $(function(){
 	});
 
 	// Retry asks again for what failed, or opens the stream of new lines again
-	retry$.on('click', function(){
+	function retryNow(){
 		var again = retryFn || connect;
 		failedWhat = '';
 		retryFn = null;
 		retry$.prop('hidden', !0);
 		showState();
 		again();
-	});
+	}
+	retry$.on('click', retryNow);
 
 	pane$.on('scroll', function(){
 		showNavSoon();
