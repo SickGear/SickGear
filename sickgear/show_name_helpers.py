@@ -22,7 +22,7 @@ import re
 import sickgear
 from exceptions_helper import ex
 from . import common, db, logger
-from .helpers import sanitize_scene_name
+from .helpers import remove_extension, sanitize_scene_name
 from .name_parser.parser import InvalidNameException, InvalidShowException, NameParser
 from .scene_exceptions import ReleaseMap
 from sg_helpers import scantree
@@ -426,7 +426,7 @@ def determine_release_name(dir_name=None, nzb_name=None):
 
     if None is not nzb_name:
         logger.log('Using nzb name for release name.')
-        return nzb_name.rpartition('.')[0]
+        return remove_extension(nzb_name)
 
     if not dir_name or not os.path.isdir(dir_name):
         return None
@@ -442,7 +442,7 @@ def determine_release_name(dir_name=None, nzb_name=None):
             found_file = results[0].rpartition('.')[0]
             if pass_wordlist_checks(found_file):
                 logger.log(f'Release name ({found_file}) found from file ({results[0]})')
-                return found_file.rpartition('.')[0]
+                return found_file
 
     # If that fails, we try the folder
     folder = os.path.basename(dir_name)
