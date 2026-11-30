@@ -27,7 +27,9 @@ $(function(){
 	// is for, so it gets the room
 	function fit(){
 		var top = pane.getBoundingClientRect().top + window.pageYOffset,
-			height = Math.max(200, window.innerHeight - top - 12);
+			height = Math.max(200, window.innerHeight - top - 12),
+			// the view stays where it is, a pane made taller for a moment does not move it
+			keep = pane.scrollTop;
 		pane.style.height = height + 'px';
 		// the foot of the page below the pane fits in the window too, so the page does not scroll beside the pane
 		var over = document.documentElement.scrollHeight - window.innerHeight;
@@ -36,6 +38,8 @@ $(function(){
 		// a pane made shorter stays at its foot when it follows
 		if (follow)
 			toBottom();
+		else
+			pane.scrollTop = keep;
 	}
 
 	function entries(){
@@ -198,7 +202,10 @@ $(function(){
 			+ (view.slow ? ', at most ' + cap.toLocaleString() + ' for speed' : ''));
 		// a filter that leaves no line says why in the pane, not an empty slab
 		var why = all && !n ? (find.only && find.text ? 'No line from ' + loadedSpan() + ' has "' + find.text + '".'
-			+ ' Untick only lines found, or scroll up for older lines.' : 'No line of ' + (thread || 'this source') + ' in these lines.') : '';
+			+ ' Untick only lines found, or scroll up for older lines.' : 'No line of ' + (thread || 'this source') + ' in these lines.')
+			// events picked whose lines are all of a lower level than the one shown
+			: (!all && flow.on && !view.busy ? 'The lines of the events picked are below '
+				+ $('#minLevel option:selected').text().toLowerCase() + ', pick a lower level to see them.' : '');
 		pane$.toggleClass('log-none', !!why).attr('data-none', why);
 	}
 
@@ -262,6 +269,7 @@ $(function(){
 	var wide = {text: '', offsets: [], total: 0, asked: 0, pending: !1};
 	function findWide(){
 		var text = find.text, asked = ++wide.asked;
+		find.round = !1;
 		wide.text = '';
 		wide.offsets = [];
 		wide.total = 0;
@@ -350,14 +358,23 @@ $(function(){
 			off = wideTarget(-by);
 		if (null === off)
 			return !1;
-		jumpTo({start: off}, function(){
+		function show(){
 			var hit = pane.querySelector('.log-entry[data-offset="' + off + '"] mark.log-hit');
+			pane.querySelectorAll('mark.log-hit-now').forEach(function(m){
+				m.classList.remove('log-hit-now');
+			});
 			find.at = hit ? find.hits.indexOf(hit) : -1;
 			if (hit){
 				hit.classList.add('log-hit-now');
 				reveal(hit, !0);
 			}
 			showFind();
+		}
+		jumpTo({start: off}, function(){
+			show();
+			// the lines before the match load too, so what led to it is above it
+			if (!view.atStart)
+				older(show);
 		});
 		return !0;
 	}
@@ -553,6 +570,22 @@ $(function(){
 		flow.picked = flow.picked.filter(function(v){
 			return !!event$[0].querySelector('option[value="' + v + '"]');
 		});
+		// with nothing picked, the box says what there is to pick
+		// a notifier problem counts once however often it is logged, failures are of downloads and processing
+		var have = [], problems = data.events.filter(function(ev){
+			return 'notify-fail' === ev.key;
+		}).length;
+		[['snatch', 'download'], ['process', 'processing'], ['notify', 'notification']].forEach(function(k){
+			if (data.counts[k[0]])
+				have.push(plural(data.counts[k[0]], k[1]));
+		});
+		if (data.counts['snatch-fail'] + data.counts['process-fail'])
+			have.push(plural(data.counts['snatch-fail'] + data.counts['process-fail'], 'failure'));
+		if (problems)
+			have.push(plural(problems, 'notifier problem'));
+		if (event$.data('select2'))
+			event$.data('select2').selection.placeholder = {id: '', text: have.length ? 'Pick from ' + have.join(', ')
+				: 'Pick events to show'};
 		event$.val(flow.picked).trigger('change.select2');
 		return !0;
 	}
@@ -1276,6 +1309,7 @@ $(function(){
 	follow$.on('click', function(){
 		if (!follow && !view.live)
 			return goLive();
+		userAt = 0;
 		setFollow(!follow);
 	});
 
@@ -1362,7 +1396,8 @@ $(function(){
 			if (el && el.attr)
 				el.attr('title', text);
 			// the release name leads, so its show and episode stay in view when the pick is shortened
-			return text.replace(/^(yesterday|today)?\s*\d{1,2}:\d{2}\s+/, '').replace(/ from [^(]+(\s*\(\d+ times\))?$/, '$1');
+			text = text.replace(/^(yesterday|today)?\s*\d{1,2}:\d{2}\s+/, '').replace(/ from [^(]+(\s*\(\d+ times\))?$/, '$1');
+			return 46 < text.length ? text.slice(0, 26) + '\u2026' + text.slice(-18) : text;
 		}}).on('select2:opening', function(){
 		// a tip open on the page goes, the list of the menu is under the pointer now
 		$('.qtip').qtip('hide');
@@ -1440,6 +1475,16 @@ $(function(){
 	document.documentElement.classList.remove('log-wrap-first');
 
 	// More shows the rest of the bar on a narrow window
+	$('#log-keys-hint').on('click', function(){
+		if (!$('#log-bar').hasClass('log-more-open'))
+			$('#log-more').trigger('click');
+		var keys = document.querySelector('#log-bar .log-keys');
+		keys.classList.remove('log-flash');
+		void keys.offsetWidth;
+		keys.classList.add('log-flash');
+		keys.focus();
+	});
+
 	$('#log-more').on('click', function(){
 		var open = !$('#log-bar').hasClass('log-more-open');
 		$('#log-bar').toggleClass('log-more-open', open);
@@ -1459,15 +1504,18 @@ $(function(){
 
 	pane$.on('scroll', function(){
 		showNavSoon();
-		var bottom = atBottom(), up = pane.scrollTop < lastTop, down = pane.scrollTop > lastTop;
+		var bottom = atBottom(), up = pane.scrollTop < lastTop, down = pane.scrollTop > lastTop,
+			reader = 1500 >= Date.now() - userAt;
 		lastTop = pane.scrollTop;
-		if (bottom && !follow && view.live)
+		// the reader who scrolls to the foot goes back to live; a Pause, a fit of the pane or a jump that ends at the foot
+		// stays where it is
+		if (bottom && !follow && view.live && reader && down)
 			setFollow(!0);
 		else if (!bottom && follow)
 			setFollow(!1);
 		// scrolled by the reader within a screen of the top going up, the lines before load; of the bottom going down,
 		// the lines after; a step of find or a jump does not load more
-		if (1500 < Date.now() - userAt)
+		if (!reader)
 			return;
 		if (up && pane.scrollTop < pane.clientHeight)
 			older();
