@@ -1084,8 +1084,9 @@ class LogStreamHandler(BaseHandler):
             self.set_header('Content-Type', 'text/event-stream; charset=utf-8')
             self.set_header('Cache-Control', 'no-cache')
             self.set_header('X-Accel-Buffering', 'no')
-            # the headers go at once, so the page sees the stream open before the first new line
-            self.write(': open\n\n')
+            # the headers go at once with a ready event, so the page sees the stream ready before the first new line; after a
+            # break, as a restart, the browser tries again a second later
+            self.write('retry: 1000\nevent: ready\ndata: 1\n\n')
             try:
                 yield self.flush()
             except iostream.StreamClosedError:
@@ -1125,6 +1126,20 @@ class LogStreamHandler(BaseHandler):
                 quiet += 1
         finally:
             LogStreamHandler.open_streams -= 1
+
+
+class LogStreamLoadingHandler(BaseHandler):
+    """
+    while SickGear starts or updates, the view-log stream of new lines is not served; an empty stream asks the browser to
+    try again in a second, where the loading page would stop it trying
+    """
+    # noinspection PyUnusedLocal
+    @authenticated
+    @gen.coroutine
+    def get(self, *args, **kwargs):
+        self.set_header('Content-Type', 'text/event-stream; charset=utf-8')
+        self.set_header('Cache-Control', 'no-cache')
+        self.write('retry: 1000\n\n')
 
 
 class LoadingWebHandler(BaseHandler):

@@ -136,6 +136,8 @@ class WebServer(threading.Thread):
             (rf"{self.options['web_root']}/api(/?.*)", webapi.ApiServerLoading),
             (rf"{self.options['web_root']}/home/is-alive(/?.*)", webserve.IsAliveHandler),
             (rf"{self.options['web_root']}/ui(/?.*)", webserve.UI),
+            # the stream of new log lines of the view-log page, so the page tries again until SickGear is up
+            (rf"{self.options['web_root']}/events/view-log-stream/?", webserve.LogStreamLoadingHandler),
             (rf"{self.options['web_root']}(/?.*)", webserve.LoadingWebHandler),
             # ----------------------------------------------------------------------------------------------------------
             # legacy deprecated Aug 2019
