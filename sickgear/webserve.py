@@ -20,6 +20,7 @@
 __lazy_modules__ = ['subliminal', 'rarfile.rarfile']
 
 import base64
+import collections
 import copy
 import glob
 import gzip
@@ -76,8 +77,8 @@ from exceptions_helper import ex, MultipleShowObjectsException
 from json_helper import json_dumps, json_loads, json_dump, json_load, is_orjson, JSONEncoder
 from sg_helpers import copy_file, remove_file, scantree, is_virtualenv, strip_html_tags
 from sg_futures import SgThreadPoolExecutor
-from . import classes, clients, config, db, helpers, history, image_cache, logger, name_cache, naming, \
-    network_timezones, notifiers, nzbget, processTV, sab, scene_exceptions, search_queue, subtitles, ui
+from . import classes, clients, config, db, helpers, history, image_cache, log_index, logger, name_cache, \
+    naming, network_timezones, notifiers, nzbget, processTV, sab, scene_exceptions, search_queue, subtitles, ui
 from .anime import AniGroupList, pull_anidb_groups, short_group_names
 from .browser import folders_at_path
 from .common import ARCHIVED, DOWNLOADED, FAILED, IGNORED, SKIPPED, SNATCHED, SNATCHED_ANY, UNAIRED, UNKNOWN, WANTED, \
@@ -1052,6 +1053,78 @@ class WrongHostWebHandler(BaseHandler):
     @gen.coroutine
     def prepare(self):
         self.send_error(404)
+
+
+class LogStreamHandler(BaseHandler):
+    """
+    push the log entries that are written after the offset of a view-log page to it, as server-sent events, for as long
+    as the page is open; each event has the html of the new entries and the offset as its id, so a reconnect by the
+    browser goes on from there
+    """
+    max_streams = 5  # the log pages that get new entries at once
+    open_streams = 0
+
+    def on_connection_close(self):
+        # a page that is closed frees its place at the next check, not only at the next write
+        self.page_gone = True
+
+    # noinspection PyUnusedLocal
+    @authenticated
+    @gen.coroutine
+    def get(self, *args, **kwargs):
+        if LogStreamHandler.max_streams <= LogStreamHandler.open_streams:
+            # this status stops the browser from trying again
+            self.set_status(503)
+            self.finish()
+            return
+        LogStreamHandler.open_streams += 1
+        try:
+            min_level = helpers.try_int(self.get_argument('min_level', None), logger.MESSAGE)
+            offset = helpers.try_int(self.request.headers.get('Last-Event-ID') or self.get_argument('offset', None), 0)
+            self.set_header('Content-Type', 'text/event-stream; charset=utf-8')
+            self.set_header('Cache-Control', 'no-cache')
+            self.set_header('X-Accel-Buffering', 'no')
+            # the headers go at once, so the page sees the stream open before the first new line
+            self.write(': open\n\n')
+            try:
+                yield self.flush()
+            except iostream.StreamClosedError:
+                return
+            last, quiet = None, 0
+            while not getattr(self, 'page_gone', False):
+                entries, new_offset = EventLogs.read_log_after(offset, min_level)
+                event = ''
+                if entries:
+                    first = entries[0]
+                    data = {'html': ''}
+                    # a message that repeats the last one sent adds to its count
+                    if last and last[1] == first[1] and not last[3] and not last[4] \
+                            and not first[3] and not first[4]:
+                        last[0], last[2] = first[0], last[2] + first[2]
+                        data['last'] = EventLogs.block_of(last)
+                        entries = entries[1:]
+                    if entries:
+                        last = entries[-1]
+                        data['html'] = ''.join([EventLogs.block_of(e) for e in entries])
+                    event = 'id: %s\ndata: %s\n\n' % (new_offset, json_dumps(data))
+                elif new_offset != offset:
+                    # lines under the level of the page, the offset goes on
+                    event = 'id: %s\n\n' % new_offset
+                elif 15 <= quiet:
+                    # a comment line keeps the connection open, and finds a page that is gone
+                    event = ': keep-alive\n\n'
+                offset = new_offset
+                if event:
+                    quiet = 0
+                    self.write(event)
+                    try:
+                        yield self.flush()
+                    except iostream.StreamClosedError:
+                        return
+                yield gen.sleep(1)
+                quiet += 1
+        finally:
+            LogStreamHandler.open_streams -= 1
 
 
 class LoadingWebHandler(BaseHandler):
@@ -10717,6 +10790,8 @@ class EventLogs(MainHandler):
                 result.append(cur_line)
                 continue
             when, thread, msg = match.groups()
+            # the offset of a line rides at its end through these marks, it is not a part of the message
+            msg = re.sub(r'\x01-?\d+$', '', msg)
             when = datetime.strptime(re.sub(r'\s+', ' ', when), '%Y-%m-%d %H:%M:%S')
             is_start = rxc_start.match(msg)
             if run and is_start:
@@ -10757,92 +10832,521 @@ class EventLogs(MainHandler):
             end_run()
         return result
 
-    def view_log(self, min_level=logger.MESSAGE, max_lines=1000):
+    # a log line, its level, thread and message
+    rxc_log_line = re.compile(r'^\d{4}-\d{2}-\d{2}\s*\d{2}:\d{2}:\d{2}\s*([A-Z]+)\s*(\S+)\s+:{2}\s*(.*\r?\n)$')
+
+    @classmethod
+    def log_entries(cls, lines, min_level, offsets=None):
+        # type: (List[AnyStr], int, Optional[List[int]]) -> List[List]
+        """
+        make the log entries of lines in file order, oldest first: a line with its traceback or command output, a run
+        of the same message folded into one entry with a count
+
+        :param lines: log lines in file order, decoded
+        :param min_level: the lowest level shown
+        :param offsets: the byte offset of each line in the log file
+        :return: entries, each [line, message, repeats, more lines, command output lines], html escaped, and with
+        offsets, the offset of the first line of the entry
+        """
+        entries = []
+        shown = False
+        for cur_n, cur_line in enumerate(lines):
+            cur_line = helpers.xhtml_escape(cur_line, False)
+            match = cls.rxc_log_line.match(cur_line)
+            if not match:
+                # a line of a traceback belongs to the entry before it
+                if shown and cur_line.strip():
+                    entries[-1][3].append(re.sub(r'\r?\n', '<br>', cur_line))
+                continue
+            level, log = match.group(1), ' '.join(match.groups()[1:])
+            shown = level in logger.reverseNames and min_level <= logger.reverseNames[level]
+            if not shown:
+                continue
+
+            # noinspection HttpUrlsUsage
+            if 'https://' in cur_line or 'http://' in cur_line:
+                cur_line = logger.RedactingFilter.mask_text(cur_line)
+
+            # the output of a command is one line in the file, show its lines as they were before
+            joined = []
+            if logger.JOINED_LINES in cur_line and ':: git output: ' in cur_line:
+                cur_line, *joined = cur_line.rstrip('\r\n').split(logger.JOINED_LINES)
+                cur_line += '\n'
+
+            last = entries and entries[-1]
+            if last and last[1] == log and not last[3] and not last[4] and not joined:
+                last[0], last[2] = cur_line, last[2] + 1
+                continue
+            entries.append([cur_line, log, 1, [], joined] + ([offsets[cur_n]] if offsets else []))
+        return entries
+
+    # the time, level and thread at the start of an entry, and the provider in square brackets after them
+    rxc_entry_head = re.compile(r'(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})(\s+)([A-Z]+)(\s+)(\S+)(\s+::\s)(?:(\[[^\]<]+\])( ::))?')
+    # a release sent to a client, the line the log reader looks for most
+    rxc_entry_snatch = re.compile(r':: (?:\[[^\]]+\] :: )?(?:Downloading .+ from |Snatched )')
+
+    @classmethod
+    def entry_block(cls, html):
+        # type: (AnyStr) -> AnyStr
+        """
+        :param html: the html of an entry, as entry_html makes it, maybe with the mark of a run start
+        :return: the entry as a block of the pane, its level, thread and a snatch as classes and data for the page, and
+        the parts of its start each in a span
+        """
+        match = cls.rxc_entry_head.search(html)
+        if not match:
+            return '<span class="log-entry">%s</span>' % html
+        time_, sp1, level, sp2, thread, sep, source, sep2 = match.groups()
+        head = ('<span class="log-time">%s</span>%s<span class="log-level">%s</span>%s<span class="log-thread">%s</span>%s'
+                % (time_, sp1, level, sp2, thread, sep))
+        if source:
+            head += '<span class="log-source">%s</span>%s' % (source, sep2)
+        kind = ' log-snatch' if cls.rxc_entry_snatch.search(html, match.start()) else ''
+        return '<span class="log-entry log-%s%s" data-thread="%s">%s%s%s</span>' % (
+            level.lower(), kind, thread, html[:match.start()], head, html[match.end():])
+
+    @staticmethod
+    def entry_html(entry):
+        # type: (List) -> AnyStr
+        """
+        :param entry: a log entry of log_entries
+        :return: the html of the entry, one block of the page
+        """
+        line, _, repeats, more, joined = entry[:5]
+        result = line.rstrip('\r\n')
+        if 1 < repeats:
+            result += ' <span class="grey-text">(...%s repeat lines)</span>' % repeats
+        for cur_lines, br in ((joined, '<br>'), (more, '')):
+            if cur_lines:
+                result += ('\n<code><span class="prelight">'
+                           + ''.join(['<span class="prelight-num">%02s)</span> %s%s' % (n + 1, x, br)
+                                      for n, x in enumerate(cur_lines)])
+                           + '</span></code>')
+        return result
+
+    @classmethod
+    def block_of(cls, entry):
+        # type: (List) -> AnyStr
+        """
+        :param entry: a log entry of log_entries with its offset
+        :return: the block of the entry in the pane, with its offset in the log file for the page to read on from there
+        """
+        return cls.with_offset(cls.entry_block(cls.entry_html(entry)), entry[5] if 5 < len(entry) else None)
+
+    @staticmethod
+    def with_offset(block, offset):
+        # type: (AnyStr, Optional[int]) -> AnyStr
+        if None is offset:
+            return block
+        return block.replace('<span class="log-entry', '<span data-offset="%s" class="log-entry' % offset, 1)
+
+    @classmethod
+    def blocks_html(cls, entries):
+        # type: (List[List]) -> AnyStr
+        """
+        :param entries: log entries with offsets, oldest first
+        :return: the blocks of the entries in reading order, with the marks of a restart
+        """
+        # the offset rides at the end of the html of an entry through the marks of a run, that are made newest first
+        blocks = cls.mark_runs([cls.entry_html(e) + '\x01%s' % e[5] for e in entries][::-1])[::-1]
+        result = []
+        for cur_block in blocks:
+            if not cur_block:
+                continue
+            if cur_block.startswith('<span class="log-run">'):
+                result.append(cur_block)
+                continue
+            match = re.search(r'\x01(-?\d+)', cur_block)
+            if match:
+                cur_block = cur_block[:match.start()] + cur_block[match.end():]
+            result.append(cls.with_offset(cls.entry_block(cur_block), match and match.group(1)))
+        return ''.join(result)
+
+    @classmethod
+    def entries_at(cls, data, base, min_level):
+        # type: (bytes, int, int) -> List[List]
+        """
+        :param data: whole lines read from the log file
+        :param base: the offset of the data in the file
+        :return: the entries of the lines, each with its offset
+        """
+        lines, offsets = [], []
+        for cur_line in data.split(b'\n')[:-1]:
+            lines.append(decode_str(cur_line + b'\n', errors='replace'))
+            offsets.append(base)
+            base += len(cur_line) + 1
+        return cls.log_entries(lines, min_level, offsets)
+
+    @classmethod
+    def read_back(cls, read, end, min_level, max_entries, shift=0):
+        # type: (Callable, int, int, int, int) -> Tuple[List[List], bool, int]
+        """
+        the entries of a log before a place in it, read back from there, more of it until there are enough
+
+        :param read: reads bytes of the log, as read(start, count)
+        :param end: the place in the log, the start of an entry or its size
+        :param shift: added to a place in the log to give the offset of the index, below 0 for yesterday's log
+        :return: the entries oldest first, if they reach the start of the log, and the offset of the end of the last
+        whole line read
+        """
+        chunk, start, entries, stop = 2 ** 18, end, [], 0
+        while True:
+            start = max(0, start - chunk)
+            chunk *= 2
+            data = read(start, end - start)
+            base = start
+            if start:
+                # the first line read is likely a part of a line
+                cut = data.find(b'\n') + 1
+                data, base = data[cut:], start + cut
+            # a line still being written is left for the stream
+            data = data[:data.rfind(b'\n') + 1]
+            stop = base + len(data)
+            entries = cls.entries_at(data, base + shift, min_level)
+            if max_entries <= len(entries) or not start:
+                break
+        return entries[-max_entries:], not start and len(entries) <= max_entries, stop + shift
+
+    @classmethod
+    def read_on(cls, read, start, size, min_level, max_entries, with_start=True, shift=0):
+        # type: (Callable, int, int, int, int, bool, int) -> Tuple[List[List], bool, int]
+        """
+        the entries of a log from a place in it on, more of it until there are enough
+
+        :param with_start: the entry at the place is one of them, else the ones after it
+        :return: the entries oldest first, if they reach the end of the log, and the offset of the end of the last whole
+        line read
+        """
+        start = max(0, min(start, size))
+        chunk, entries, stop = 2 ** 18, [], start
+        while True:
+            data = read(start, min(chunk, size - start))
+            at_end = start + len(data) >= size
+            data = data[:data.rfind(b'\n') + 1]
+            stop = start + len(data)
+            entries = cls.entries_at(data, start + shift, min_level)
+            if entries and not with_start and start + shift == entries[0][5]:
+                entries = entries[1:]
+            if not at_end and entries:
+                # the last entry can go on past the part read, its traceback
+                entries = entries[:-1]
+            if max_entries <= len(entries) or at_end:
+                break
+            chunk *= 2
+        return entries[:max_entries], at_end and len(entries) <= max_entries, stop + shift
+
+    # the start of a log line, its level
+    rxb_line_level = re.compile(br'\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+([A-Z]+)\s')
+    # each find counts up, a find that is not the newest stops at its next chunk
+    find_gen = 0
+    find_chunk = 4 << 20
+
+    class FindStale(Exception):
+        pass
+
+    @classmethod
+    def find_in_log(cls, text, min_level, most=5000):
+        # type: (AnyStr, int, int) -> Tuple[List[int], int]
+        """
+        the entries of yesterday's and today's log that have a text, in any case, at a level shown; the logs are read in
+        chunks, so the memory used does not grow with them, and a fast find of the text picks the lines to look at
+
+        :param text: the text to find
+        :param most: the most offsets to give, the newest
+        :return: the offsets of the entries, oldest first, as the pane has them, and how many there are
+        :raises FindStale: when a newer find started
+        """
+        needle = text.lower().encode('utf-8')
+        log_file = logger.current_log_file()
+        previous = log_index.previous_log(log_file)
+        cls.find_gen += 1
+        gen = cls.find_gen
+        found = collections.deque(maxlen=most)
+        state = dict(total=0, last=None, header=None)
+        shown = {}
+
+        def header_at(buf, line_start):
+            # the line itself when it starts an entry, else the entry a traceback line is in, back to the chunk start
+            cur = line_start
+            while True:
+                match = cls.rxb_line_level.match(buf, cur)
+                if match:
+                    return cur, match
+                if 0 == cur:
+                    return None, None
+                cur = buf.rfind(b'\n', 0, cur - 1) + 1
+
+        def is_shown(match):
+            name = match.group(1)
+            if name not in shown:
+                level = logger.reverseNames.get(name.decode('ascii', 'replace'))
+                shown[name] = None is not level and min_level <= level
+            return shown[name]
+
+        def process(buf, base):
+            low = buf.lower()
+            pos = low.find(needle)
+            while -1 != pos:
+                line_start = buf.rfind(b'\n', 0, pos) + 1
+                at, match = header_at(buf, line_start)
+                # a match in the time, level or thread name of the line that starts an entry is not one
+                if match and at == line_start:
+                    sep = buf.find(b' :: ', match.end(), buf.find(b'\n', pos) % (len(buf) + 1))
+                    if -1 == sep or pos < sep + 4:
+                        pos = low.find(needle, pos + 1)
+                        continue
+                entry, ok = (base + at, is_shown(match)) if match else (state['header'] or (None, False))
+                if ok and None is not entry and entry != state['last']:
+                    found.append(entry)
+                    state['total'] += 1
+                    state['last'] = entry
+                line_end = buf.find(b'\n', pos)
+                pos = -1 if -1 == line_end else low.find(needle, line_end + 1)
+            # the entry the next chunk starts in, for a traceback line at its start
+            if buf:
+                at, match = header_at(buf, buf.rfind(b'\n', 0, len(buf) - 1) + 1)
+                if match:
+                    state['header'] = (base + at, is_shown(match))
+
+        def scan(fh, base, size=None, whole=True):
+            carry, read = b'', 0
+            while True:
+                if gen != cls.find_gen:
+                    raise cls.FindStale
+                want = cls.find_chunk if None is size else min(cls.find_chunk, size - read)
+                data = fh.read(want) if 0 < want else b''
+                read += len(data)
+                if not data:
+                    # the last line of yesterday is whole, a line of today still being written is left for later
+                    if carry and whole:
+                        process(carry + b'\n', base)
+                    return
+                buf = carry + data
+                cut = buf.rfind(b'\n') + 1
+                if cut:
+                    process(buf[:cut], base)
+                    base += cut
+                carry = buf[cut:]
+
+        if previous:
+            try:
+                with zipfile.ZipFile(previous[0]) as zf, zf.open(previous[1]) as fh:
+                    scan(fh, -previous[2])
+            except cls.FindStale:
+                raise
+            except (BaseException, Exception):
+                pass
+        if os.path.isfile(log_file):
+            with io.open(log_file, 'rb') as fh:
+                scan(fh, 0, os.path.getsize(log_file), whole=False)
+        return list(found), state['total']
+
+    @classmethod
+    def read_log_before(cls, end, min_level, max_entries=500):
+        # type: (int, int, int) -> Tuple[List[List], bool, int]
+        """
+        the entries of the log before an offset, of today's file and before its start of yesterday's zip, its offsets
+        below 0 as in the event index
+
+        :param end: the offset, the start of an entry, or more than the size of today's file for its end
+        :return: the entries oldest first, if they reach the start of yesterday's log, or of today's with no zip, and the
+        offset of the end of the last whole line read of today
+        """
+        log_file = logger.current_log_file()
+        previous = log_index.previous_log(log_file)
+        size = os.path.getsize(log_file) if os.path.isfile(log_file) else 0
+        entries, at_start, stop = [], True, 0
+        with log_index.LineReader(log_file, previous) as reader:
+            if 0 < end and size:
+                entries, at_start, stop = cls.read_back(
+                    lambda s_, n: reader.read(s_, s_ + n), min(end, size), min_level, max_entries)
+            if at_start and previous:
+                if len(entries) < max_entries:
+                    shift = -previous[2]
+                    older, at_start, _ = cls.read_back(
+                        lambda s_, n: reader.read(s_ + shift, s_ + shift + n), min(end, 0) - shift, min_level,
+                        max_entries - len(entries), shift)
+                    entries = older + entries
+                else:
+                    at_start = False
+        return entries, at_start, stop
+
+    @classmethod
+    def read_log_from(cls, start, min_level, max_entries=500, with_start=True):
+        # type: (int, int, int, bool) -> Tuple[List[List], bool, int]
+        """
+        the entries of the log from an offset on, below 0 in yesterday's zip and on into today's file
+
+        :param start: the offset, the start of an entry
+        :param with_start: the entry at the offset is one of them, else the ones after it
+        :return: the entries oldest first, if they reach the end of today's file, and the offset of the end of the last
+        whole line read of it
+        """
+        log_file = logger.current_log_file()
+        previous = log_index.previous_log(log_file)
+        size = os.path.getsize(log_file) if os.path.isfile(log_file) else 0
+        with log_index.LineReader(log_file, previous) as reader:
+            entries = []
+            if 0 > start and previous:
+                shift = -previous[2]
+                entries, at_end, _ = cls.read_on(
+                    lambda s_, n: reader.read(s_ + shift, s_ + shift + n), start - shift, previous[2], min_level,
+                    max_entries, with_start, shift)
+                if not at_end or max_entries <= len(entries):
+                    return entries, False, 0
+                start, with_start = 0, True
+            newer, at_end, stop = cls.read_on(
+                lambda s_, n: reader.read(s_, s_ + n), max(0, start), size, min_level, max_entries - len(entries),
+                with_start)
+        return entries + newer, at_end, stop
+
+    @staticmethod
+    def log_day():
+        # type: () -> AnyStr
+        """
+        :return: the day of the first line of today's log file, a page open over midnight finds its offsets are of
+        another day
+        """
+        try:
+            with io.open(logger.current_log_file(), 'rb') as fh:
+                return decode_str(fh.read(10), errors='replace')
+        except (BaseException, Exception):
+            return ''
+
+    @classmethod
+    def read_log_tail(cls, min_level, max_entries=1000):
+        # type: (int, int) -> Tuple[List[List], int]
+        """
+        the newest entries of the log file
+
+        :return: the entries oldest first, and the offset of the end of the last whole line read
+        """
+        entries, _, stop = cls.read_log_before(2 ** 62, min_level, max_entries)
+        return entries, stop
+
+    @classmethod
+    def read_log_after(cls, offset, min_level, most=2 ** 20):
+        # type: (int, int, int) -> Tuple[List[List], int]
+        """
+        the entries written to the log file after an offset, whole lines only; a log file smaller than the offset is a
+        new one, it is read from its start
+
+        :return: the entries oldest first, and the offset of the end of the last whole line read
+        """
+        log_file = logger.current_log_file()
+        size = os.path.getsize(log_file) if os.path.isfile(log_file) else 0
+        if size < offset:
+            offset = 0
+        if size == offset:
+            return [], offset
+        with io.open(log_file, 'rb') as fh:
+            fh.seek(offset)
+            data = fh.read(min(size - offset, most))
+        data = data[:data.rfind(b'\n') + 1]
+        return cls.entries_at(data, offset, min_level), offset + len(data)
+
+    def log_page_html(self, min_level, max_lines=1000):
+        # type: (int, int) -> Tuple[AnyStr, int, bool]
+        """
+        :return: the html of the newest entries in reading order, each a block, with the marks of a restart, the
+        offset the stream of new entries goes on from, and if the entries reach the start of the file
+        """
+        entries, at_start, offset = self.read_log_before(2 ** 62, min_level, max_lines)
+        return self.blocks_html(entries), offset, at_start
+
+    # the lines a page opens with, scrolled up it loads older ones
+    log_lines = 1000
+
+    # noinspection PyUnusedLocal
+    def view_log(self, min_level=logger.MESSAGE, **kwargs):
 
         t = PageTemplate(web_handler=self, file='viewlogs.tmpl')
-        t.submenu = self.error_logs_menu
+        # the download of the log is in the bar of the page, the row of the menu is left for a clear of the errors
+        t.submenu = [x for x in self.error_logs_menu() if 'download-log' not in x['path']]
 
-        min_level = int(min_level)
+        t.min_level = helpers.try_int(min_level, logger.MESSAGE)
         # a value given in the url is a string
-        max_lines = helpers.try_int(max_lines, 1000)
-
-        regex = re.compile(r'^\d{4}-\d{2}-\d{2}\s*\d{2}:\d{2}:\d{2}\s*([A-Z]+)\s*(\S+)\s+:{2}\s*(.*\r?\n)$')
-
-        final_data = []
-        normal_data = []
-        truncate = []
-        repeated = None
-        num_lines = 0
-        if os.path.isfile(logger.sb_log_instance.log_file_path):
-            for cur_line in logger.sb_log_instance.reverse_readline(logger.sb_log_instance.log_file_path):
-
-                cur_line = helpers.xhtml_escape(decode_str(cur_line, errors='replace'), False)
-                try:
-                    match = regex.findall(cur_line)[0]
-                except(BaseException, Exception):
-                    if not any(normal_data) and not any([cur_line.strip()]):
-                        continue
-
-                    normal_data.append(re.sub(r'\r?\n', '<br>', cur_line))
-                else:
-                    level, log = match[0], ' '.join(match[1:])
-                    if level not in logger.reverseNames:
-                        normal_data = []
-                        continue
-
-                    if logger.reverseNames[level] < min_level:
-                        normal_data = []
-                        continue
-                    else:
-                        if truncate and not normal_data and truncate[0] == log:
-                            truncate += [log]
-                            repeated = cur_line
-                            continue
-
-                        if 1 < len(truncate):
-                            data = repeated.strip() + \
-                                   ' <span class="grey-text">(...%s repeat lines)</span>\n' % len(truncate)
-                            if not final_data:
-                                final_data = [data]
-                            else:
-                                final_data[-1] = data
-
-                        truncate = [log]
-
-                        # noinspection HttpUrlsUsage
-                        if 'https://' in cur_line or 'http://' in cur_line:
-                            cur_line = logger.RedactingFilter.mask_text(cur_line)
-
-                        # the output of a command is one line in the file, show its lines as they were before
-                        joined = None
-                        if logger.JOINED_LINES in cur_line and ':: git output: ' in cur_line:
-                            cur_line, *joined = cur_line.rstrip('\r\n').split(logger.JOINED_LINES)
-                            cur_line += '\n'
-                        final_data.append(cur_line)
-                        if joined:
-                            final_data += (['<code><span class="prelight">']
-                                           + ['<span class="prelight-num">%02s)</span> %s<br>' % (n + 1, x)
-                                              for n, x in enumerate(joined)]
-                                           + ['</span></code><br>'])
-                        if any(normal_data):
-                            final_data += ['<code><span class="prelight">'] + \
-                                          ['<span class="prelight-num">%02s)</span> %s' % (n + 1, x)
-                                           for n, x in enumerate(normal_data[::-1])] + \
-                                          ['</span></code><br>']
-                            num_lines += len(normal_data)
-                            normal_data = []
-
-                num_lines += 1
-
-                if num_lines >= max_lines:
-                    break
-
-        result = ''.join(self.mark_runs(final_data))
-
-        t.logLines = result
-        t.min_level = min_level
+        t.logLines, t.log_offset, t.log_at_start = self.log_page_html(t.min_level, self.log_lines)
+        t.log_day = self.log_day()
 
         return t.respond()
+
+    # noinspection PyUnusedLocal
+    def view_log_lines(self, min_level=logger.MESSAGE, **kwargs):
+        # the entries of another level or count, for the page to fill its log pane again
+        html, offset, at_start = self.log_page_html(helpers.try_int(min_level, logger.MESSAGE), self.log_lines)
+        return json_dumps({'html': html, 'offset': offset, 'at_start': at_start, 'day': self.log_day()})
+
+    def view_log_page(self, min_level=logger.MESSAGE, before=None, start=None, after=None, count=500):
+        """
+        the entries before an offset, or from or after one, for the page to go back or forward in time; with the end of
+        the file reached, the offset the stream of new entries goes on from
+        """
+        min_level = helpers.try_int(min_level, logger.MESSAGE)
+        count = min(max(helpers.try_int(count, 500), 50), 2000)
+        day = self.log_day()
+        if None is not before:
+            entries, at_start, _ = self.read_log_before(helpers.try_int(before), min_level, count)
+            return json_dumps({'html': self.blocks_html(entries), 'at_start': at_start, 'at_end': False, 'day': day})
+        offset = helpers.try_int(start if None is not start else after)
+        entries, at_end, stop = self.read_log_from(offset, min_level, count, None is not start)
+        # a jump, as to the first line of the log, starts at the start when no entry is before it
+        at_start = None is not start and not self.read_log_before(offset, min_level, 1)[0]
+        return json_dumps({'html': self.blocks_html(entries), 'at_start': at_start, 'at_end': at_end,
+                           'offset': stop, 'day': day})
+
+    def view_log_find(self, q='', min_level=logger.MESSAGE):
+        # the entries of yesterday's and today's log with a text, for find to step past the lines the page has
+        q = (q or '').strip()
+        if 2 > len(q):
+            return json_dumps({'offsets': [], 'total': 0})
+        try:
+            offsets, total = self.find_in_log(q, helpers.try_int(min_level, logger.MESSAGE))
+        except self.FindStale:
+            # a newer find of the page took over, the page does not use this answer
+            return json_dumps({'offsets': [], 'total': 0, 'stale': True})
+        return json_dumps({'offsets': offsets, 'total': total})
+
+    @staticmethod
+    def view_log_events(gen=None):
+        # the events of yesterday's and today's log for the menu of the page
+        return json_dumps(log_index.index.events_for(gen))
+
+    def view_log_flow(self, ids='', kinds='', min_level=logger.MESSAGE, most=5000, sig='', before=None, after=None):
+        """
+        the lines of the flows of the events picked on the page and of each event of a kind picked, each a block of the
+        pane with its offset, the line of a picked event and the first line of each flow marked
+        """
+        id_list, kind_list = [helpers.try_int(x, None) for x in ids.split(',') if x], [x for x in kinds.split(',') if x]
+        most = min(max(helpers.try_int(most, 5000), 100), 5000)
+        before = None if None is before else helpers.try_int(before)
+        after = None if None is after else helpers.try_int(after)
+        min_level = helpers.try_int(min_level, logger.MESSAGE)
+        # a block of older or newer lines with none at the level shown, as all debug, goes on to the next block, so a
+        # load of older lines gives lines or reaches the start
+        for _ in range(50):
+            data = log_index.index.flow_for(id_list, kind_list, most, sig, before, after)
+            if data.get('same'):
+                return json_dumps(data)
+            lines = data.pop('lines')
+            html, marked = [], set()
+            for cur_offset, cur_text, cur_picked, cur_start, cur_group in lines:
+                for cur_entry in self.log_entries(cur_text.splitlines(True), min_level):
+                    # the first line of a group shown at the level is its start, its first line may be of a lower level
+                    first = cur_group not in marked
+                    marked.add(cur_group)
+                    html.append(self.with_offset(self.entry_block(self.entry_html(cur_entry)), cur_offset).replace(
+                        'class="log-entry', 'class="log-entry%s%s' % (
+                            ('', ' log-anchor')[cur_picked], ('', ' log-flow-start')[first]), 1))
+            if html or not lines or (None is before and None is after) \
+                    or (None is not before and data.get('at_start')) or (None is not after and data.get('at_end')):
+                break
+            if None is not before:
+                before = lines[0][0]
+            else:
+                after = lines[-1][0]
+        data['html'] = ''.join(html)
+        return json_dumps(data)
 
 
 class WebFileBrowser(MainHandler):

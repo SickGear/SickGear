@@ -508,6 +508,8 @@ home_newShow.tmpl
 .btn-inverse.dark-bg,
 #addRootDirTable td label .filepath,
 .grey-text{color:#a3a3a3}
+/* a note in a log line, as the count of repeat lines, light enough on a tinted row */
+#log-pane .grey-text{color:#b8b8b8}
 .highlight-text{color:#fff}
 #display-show.back-art.pro.ii .tablesorter tr .grey-text{color:#555}
 
@@ -1802,6 +1804,32 @@ body .select2-container--default .select2-search--dropdown .select2-search__fiel
 body .select2-container--default .select2-selection--single .select2-selection__rendered{
 	color:var(--text);
 }
+/* a menu of many picks, as the events of the log page: the picks dark grey with light text */
+body .select2-container--default .select2-selection--multiple,
+body .select2-container--default.select2-container--focus .select2-selection--multiple{
+	background-color:#121212;
+	border:1px solid #666
+}
+body .select2-container--default .select2-selection--multiple .select2-selection__choice{
+	background-color:#2e3a46;
+	border-color:#56606a;
+	color:var(--text)
+}
+body .select2-container--default .select2-selection--multiple .select2-selection__choice__remove{
+	color:#ccc;
+	border-right-color:#56606a
+}
+body .select2-container--default .select2-selection--multiple .select2-selection__choice__remove:hover,
+body .select2-container--default .select2-selection--multiple .select2-selection__choice__remove:focus{
+	background-color:#44505c;
+	color:#fff
+}
+body .select2-container--default .select2-search--inline .select2-search__field{
+	color:var(--text)
+}
+body .select2-container--default .select2-search--inline .select2-search__field::placeholder{
+	color:#999
+}
 body .select2-container--default .select2-selection--single .select2-selection__arrow b {
 	border-color: #ddd transparent transparent transparent;
 }
@@ -1884,4 +1912,85 @@ select[size] option:checked{
 	background:#15528f linear-gradient(#15528f, #15528f);
 	color:#fff;
 	-webkit-text-fill-color:#fff
+}
+
+/* view log, time and thread text on a tinted row lighter than on a plain row, 4.5:1 or more on the tint */
+#log-pane .log-error,
+#log-pane .log-warning,
+#log-pane .log-snatch,
+#log-pane .log-stop,
+#log-pane .log-anchor{
+	--log-dim:#c6c6c6
+}
+
+/* the dim text of a debug line in the shutdown band takes the lighter dim of the band, it is coloured by its line */
+#log-pane .log-debug .log-stop,
+#log-pane .log-db .log-stop{
+	color:var(--log-dim)
+}
+
+/* view log, the jump buttons tinted with an edge on the dark page, not a bright fill */
+#log-bar .log-jump-error,
+#log-bar .log-jump-warning,
+#log-bar .log-jump-snatch,
+#log-bar .log-jump-anchor{
+	border:1px solid currentColor
+}
+
+#log-bar .log-jump-error{
+	color:var(--log-error);
+	background:var(--log-error-bg) none
+}
+
+#log-bar .log-jump-warning{
+	color:var(--log-warning);
+	background:var(--log-warning-bg) none
+}
+
+#log-bar .log-jump-snatch{
+	color:var(--log-snatch);
+	background:var(--log-snatch-bg) none
+}
+
+#log-bar .log-jump-anchor{
+	color:var(--log-source);
+	background:rgba(140, 196, 240, 0.14) none
+}
+
+/* view log, a disabled step of find as a disabled button beside the pane */
+#log-bar .log-step .btn[disabled]{
+	border-color:#8a8a8a;
+	background:#333 none;
+	color:#b5b5b5
+}
+
+/* view log, the buttons beside the pane on the dark page, a light edge, and a disabled look of 3:1 or more */
+#log-nav{
+	--log-nav-edge:#8cc4f0;
+	--log-nav-off:#b5b5b5;
+	--log-nav-off-bg:#333;
+	--log-nav-off-edge:#8a8a8a
+}
+
+/* view log, the colours of a level, a snatch and the parts of a line start on the dark pane */
+#log-bar,
+#log-related,
+#log-pane{
+	--log-dim:#b2b2b2;
+	--log-source:#8cc4f0;
+	--log-error:#ff9b93;
+	--log-error-bg:rgba(255, 90, 80, 0.14);
+	--log-warning:#f2c46d;
+	--log-warning-bg:rgba(240, 180, 60, 0.12);
+	--log-snatch:#8fd6a0;
+	--log-snatch-bg:rgba(80, 190, 110, 0.13);
+	--log-flash:rgba(120, 170, 230, 0.4);
+	--log-hit:rgba(255, 200, 0, 0.32);
+	/* the text of a find match, full white on the amber, a grey thread name is not readable on it */
+	--log-hit-text:#fff;
+	--log-anchor-bg:rgba(120, 170, 230, 0.16);
+	--log-hit-now:#f0a040;
+	--log-hit-now-text:#1a1000;
+	--log-snatch-on:#10301a;
+	--log-btn-bg:#24382a
 }

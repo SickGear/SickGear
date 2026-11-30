@@ -28,6 +28,14 @@
 * Change episode NFO and TBN mark tips to name the file and say if it exists, not just Yes or No
 * Change the Shows menu to mark History, not a layout icon beside it, when a history layout page is open
 * Fix the recent and propers search Force buttons staying busy on the search tasks page after a search ends
+* Change the view-log page to a scrolling log pane that new lines stream into as they are written
+* Add find, source filter, error and warning jumps, and level and snatch colours to the view-log page
+* Change view-log find to mark and step through matches, and add download lines, a snatch jump, and Unwrap
+* Add a view-log events menu to pick many kinds and events from the whole log, each shown end to end
+* Add buttons over the view-log pane to go to the first or last line, or the previous or next event
+* Change the view-log pane to load older lines on scroll up while keeping a set number of lines in the page
+* Change the view-log label of a file with a scrambled name to show its nzb name and the file name
+* Add a "Start of today's log" divider in the view-log pane where yesterday's lines end
 * Change the Shows menu to mark the find row on the add shows pages, and the find tips to read find the show
 * Fix the History new menu shows a snatched icon after an episode status is set to downloaded by hand
 * Change an update to save local edits on the git stash before a reset or branch change throws them away
@@ -38,6 +46,11 @@
 * Fix the update of a branch folded or reworded with code changes, reset it to the rebuilt branch instead of merging
 * Change NoGlare snatched to violet, it looked like wanted on the show page
 * Update urllib3.future 2.25.907 (c2e56e1) to 2.25.908 (0cb3f3a)
+* Change the view-log pane to fill the window, and move the level menu, download and FAQ into the bar
+* Change a failed view-log load to say so and offer Retry, and announce only changes of state
+* Change the view-log levels to "and above" and list notifier problems apart in the events menu
+* Change the narrow view-log bar to keep live, find and filter in view with the rest behind More
+* Change view-log find to reach matches past the loaded lines, and add links, keys and a live or paused pill
 
 
 ### 3.37.4 (2026-11-30 10:20:00 UTC)

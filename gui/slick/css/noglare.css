@@ -352,3 +352,14 @@ td.meta img[src$="/tbn.gif"]{
 td.meta img[src$="/tbn-no.gif"]{
 	content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='23' height='11'%3E%3Crect x='0.5' y='0.5' width='22' height='10' rx='2' fill='none' stroke='%238a8a8a' stroke-dasharray='2 1.5'/%3E%3Ctext x='11.5' y='8.5' font-family='Verdana,Arial,sans-serif' font-size='8' font-weight='bold' text-anchor='middle' fill='%23b0b0b0'%3ETBN%3C/text%3E%3C/svg%3E")
 }
+
+/* view log: no bright fill behind text, the current find match a dark amber with light text */
+#log-pane{
+	--log-hit-now:#6e4a0c;
+	--log-hit-now-text:#fff;
+	--log-hit:rgba(255, 200, 0, 0.2)
+}
+
+#log-pane mark.log-hit-now{
+	box-shadow:0 0 0 1px #c88a2a
+}

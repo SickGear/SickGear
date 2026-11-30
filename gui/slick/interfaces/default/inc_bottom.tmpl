@@ -72,14 +72,14 @@ if min_output:
     #for k, v in event.items()
             #set info = re.findall('(.*)_(timeleft|time)', k)[0]
             #if not i
-			<br>next connect <i class="icon-glyph layout $info[1]" title="Change time layout"></i> for...
+			<br><span class="footer-next">next connect <i class="icon-glyph layout $info[1]" title="Change time layout"></i> for...</span>
             #end if
 			<span id="next-connect-$info[0]">| $info[0].replace('-', ' '): <span class="footerhighlight $info[0]">$v</span></span>
     #end for
 #end for
 #if diskfree
     #if min_output
-			<br>free space&nbsp;&nbsp;$avail
+			<br><span class="footer-free">free space&nbsp;&nbsp;$avail</span>
     #else
 			<div class="table-responsive" style="border:0">
 <style>
