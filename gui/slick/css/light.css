@@ -1670,3 +1670,7 @@ add-shows qtip
 .deselect-text{
 	color:var(--deselect-text);
 }
+
+:root{
+	--restart-overlay-bg:rgba(255, 255, 255, 0.6)
+}

@@ -10,6 +10,8 @@ $(function(){
 	var pane$ = $('#log-pane'), pane = pane$[0];
 	if (!pane)
 		return;
+	// a restart from the menu does not load this page again, it reconnects and catches up by itself
+	$.SickGear.restartKeepsPage = !0;
 	var cap = 3000, follow = !0, fresh = 0, source = null, thread = '', jumped = {},
 		streamBroke = !1, liveAtBreak = !1, brokeAt = 0,
 		find = {text: '', only: !1, hits: [], at: -1},
@@ -97,36 +99,50 @@ $(function(){
 		fit();
 	}
 
-	// a request that failed: the state says so and Retry asks again; the next answer of that kind clears it
+	// a request that failed: the state says so and Retry asks again; the next answer of that kind clears it. While the
+	// stream is down, as SickGear restarts, a failed load is expected, the state says reconnecting and the page asks again
 	var failedWhat = '', retryFn = null;
 	function failed(what, again){
 		failedWhat = what;
 		retryFn = again;
 		fresh$.text('');
-		state$.text('couldn\'t load ' + what).removeClass('log-is-live').addClass('log-is-failed');
-		retry$.prop('hidden', !1);
+		showFailed();
 		retrySoon();
 	}
 
-	// a failure, as while SickGear restarts, is asked again by the page, 5 s later, then up to 30 s apart, until what
-	// failed loads and the stream of new lines is open
-	var retryWait = 5000, retryTimer = null;
+	function showFailed(){
+		if (streamBroke){
+			state$.text('reconnecting').removeClass('log-is-live log-is-failed');
+			retry$.prop('hidden', !0);
+			return;
+		}
+		state$.text('couldn\'t load ' + failedWhat).removeClass('log-is-live').addClass('log-is-failed');
+		retry$.prop('hidden', !1);
+	}
+
+	// a failure, as while SickGear restarts or updates, is asked again by the page every 2 s for a minute, then 30 s
+	// apart, until what failed loads and the stream of new lines is open; one timer serves every failure, so a second
+	// failure does not put the next try off
+	var retryTimer = null, retryFrom = 0;
 	function retrySoon(){
-		clearTimeout(retryTimer);
+		if (retryTimer)
+			return;
+		retryFrom = retryFrom || Date.now();
 		retryTimer = setTimeout(function(){
+			retryTimer = null;
 			if (failedWhat)
 				retryNow();
 			if (!source)
 				connect();
-		}, retryWait);
-		retryWait = Math.min(retryWait * 2, 30000);
+		}, 60000 > Date.now() - retryFrom ? 2000 : 30000);
 	}
 
 	function recovered(){
 		if (!source || failedWhat)
 			return;
 		clearTimeout(retryTimer);
-		retryWait = 5000;
+		retryTimer = null;
+		retryFrom = 0;
 	}
 
 	function loaded(what){
@@ -1116,18 +1132,21 @@ $(function(){
 		state$.text('connecting');
 		follow$.prop('disabled', !1);
 		source = new EventSource(root + '/events/view-log-stream?min_level=' + level + '&offset=' + offset);
-		source.onopen = function(){
+		// the stream is ready at its first event, not at its open, as while SickGear starts or updates, an empty stream
+		// opens that only asks the browser to try again in a second
+		source.addEventListener('ready', function(){
 			recovered();
 			// open again after a break, as a restart, the events and the flows picked are read again, and a page that was
-			// live goes live again, unless the reader paused or scrolled since
-			if (streamBroke){
+			// live goes live again, unless the reader paused or scrolled since; its newest lines are drawn again, so a
+			// restart has its divider and the shutdown its band, as the lines that came by the stream have no marks
+			var again = streamBroke && liveAtBreak && view.live && !flow.on && userAt < brokeAt;
+			if (streamBroke)
 				loadEvents(!0);
-				if (liveAtBreak && !follow && view.live && !flow.on && userAt < brokeAt)
-					setFollow(!0);
-			}
 			streamBroke = liveAtBreak = !1;
+			if (again)
+				return reload();
 			showState();
-		};
+		});
 		source.onmessage = function(e){
 			offset = +e.lastEventId || offset;
 			add(JSON.parse(e.data));
@@ -1147,8 +1166,11 @@ $(function(){
 				follow$.prop('disabled', !0);
 				retry$.prop('hidden', !1);
 				retrySoon();
-			} else
-				state$.text('reconnecting');
+			} else {
+				// the browser tries the stream again each second while SickGear starts, a failed load waits on it quietly
+				state$.text('reconnecting').removeClass('log-is-live log-is-failed');
+				retry$.prop('hidden', !0);
+			}
 		};
 	}
 

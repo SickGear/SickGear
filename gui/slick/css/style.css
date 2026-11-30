@@ -7215,3 +7215,55 @@ Video codec CSS
 .vc-vvc{
 	background-color:#3b3fa8
 }
+
+/* a restart from the menu: the page stays in view under a partly clear layer, the steps in a box in the middle */
+#restart-overlay{
+	position:fixed;
+	inset:0;
+	z-index:100100;
+	display:flex;
+	overflow:auto;
+	padding:16px;
+	background:var(--restart-overlay-bg, rgba(0, 0, 0, 0.55))
+}
+
+/* centred by its margin, or from the top with the layer to scroll when the steps are taller than the window; not the
+   place of a dialog of the site, that is fixed at the middle of the window by its own size */
+#restart-overlay .modal-dialog{
+	position:relative;
+	left:auto;
+	top:auto;
+	width:100%;
+	max-width:420px;
+	margin:auto
+}
+
+#restart-overlay .modal-content:focus{
+	outline:none
+}
+
+#restart-overlay .restart-step{
+	padding:2px 0
+}
+
+#restart-overlay .restart-step i img{
+	display:none;
+	width:16px;
+	height:16px;
+	vertical-align:-3px
+}
+
+/* the spinner of a step under way, the tick of a step done, the icons are in the page from the start */
+#restart-overlay .restart-step.is-busy .restart-spin,
+#restart-overlay .restart-step.is-done .restart-done{
+	display:inline
+}
+
+#restart-overlay .restart-note{
+	padding-top:8px
+}
+
+/* the steps of the start, under its row, as the loading page lists them */
+#restart-overlay .restart-phase-steps{
+	padding-left:16px
+}

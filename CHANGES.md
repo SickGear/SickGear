@@ -41,6 +41,8 @@
 * Change an update to save local edits on the git stash before a reset or branch change throws them away
 * Fix a release name from a client, or from an nfo or nzb file, cut at its last dot, as H.264-Grp became H
 * Change a scheduled media processing run with no file to log at debug, as Success, no media to process every 2 minutes
+* Change a restart from the menu to keep the page in view under an overlay, then reload it with fresh data
+* Fix the shutdown and restart pages showing the shut down tick only by chance, and a new port or https left stuck
 
 
 [develop]
@@ -52,6 +54,7 @@
 * Change the view-log levels to "and above" and list notifier problems apart in the events menu
 * Change the narrow view-log bar to keep live, find and filter in view with the rest behind More
 * Change view-log find to reach matches past the loaded lines, and add links, keys and a live or paused pill
+* Fix view-log taking 10 s or more to go live again after a restart or update, the page now tries every 2 s
 
 
 ### 3.37.4 (2026-11-30 10:20:00 UTC)

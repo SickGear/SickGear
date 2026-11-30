@@ -26,6 +26,8 @@ function is_alive() {
 		'url': isAliveUrl,
 		'type': 'GET',
 		'dataType': 'jsonp',
+		// a question that SickGear stops while it answers gets no answer, the time limit fails it so the page goes on
+		'timeout': 3000,
 		'success': function(data) {
 			var resp = data.msg.toString();
 			if ('nope' == resp) {
@@ -48,55 +50,56 @@ function is_alive() {
 				window.location = baseUrl + '/home/';
 			}
 		},
-		'error': function(XMLHttpRequest, textStatus, errorThrown) {
-			setTimeout(is_alive, 100);
-		}
+		'error': failedPoll
 	});
 }
+
+// a poll that failed, as SickGear is down: the shut down is done, and the page waits for the start up; this is the
+// poll's own error handler, a global ajaxError bound to an element is not called by jQuery 2
+function failedPoll() {
+	$.SickGear.numRestartWaits += 1;
+
+	$('#shut_down_message').find('.spinner,.hide-yes').removeClass();
+
+	var restart$ = $('#restart_message');
+	restart$.removeClass();
+
+	isAliveUrl = baseUrl + '/home/is-alive/';
+
+	// If using https and the port or protocol changed, then wait 5 seconds before redirect because ajax calls will
+	// fail with untrusted certs or when a http ajax request is made from https with a mixed content error.
+	if ($.SickGear.UseHttps || 'https:' == window.location.protocol) {
+		if (browserUrl != baseUrl) {
+
+			timeoutId = 1;
+			setTimeout(function() {
+				$('#restart_message').find('.spinner,.hide-yes').removeClass();
+				$('#refresh_message').removeClass();
+			}, 3000);
+			setTimeout(function() {
+				window.location = baseUrl + '/home/'
+			}, 5000);
+		}
+	}
+
+	// if it is taking forever just give up, a failed poll comes back at once, so this goes by time, not by count
+	if (180000 < Date.now() - startedAt) {
+
+		restart$.find('.spinner,.yes,.hide-no').removeClass();
+		$('#restart_fail_message').removeClass();
+		return;
+	}
+
+	if (0 == timeoutId) {
+
+		timeoutId = setTimeout(is_alive, 100);
+	}
+}
+
+var startedAt = Date.now();
 
 $(document).ready(function() {
 
 	is_alive();
-
-	//noinspection JSUnusedLocalSymbols
-	$('#shut_down_message').ajaxError(function(e, jqxhr, settings, exception) {
-		$.SickGear.numRestartWaits += 1;
-
-		$('#shut_down_message').find('.spinner,.hide-yes').removeClass();
-
-		var restart$ = $('#restart_message');
-		restart$.removeClass();
-
-		isAliveUrl = baseUrl + '/home/is-alive/';
-
-		// If using https and the port or protocol changed, then wait 5 seconds before redirect because ajax calls will
-		// fail with untrusted certs or when a http ajax request is made from https with a mixed content error.
-		if ($.SickGear.UseHttps || 'https:' == window.location.protocol) {
-			if (browserUrl != baseUrl) {
-
-				timeoutId = 1;
-				setTimeout(function() {
-					$('#restart_message').find('.spinner,.hide-yes').removeClass();
-					$('#refresh_message').removeClass();
-				}, 3000);
-				setTimeout(function() {
-					window.location = baseUrl + '/home/'
-				}, 5000);
-			}
-		}
-
-		// if it is taking forever just give up
-		if (90 < $.SickGear.numRestartWaits) {
-
-			restart$.find('.spinner,.yes,.hide-no').removeClass();
-			$('#restart_fail_message').removeClass();
-			return;
-		}
-
-		if (0 == timeoutId) {
-
-			timeoutId = setTimeout(is_alive, 100);
-		}
-	});
 
 });

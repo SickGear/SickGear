@@ -65,7 +65,15 @@ $(document).ready(function () {
 	const nav$ = $('nav'), menu$ = $('#SubMenu'), sure = 'Are you sure you want to ';
 
 	bindConfirm(nav$.find('a.logout'), 'Logout', sure + 'logout SickGear ?');
-	bindConfirm(nav$.find('a.restart'), 'Restart', sure + 'restart SickGear ?');
+	// a restart keeps the page in view under an overlay, it loads again once SickGear is up
+	nav$.find('a.restart').on('click', function(e){
+		e.preventDefault();
+		const href = $(this).attr('href');
+		confirmDialog({
+			title: 'Restart', text: sure + 'restart SickGear ?', dialogClass: 'modal-dialog green',
+			confirm: function(){restartOverlay(href)}
+		});
+	});
 	bindConfirm(nav$.find('a.shutdown'), 'Shutdown', sure + 'shutdown SickGear ?');
 
 	bindConfirm(menu$.find('a[href$="/clear-history/"]'), 'Clear History', sure + 'clear all download history ?');
