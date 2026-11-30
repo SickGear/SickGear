@@ -8606,7 +8606,7 @@ class History(MainHandler):
 
         t = PageTemplate(web_handler=self, file='history.tmpl')
         limit = sg_helpers.try_int(limit, 100)
-        t.limit = limit
+        t.limit = str(limit)
 
         if 'provider_failures' == layout:  # layout renamed
             layout = 'connect_failures'
