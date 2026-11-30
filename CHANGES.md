@@ -42,6 +42,7 @@
 * Fix a release name from a client, or from an nfo or nzb file, cut at its last dot, as H.264-Grp became H
 * Change a scheduled media processing run with no file to log at debug, as Success, no media to process every 2 minutes
 * Change a restart from the menu to keep the page in view under an overlay, then reload it with fresh data
+* Fix the shutdown and restart pages showing the shut down tick only by chance, and a new port or https left stuck
 
 
 [develop]
