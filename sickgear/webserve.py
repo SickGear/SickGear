@@ -172,6 +172,29 @@ def get_class_methods(class_to_check, required_baseclass):
     return m_l
 
 
+_gui_stamp = ''
+
+
+def gui_stamp():
+    # type: () -> AnyStr
+    """
+    the time of the newest file of the pages, scripts and styles, read once a run; a page that stays through a restart
+    loads again when the stamp after it differs, as its scripts are then not the ones on disk
+    """
+    global _gui_stamp
+    if not _gui_stamp:
+        newest = 0
+        for cur_dir in ('css', 'interfaces', 'js'):
+            for cur_root, _, cur_files in os.walk(os.path.join(sickgear.PROG_DIR, 'gui', sickgear.GUI_NAME, cur_dir)):
+                for cur_file in cur_files:
+                    try:
+                        newest = max(newest, os.stat(os.path.join(cur_root, cur_file)).st_mtime_ns)
+                    except OSError:
+                        pass
+        _gui_stamp = '%x' % newest
+    return _gui_stamp
+
+
 def release_template(template):
     """ break the reference cycles of a template and of the templates that it includes, e.g. inc_top.tmpl,
     which share its search list and its filter """
@@ -203,6 +226,8 @@ class PageTemplate(Template):
         self.sg_handle_reverse_proxy = sickgear.HANDLE_REVERSE_PROXY
         self.sg_theme_name = sickgear.THEME_NAME
         self.sg_pid = str(sickgear.PID)
+        # the stamp is read by the first page, so it is of the files the pages of this run were made from
+        gui_stamp()
         # then switch off the `sb` variants later (should reduce the number of issues for users)
         # when vars inside templates are migrated to sg_
         self.sbHost = self.sg_host
@@ -1037,8 +1062,9 @@ class IsAliveHandler(BaseHandler):
         self.set_header('Access-Control-Allow-Headers', 'x-requested-with')
 
         if sickgear.started:
+            # gui is the stamp of the scripts on disk, a page with another stamp loads again to get them
             results = decode_str(callback) + '(' + json_dumps(
-                {'msg': str(sickgear.PID)}) + ');'
+                {'msg': str(sickgear.PID), 'gui': gui_stamp()}) + ');'
         else:
             results = decode_str(callback) + '(' + json_dumps({'msg': 'nope'}) + ');'
 
@@ -2335,10 +2361,13 @@ class Home(MainHandler):
 
         return t.respond()
 
-    def restart(self, pid=None, update_pkg=None):
+    def restart(self, pid=None, update_pkg=None, overlay=None):
 
         if str(pid) != str(sickgear.PID):
             return self.redirect('/home/')
+
+        if overlay:
+            return self.restart_overlay(update_pkg)
 
         if self.maybe_ignore('Restart'):
             return
@@ -2356,6 +2385,61 @@ class Home(MainHandler):
         return t.respond()
 
     @private_call
+    def restart_overlay(self, update_pkg=None):
+        """
+        a restart asked by the page in view, that stays under an overlay while SickGear restarts
+        :param update_pkg: the restart installs the Python package updates found
+        :return: json, restart is overlay when the restart began, refused with the reason when a job blocks it, or page
+        when a change of port or https waits on the restart, as the page would then be at an address that is gone
+        """
+        answer = self.restart_overlay_check()
+        if answer:
+            return answer
+        sickgear.restart(soft=False, update_pkg=bool(helpers.try_int(update_pkg)))
+        return json_dumps({'restart': 'overlay'})
+
+    @private_call
+    def restart_overlay_check(self):
+        """
+        what stops a restart under an overlay, asked before an update too, so an update is not made for nothing
+        :return: json of restart page or refused, or empty when the restart can go ahead
+        """
+        self.set_header('Content-Type', 'application/json')
+        try:
+            listen_port = str(self.request.connection.stream.socket.getsockname()[1])
+        except (BaseException, Exception):
+            listen_port = ''
+        # a browser at another port than the one SickGear listens on came through docker or a proxy, it keeps its address
+        browser_port = self.request.host.rpartition(':')[2] if ':' in self.request.host else (
+            ('80', '443')['https' == self.request.protocol])
+        if browser_port != listen_port:
+            listen_port = ''
+        if 'page' == self.restart_mode(listen_port, sickgear.WEB_PORT, 'https' == self.request.protocol,
+                                       bool(sickgear.ENABLE_HTTPS)):
+            return json_dumps({'restart': 'page'})
+
+        response = Scheduler.blocking_jobs()
+        if response:
+            logger.log(f'Restart aborted because {response.lower()}', logger.DEBUG)
+            return json_dumps({'restart': 'refused', 'reason': response})
+        return ''
+
+    @private_call
+    @staticmethod
+    def restart_mode(listen_port, web_port, request_https, enable_https):
+        # type: (AnyStr, int, bool, bool) -> AnyStr
+        """
+        :param listen_port: the port SickGear listens on, empty when the browser came in at another port
+        :param web_port: the port set in the config, used from the next start
+        :param request_https: the page was asked over https
+        :param enable_https: https set in the config, used from the next start
+        :return: page when a change of port or https waits on the restart, else overlay
+        """
+        if listen_port and (str(web_port) != listen_port or request_https != enable_https):
+            return 'page'
+        return 'overlay'
+
+    @private_call
     def maybe_ignore(self, task):
         response = Scheduler.blocking_jobs()
         if response:
@@ -2367,31 +2451,41 @@ class Home(MainHandler):
                 return True
         return False
 
-    def update(self, pid=None):
+    def update(self, pid=None, overlay=None):
 
         if str(pid) != str(sickgear.PID):
             return self.redirect('/home/')
 
-        if sickgear.update_software_scheduler.action.update():
-            return self.restart(pid)
+        # under an overlay, a restart that would not go ahead stops the update before it is made
+        answer = overlay and self.restart_overlay_check()
+        if answer:
+            return answer
 
+        if sickgear.update_software_scheduler.action.update():
+            return self.restart(pid, overlay=overlay)
+
+        if overlay:
+            return json_dumps({'restart': 'refused', 'reason': 'The update was not made, the log says why'})
         return self._generic_message('Update Failed',
                                      'Update wasn\'t successful, not restarting.'
                                      ' Check your log for more information.')
 
-    def branch_checkout(self, branch):
+    def branch_checkout(self, branch, overlay=None):
         sickgear.BRANCH = branch
         ui.notifications.message('Checking out branch: ', branch)
-        return self.update(sickgear.PID)
+        return self.update(sickgear.PID, overlay=overlay)
 
-    def pull_request_checkout(self, branch):
+    def pull_request_checkout(self, branch, overlay=None):
         pull_request = branch
         branch = branch.split(':')[1]
         fetched = sickgear.update_software_scheduler.action.fetch(pull_request)
         if fetched:
             sickgear.BRANCH = branch
             ui.notifications.message('Checking out branch: ', branch)
-            return self.update(sickgear.PID)
+            return self.update(sickgear.PID, overlay=overlay)
+        elif overlay:
+            self.set_header('Content-Type', 'application/json')
+            return json_dumps({'restart': 'refused', 'reason': 'The pull request was not fetched, the log says why'})
         else:
             self.redirect('/home/')
 

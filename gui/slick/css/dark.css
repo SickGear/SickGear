@@ -1994,3 +1994,7 @@ select[size] option:checked{
 	--log-snatch-on:#10301a;
 	--log-btn-bg:#24382a
 }
+
+:root{
+	--restart-overlay-bg:rgba(0, 0, 0, 0.55)
+}

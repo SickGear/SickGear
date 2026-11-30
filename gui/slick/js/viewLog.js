@@ -10,6 +10,8 @@ $(function(){
 	var pane$ = $('#log-pane'), pane = pane$[0];
 	if (!pane)
 		return;
+	// a restart from the menu does not load this page again, it reconnects and catches up by itself
+	$.SickGear.restartKeepsPage = !0;
 	var cap = 3000, follow = !0, fresh = 0, source = null, thread = '', jumped = {},
 		streamBroke = !1, liveAtBreak = !1, brokeAt = 0,
 		find = {text: '', only: !1, hits: [], at: -1},

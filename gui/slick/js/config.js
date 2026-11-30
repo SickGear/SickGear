@@ -407,12 +407,13 @@ $(document).ready(function () {
 		}
 	});
 
+	// a checkout updates SickGear and restarts it, the page stays under the overlay
 	$('#branch-checkout').click(function () {
-		window.location.href = sbRoot + '/home/branch-checkout?branch=' + $('#branchVersion').val();
+		restartOverlay(sbRoot + '/home/branch-checkout?branch=' + $('#branchVersion').val(), !0);
 	});
 
 	$('#pull-request-checkout').click(function () {
-		window.location.href = sbRoot + '/home/pull-request-checkout?branch=' + $('#pullRequestVersion').val();
+		restartOverlay(sbRoot + '/home/pull-request-checkout?branch=' + $('#pullRequestVersion').val(), !0);
 	});
 
 	fetch_branches();
@@ -432,7 +433,8 @@ function config_success(response) {
 	if ('reload' === response) {
 		$.hardReload();
 	} else if ('restart' === response) {
-		window.location.href = sbRoot + $('a.restart').attr('href')
+		// a change saved that needs a restart, the page stays under the overlay
+		restartOverlay($('a.restart').attr('href'));
 	}
 	$('.config_submitter').each(function () {
 		$(this).removeAttr('disabled');
