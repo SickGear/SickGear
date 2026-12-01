@@ -52,6 +52,31 @@ class RestartModeTests(unittest.TestCase):
         self.assertIn('restart', routes)
         self.assertNotIn('restart_overlay', routes)
         self.assertNotIn('restart_mode', routes)
+        self.assertNotIn('page_before', routes)
+
+
+class PageBeforeTests(unittest.TestCase):
+
+    @staticmethod
+    def _page_before(referer, host='127.0.0.1:7081', web_root=''):
+        handler = mock.Mock()
+        handler.request.host = host
+        handler.request.headers = {'Referer': referer} if None is not referer else {}
+        with mock.patch.object(sickgear, 'WEB_ROOT', web_root):
+            return Home.page_before(handler, '/home/')
+
+    def test_back_to_the_page(self):
+        # an action of the menu goes back to the page it was used on, with its query
+        self.assertEqual('/history/', self._page_before('http://127.0.0.1:7081/history/'))
+        self.assertEqual('/home/view-show?tvid_prodid=1:423901',
+                         self._page_before('http://127.0.0.1:7081/home/view-show?tvid_prodid=1:423901'))
+        self.assertEqual('/sg/history/', self._page_before('http://127.0.0.1:7081/sg/history/', web_root='/sg'))
+
+    def test_home_when_not_this_sickgear(self):
+        # no referer, another site, or a page outside the web root goes home, never elsewhere
+        self.assertEqual('/home/', self._page_before(None))
+        self.assertEqual('/home/', self._page_before('http://example.com/history/'))
+        self.assertEqual('/home/', self._page_before('http://127.0.0.1:7081/other/', web_root='/sg'))
 
 
 if '__main__' == __name__:

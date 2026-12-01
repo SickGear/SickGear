@@ -2303,7 +2303,20 @@ class Home(MainHandler):
         if sickgear.update_packages_scheduler.action.check_for_new_version(force=True):
             logger.log('Forced package version check found results')
 
-        self.redirect('/home/')
+        self.redirect(self.page_before('/home/'))
+
+    @private_call
+    def page_before(self, default):
+        # type: (AnyStr) -> AnyStr
+        """
+        the page the browser came from, to go back to after an action of the menu
+        :param default: the page when the browser does not say, or came from elsewhere
+        :return: path and query of the page, of this SickGear only, as the host of the referer is not used
+        """
+        referer = urlparse(self.request.headers.get('Referer') or '')
+        if referer.netloc != self.request.host or not referer.path.startswith(sickgear.WEB_ROOT + '/'):
+            return default
+        return referer.path + ('?' + referer.query if referer.query else '')
 
     def view_changes(self):
 
@@ -2487,7 +2500,7 @@ class Home(MainHandler):
             self.set_header('Content-Type', 'application/json')
             return json_dumps({'restart': 'refused', 'reason': 'The pull request was not fetched, the log says why'})
         else:
-            self.redirect('/home/')
+            self.redirect(self.page_before('/config/general/'))
 
     # noinspection PyUnusedLocal
     @private_call
@@ -3572,7 +3585,7 @@ class Home(MainHandler):
             ui.notifications.message(f'Library update command sent to Emby host(s): {sickgear.EMBY_HOST}')
         else:
             ui.notifications.error(f'Unable to contact one or more Emby host(s): {sickgear.EMBY_HOST}')
-        self.redirect('/home/')
+        self.redirect(self.page_before('/home/'))
 
     def update_kodi(self, show_name=None):
 
@@ -3587,7 +3600,7 @@ class Home(MainHandler):
             ui.notifications.message(f'Library update command sent to Kodi host(s): {host}')
         else:
             ui.notifications.error(f'Unable to contact one or more Kodi host(s): {host}')
-        self.redirect('/home/')
+        self.redirect(self.page_before('/home/'))
 
     def update_plex(self):
         result = notifiers.NotifierFactory().get('PLEX').update_library()
@@ -3597,7 +3610,7 @@ class Home(MainHandler):
                 'Plex Media Server host(s): ' + sickgear.PLEX_SERVER_HOST.replace(',', ', '))
         else:
             ui.notifications.error('Unable to contact', 'Plex Media Server host(s): ' + result)
-        self.redirect('/home/')
+        self.redirect(self.page_before('/home/'))
 
     def set_show_status(self, tvid_prodid=None, eps=None, status=None, direct=False):
 
