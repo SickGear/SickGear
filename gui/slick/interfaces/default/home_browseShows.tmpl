@@ -23,7 +23,6 @@
 #set sg_root = $getVar('sbRoot', WEB_ROOT)
 ##
 #import os.path
-#set global $inc_ofi = True
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_top.tmpl')
 <script src="$sbRoot/js/cast.js?v=$sbPID"></script>
 
@@ -518,8 +517,6 @@ $(function() {
 			filter: iso_filter_func
 		});
 	});
-
-	objectFitImages();
 
 	$('#person .person-bg').each(function(i, oImage){
 		removeImageBackground(oImage);

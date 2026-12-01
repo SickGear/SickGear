@@ -85,8 +85,6 @@ var addQTip = (function(){
 });
 
 $(function() {
-	objectFitImages();
-
 	$('#person .cast-bg, #character .cast-bg').each(function(i, oImage){
 		removeImageBackground(oImage);
 	});
