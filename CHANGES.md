@@ -13,6 +13,7 @@
 * Remove numeric 1.2.6, nothing uses it
 * Remove jQuery cookieJar and jQuery JSON 2.6.0, nothing uses them
 * Remove object-fit-images 3.2.4, all current browsers support object-fit
+* Remove jQuery selectboxes 2.2.6, the provider lists add and remove entries with plain jQuery
 * Update vanilla-lazyload 3.0.0 (d7c1a3c) to 8.17.0 (9f4a1a0)
 * Fix a show that uses scene numbering gets too few newznab results per season search, a busy season can miss a release
 * Change log no debug line per episode for its status check and file name pattern in a show update, 6,500 a night
