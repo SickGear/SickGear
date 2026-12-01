@@ -190,6 +190,26 @@ span.skipped, .status-badge.skipped{
 	background-color:#7a4a05
 }
 
+/* the header of a dialog, plain blue, green for Restart and red for Shutdown, a dark fill of its colour with light text
+   tinted to it, as the status rows */
+.modal-header{
+	background-color:var(--ng-blue)
+}
+
+.modal-header .close{
+	background-color:var(--ng-blue-dark)
+}
+
+.modal-dialog.green .modal-header{
+	background-color:var(--ng-good);
+	color:var(--ng-good-text)
+}
+
+.modal-dialog.red .modal-header{
+	background-color:var(--ng-wanted);
+	color:var(--ng-wanted-text)
+}
+
 /* a chosen quality button has white text on the blue */
 .btn-inverse.active{
 	color:#fff

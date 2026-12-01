@@ -61,6 +61,7 @@
 * Change view-log find to reach matches past the loaded lines, and add links, keys and a live or paused pill
 * Fix view-log taking 10 s or more to go live again after a restart or update, the page now tries every 2 s
 * Fix a restart following a config port that the command line --port overrides, the page waited on the wrong port
+* Change NoGlare dialog headers to a dark fill of their colour with tinted text, the Restart green read 4:1
 
 
 ### 3.37.4 (2026-11-30 10:20:00 UTC)
