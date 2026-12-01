@@ -387,8 +387,24 @@ class WebAPICase(test.SickbeardTestDBCase):
                                            f' - data season dict{msg}')
                     self._check_episode_data(data['data'][f'{season}'][f'{cur_ep}'], webapi.CMD_SickGearShowSeasons)
 
+    @staticmethod
+    def _date_episodes_for_today():
+        # the test episodes are dated as the module loaded, a run past midnight moves them on by the days passed
+        global today
+        days = datetime.date.today().toordinal() - today.toordinal()
+        if days:
+            with db.DBConnection() as my_db:
+                my_db.action('UPDATE tv_episodes SET airdate = airdate + ? WHERE 1 < airdate', [days])
+            today += datetime.timedelta(days=days)
+
     def test_coming_episodes(self):
-        data = self._request_from_api(webapi.CMD_SickGearComingEpisodes)
+        data = None
+        for _ in range(2):
+            self._date_episodes_for_today()
+            data = self._request_from_api(webapi.CMD_SickGearComingEpisodes)
+            # midnight between the dating and the request, date and request again
+            if datetime.date.today() == today:
+                break
         self._check_success_base_response(data, webapi.CMD_SickGearComingEpisodes)
         r, msg = self._check_types(data['data'], [('later', list), ('missed', list), ('soon', list), ('today', list)])
         self.assertTrue(r, msg=f'Failed command: '
