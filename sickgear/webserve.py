@@ -5897,7 +5897,8 @@ class AddShows(Home):
         return "".join(char if char.isalnum() or '%' == char  else "%{0:0>2x}".format(ord(char))
                        for char in url_quote(class_name, safe='')).replace('%', '_')
 
-    def _make_tag_classes(self,cur_show_info, incl_person=True):
+    @classmethod
+    def _make_tag_classes(cls, cur_show_info, incl_person=True):
         # type: (TVInfoShow) -> Tuple[str,set]
         class_list = set()
         if incl_person:
@@ -5926,13 +5927,13 @@ class AddShows(Home):
         if not languages:
             languages = {f'tag-language-UNKNOWN'}
         class_list.update(languages)
-        networks = {f'tag-networks-{self._encode_class_name(c)}' for c in cur_show_info.networks or
+        networks = {f'tag-networks-{cls._encode_class_name(c)}' for c in cur_show_info.networks or
                     (cur_show_info.network and [cur_show_info.network]) or []}
         if not networks:
             networks = {f'tag-networks-UNKNOWN'}
         class_list.update(networks)
         if cur_show_info.contentrating:
-            content_rating = {f'tag-content_rating-{self._encode_class_name(cur_show_info.contentrating)}'}
+            content_rating = {f'tag-content_rating-{cls._encode_class_name(cur_show_info.contentrating)}'}
         else:
             content_rating = {f'tag-content_rating-UNKNOWN'}
         class_list.update(content_rating)
@@ -6185,8 +6186,9 @@ class AddShows(Home):
             f'Most {action}ed at Trakt during the last {desc}',
             mode=f'{action}ed{ext}', period=f'{cycle}ly')
 
+    @classmethod
     @private_call
-    def get_trakt_data(self, api_method, **kwargs):
+    def get_trakt_data(cls, api_method, **kwargs):
 
         mode = kwargs.get('mode', '')
         items, filtered = ([], [])
@@ -6278,16 +6280,16 @@ class AddShows(Home):
             try:
                 ord_premiered, str_premiered, started_past, oldest_dt, newest_dt, oldest, newest, \
                     ok_returning, ord_returning, str_returning, return_past \
-                    = self.sanitise_dates(cur_show_info.firstaired, oldest_dt, newest_dt, oldest, newest, episode_info)
+                    = cls.sanitise_dates(cur_show_info.firstaired, oldest_dt, newest_dt, oldest, newest, episode_info)
                 if 'returning' == mode and not ok_returning:
                     continue
 
-                image = self._make_cache_image_url(tvid, cur_show_info)
+                image = cls._make_cache_image_url(tvid, cur_show_info)
                 images = {} if not image else dict(poster=dict(thumb=image))
 
                 content_rating = cur_show_info.contentrating
 
-                tag_classes, class_list = self._make_tag_classes(cur_show_info, bool(p_ref))
+                tag_classes, class_list = cls._make_tag_classes(cur_show_info, bool(p_ref))
                 all_classes.update(class_list)
                 filtered.append(dict(
                     tag_classes=tag_classes,
@@ -6299,13 +6301,13 @@ class AddShows(Home):
                     started_past=started_past,  # air time not yet available 16.11.2015
                     return_past=return_past,
                     episode_number=episode_info.episodenumber,
-                    episode_overview=self.clean_overview(episode_info),
+                    episode_overview=cls.clean_overview(episode_info),
                     episode_season=getattr(episode_info.season, 'number', 1),
                     genres=(', '.join(['%s' % v for v in cur_show_info.genre_list])),
                     ids=cur_show_info.ids.__dict__,
                     images=images,
                     network=network_name,
-                    overview=self.clean_overview(cur_show_info, (250, None)[bool(p_ref)]),
+                    overview=cls.clean_overview(cur_show_info, (250, None)[bool(p_ref)]),
                     rating=0 < (cur_show_info.rating or 0) and
                            ('%.2f' % (cur_show_info.rating * 10)).replace('.00', '') or 0,
                     title=(cur_show_info.seriesname or '').strip(),
@@ -6323,7 +6325,7 @@ class AddShows(Home):
                     filtered[-1].update(dict(
                         p_name=p_item.name,
                         p_ref=p_ref,
-                        p_chars=self._make_char_person_list(cur_show_info)
+                        p_chars=cls._make_char_person_list(cur_show_info)
                     ))
             except (BaseException, Exception):
                 pass

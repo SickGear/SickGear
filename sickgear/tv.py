@@ -3861,12 +3861,12 @@ class TVShow(TVShowBase):
             try:
                 wq = getattr(self.sxe_ep_obj.get(season, {}).get(episode, {}), 'wanted_quality', None)
                 if None is wq and episode in self.unwanted_sxe.get(season, ()):
-                    logger.debug('None of the conditions were met,'
-                                 ' ignoring found episode')
+                    logger.debug('The episode status wants no quality, ignoring found episode')
                     return False
                 if None is not wq:
+                    ep_status = self.sxe_ep_obj[season][episode].status
                     if quality in wq:
-                        cur_status, cur_quality = Quality.split_composite_status(self.sxe_ep_obj[season][episode].status)
+                        cur_status, cur_quality = Quality.split_composite_status(ep_status)
                         if cur_status in (WANTED, UNAIRED, SKIPPED, FAILED):
                             logger.debug('Existing episode status is wanted/unaired/skipped/failed,'
                                          ' getting found episode')
@@ -3879,8 +3879,13 @@ class TVShow(TVShowBase):
                             logger.debug('Episode already exists but the found episode has better quality,'
                                          ' getting found episode')
                             return True
-                    logger.debug('None of the conditions were met,'
-                                 ' ignoring found episode')
+                    # the status, not the quality setting of the show, is why a quality of the show is refused
+                    if quality in wq:
+                        why = 'has this or a better quality'
+                    else:
+                        why = 'wants %s' % (', '.join([Quality.qualityStrings[x] for x in wq])
+                                            or 'no quality, e.g. it has a quality of the show that is not upgraded')
+                    logger.debug(f'The episode status {statusStrings[ep_status]} {why}, ignoring found episode')
                     return False
             except (BaseException, Exception):
                 pass
