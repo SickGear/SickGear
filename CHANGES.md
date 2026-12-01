@@ -2,6 +2,7 @@
 
 * Fix qBittorrent after 5.1.4 logging it could not set the label of a new torrent, when the label was set
 * Fix a release name dated a day no episode aired taken as a season pack, one episode was snatched for a season
+* Fix a private provider making a name with only the air date of a title with SxxEyy, an edition date matched no episode
 
 
 ### 3.37.4 (2026-11-30 10:20:00 UTC)

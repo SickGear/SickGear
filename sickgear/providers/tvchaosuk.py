@@ -140,7 +140,10 @@ class TVChaosUKProvider(generic.TorrentProvider):
                             continue
 
                         try:
-                            titles = self.regulate_title(title, mode, search_string)
+                            # a show numbered by season and episode is found by its SxxEyy, not an air date
+                            dated_names = (mode not in ('Season', 'Episode') or not self.show_obj
+                                           or self.show_obj.air_by_date or self.show_obj.is_sports)
+                            titles = self.regulate_title(title, mode, search_string, dated_names)
                             if download_url and titles:
                                 for title in titles:
                                     items[mode].append((title, download_url, seeders, self._bytesizer(size)))
@@ -167,7 +170,7 @@ class TVChaosUKProvider(generic.TorrentProvider):
         return results
 
     @staticmethod
-    def regulate_title(title, mode='-', search_string=''):
+    def regulate_title(title, mode='-', search_string='', dated_names=True):
 
         # keep a starred proper or repack, drop uploader notes e.g. *Note*, * NOTE, **SEE LISTING**, @ *https://...*
         title = re.sub(r'(?i)\*+\s*(proper|repack)\s*\*+', r'\1', title)
@@ -295,7 +298,7 @@ class TVChaosUKProvider(generic.TorrentProvider):
 
             try:
                 sxxexx_r = r'(?i)S\d\d+E\d\d+'
-                if dnew and re.search(sxxexx_r, title):
+                if dated_names and dnew and re.search(sxxexx_r, title):
                     titles += [re.sub(sxxexx_r, dnew, re.sub(rf'[_.\-\s]?{dnew}', '', title))]
             except (BaseException, Exception):
                 pass
