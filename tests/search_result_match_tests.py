@@ -7,7 +7,8 @@ from unittest import mock
 sys.path.insert(1, abspath(join(dirname(__file__), '..')))
 sys.path.insert(1, abspath(join(dirname(__file__), '..', 'lib')))
 
-from sickgear.common import Quality, SEASON_RESULT
+from sickgear import tv
+from sickgear.common import Quality, DOWNLOADED, SEASON_RESULT
 from sickgear.name_parser.parser import ParseResult
 from sickgear.providers import generic
 from sickgear.providers.generic import TorrentProvider
@@ -52,6 +53,35 @@ class DatedResultTests(unittest.TestCase):
         title = 'QI.XL.S24E01.2026-11-03.1080p.HDTV.HEVC-nogrp'
         results = self._results({title: self._parsed(title, season=24, episodes=[1])})
         self.assertEqual([1], list(results))
+
+
+class NotWantedLogTests(unittest.TestCase):
+    """ the log says the episode status refused a quality of the show, it read as if the show did not want it """
+
+    def _log(self, ep_status, wanted, quality, unwanted=False):
+        ep_obj = mock.Mock(status=ep_status, wanted_quality=wanted)
+        show_obj = mock.Mock(sxe_ep_obj={} if unwanted else {24: {1: ep_obj}}, unwanted_sxe={24: {1}})
+        with mock.patch.object(tv, 'logger') as log:
+            self.assertFalse(tv.TVShow.want_episode(show_obj, 24, 1, quality))
+        return log.debug.call_args_list[-1][0][0]
+
+    def test_downloaded_with_no_upgrade(self):
+        self.assertEqual('The episode status Downloaded (SD TV) wants no quality, e.g. it has a quality of the show'
+                         ' that is not upgraded, ignoring found episode',
+                         self._log(Quality.composite_status(DOWNLOADED, Quality.SDTV), [], Quality.FULLHDTV))
+
+    def test_wanted_qualities_are_named(self):
+        self.assertEqual('The episode status Downloaded (SD TV) wants HD TV, ignoring found episode',
+                         self._log(Quality.composite_status(DOWNLOADED, Quality.SDTV), [Quality.HDTV],
+                                   Quality.FULLHDTV))
+
+    def test_quality_already_had(self):
+        self.assertEqual('The episode status Downloaded (HD TV) has this or a better quality, ignoring found episode',
+                         self._log(Quality.composite_status(DOWNLOADED, Quality.HDTV), [Quality.HDTV], Quality.HDTV))
+
+    def test_episode_not_loaded(self):
+        self.assertEqual('The episode status wants no quality, ignoring found episode',
+                         self._log(None, None, Quality.FULLHDTV, unwanted=True))
 
 
 if '__main__' == __name__:

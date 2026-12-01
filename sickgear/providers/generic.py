@@ -1486,7 +1486,7 @@ class GenericProvider(object):
                 multi_ep = 1 < len(episode_numbers)
 
             if not want_ep:
-                logger.debug(f'Ignoring result {title} because we don\'t want an episode that is'
+                logger.debug(f'Ignoring result {title}, episode {season_number}x{epNo} is not wanted at'
                              f' {Quality.qualityStrings[quality]}')
                 continue
 
