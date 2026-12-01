@@ -33,8 +33,8 @@
 ## and what the event index covers
 <div id="log-bar" role="toolbar" aria-label="Log view">
 	<span class="log-bar-group log-bar-live">
-		<button type="button" class="btn btn-xs" id="log-follow" aria-pressed="true" title="pause or follow new lines">Pause</button>
-		<button type="button" class="btn btn-xs" id="log-wrap" aria-pressed="false" title="wrap long lines, or scroll sideways">Wrap</button>
+		<button type="button" class="btn btn-xs" id="log-follow" title="pause or follow new lines">Pause</button>
+		<button type="button" class="btn btn-xs" id="log-wrap" title="wrap long lines, or scroll sideways">Wrap</button>
 		<button type="button" class="btn btn-xs" id="log-keys-hint" aria-label="Keys of this page" title="keys: / find, Enter next match, Shift+Enter the one before, [ ] step events, Ctrl+↑ start of the log, Ctrl+↓ or End live, Esc clear">?</button>
 		<button type="button" class="btn btn-xs" id="log-more" aria-expanded="false" title="more: the source of the lines, the keys, the download and the FAQ">More</button>
 	</span>
@@ -57,15 +57,15 @@
 			<option value="$reverseNames[$level]"#if $log_level == $reverseNames[$level]# selected="selected" class="selected"#end if#>$level_text</option>
 #end for
 		</select>
-		<span class="log-bar-events" title="pick downloads, processings, notifications or failures to see only their lines, from the search to the last message">
+		<span class="log-bar-events" title="pick downloads, post-processing, notifications or failures to see only their lines, from the search to the last message">
 			<select id="log-event" multiple aria-label="Events to show"></select>
 		</span>
 	</span>
 	<span class="log-bar-group log-bar-extra log-more">
 		<select id="log-source" class="form-control input-sm" aria-label="Source of the lines" title="show the lines of one part of SickGear, as a search or the processing of files"></select>
-		<span class="log-keys grey-text" tabindex="-1">keys: / find, [ ] step, Ctrl+↑ start, Ctrl+↓ or End live, Esc clear</span>
+		<span class="log-keys grey-text" tabindex="-1" role="note" aria-label="Keys of this page">keys: / find, Enter next match, Shift+Enter the one before, [ ] step, Ctrl+↑ start, Ctrl+↓ or End live, Esc clear</span>
 		<a class="btn btn-xs" id="log-download" href="$sbRoot/events/download-log/" title="the whole of today's log file">Download</a>
-		<a class="log-faq" href="https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found" title="the question asked most">Episode not found / Snatch failed</a>
+		<a class="log-faq" href="https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found" title="the question asked most">FAQ: why an episode is not found or a snatch failed</a>
 	</span>
 	<span class="log-bar-break" aria-hidden="true"></span>
 	<span class="log-bar-group log-bar-jumps">
@@ -80,8 +80,8 @@
 		<span id="log-fresh" class="grey-text"></span>
 		<button type="button" class="btn btn-xs" id="log-retry" hidden>Retry</button>
 	</span>
-	<span id="log-related" class="log-bar-group" aria-live="polite" hidden>
-		<span><span class="log-wide">Showing only: </span><span id="log-related-text"></span></span>
+	<span id="log-related" class="log-bar-group" hidden>
+		<span aria-live="polite"><span class="log-wide">Showing only: </span><span id="log-related-text"></span></span>
 		<button type="button" class="btn btn-xs" id="log-related-older" title="load the lines before these" hidden>Older<span class="log-wide"> lines</span></button>
 		<button type="button" class="btn btn-xs" id="log-related-lower" title="show the lines of every level" hidden>All levels</button>
 		<button type="button" class="btn btn-xs" id="log-related-clear">Show all<span class="log-wide"> lines</span></button>

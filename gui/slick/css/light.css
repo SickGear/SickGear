@@ -58,6 +58,15 @@ pre .log-stop{
 	background-color:rgba(183, 184, 44, 0.16)
 }
 
+/* the x of a pick in the events box and the hint of the find box, 4.5:1 or more, they were 2.2:1 and 2.9:1 */
+#log-bar .log-bar-events .select2-selection__choice__remove{
+	color:#555
+}
+
+#log-bar #log-find::placeholder{
+	color:#6b6b6b
+}
+
 .yes-no.is-yes{
 	color:#2a6e1f
 }
