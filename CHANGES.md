@@ -11,6 +11,7 @@
 * Update plotly.js 1.34.0 (dc73a48) to 1.58.5 (23fb7fa) basic bundle
 * Update packaging 26.2 (84a87ee) to 26.4 (19a13d0)
 * Remove numeric 1.2.6, nothing uses it
+* Remove jQuery cookieJar and jQuery JSON 2.6.0, nothing uses them
 * Update vanilla-lazyload 3.0.0 (d7c1a3c) to 8.17.0 (9f4a1a0)
 * Fix a show that uses scene numbering gets too few newznab results per season search, a busy season can miss a release
 * Change log no debug line per episode for its status check and file name pattern in a show update, 6,500 a night
