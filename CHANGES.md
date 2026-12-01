@@ -6,6 +6,7 @@
 * Change the search log to say an episode status refused a quality, not that the show does not want the quality
 * Change a private provider to search by show id, then by the fewest show names if no id finds it, 6 searches were 1
 * Fix the API failing on a show with 2160p UHD BluRay quality, and accept uhd4kbluray as an API quality
+* Fix the API Trakt browse command sg.shows.browsetrakt failing on every call
 
 
 ### 3.37.4 (2026-11-30 10:20:00 UTC)
