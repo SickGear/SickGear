@@ -1,4 +1,9 @@
-﻿### 3.37.4 (2026-11-30 10:20:00 UTC)
+﻿### 3.37.5 (2026-xx-xx xx:xx:00 UTC)
+
+* Fix qBittorrent after 5.1.4 logging it could not set the label of a new torrent, when the label was set
+
+
+### 3.37.4 (2026-11-30 10:20:00 UTC)
 
 * Fix the History select shows 100 after it loads 250, 500 or all items
 

@@ -375,21 +375,22 @@ class QbittorrentAPI(GenericClient):
         task_stamp = SGDatetime.timestamp_near()
         response = self._client_request(('torrents/add', f'command/{cmd}')[not self.api_ns], **kwargs)
 
-        if True is response:
-            for s in (1, 3, 5, 10, 15, 30, 60):
-                if list(filter(lambda t: task_stamp <= t['addition_date'], self._tinf(data.hash))):
-                    return data.hash
-                time.sleep(s)
-            return True
-        elif self.api_json:
+        added_id = None
+        if True is not response:
+            if not self.api_json:
+                return
             try:
-                data = json_loads(response)
-                #logger.log(f'qB torrents/add: {data} {type(data)}')
                 #  e.g. '{"added_torrent_ids":["0533792df26431e4ba2cf5f40a9b7af122dbe22f"],"failure_count":0,"pending_count":0,"success_count":1}'
-                return data["added_torrent_ids"][0] # hash
+                added_id = json_loads(response)['added_torrent_ids'][0]
             except (BaseException, Exception):
-                pass
-            
+                return
+
+        # qB lists a new task a little after the add, setting its label or pause needs the task listed
+        for s in (1, 3, 5, 10, 15, 30, 60):
+            if list(filter(lambda t: task_stamp <= t['addition_date'], self._tinf(added_id or data.hash))):
+                return added_id or data.hash
+            time.sleep(s)
+        return added_id or True
 
     def api_found(self):
 
