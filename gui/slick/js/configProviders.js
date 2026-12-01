@@ -55,7 +55,7 @@ $(document).ready(function(){
 		newznabProviders[id] = [isNative, [name, url, key, cat]];
 
 		if (!isNative){
-			$('#editANewznabProvider').addOption(id, name);
+			$('#editANewznabProvider').append(new Option(name, id, !1, !0));
 			$(this).populateNewznabSection();
 		}
 
@@ -77,7 +77,7 @@ $(document).ready(function(){
 
 		torrentRssProviders[id] = [name, url, cookies];
 
-		$('#editATorrentRssProvider').addOption(id, name);
+		$('#editATorrentRssProvider').append(new Option(name, id, !1, !0));
 		$(this).populateTorrentRssSection();
 
 		if (0 === $('#provider_order_list > #' + id).length){
@@ -107,7 +107,7 @@ $(document).ready(function(){
 
 	$.fn.deleteProvider = function(id){
 
-		$('#editANewznabProvider').removeOption(id);
+		$('#editANewznabProvider option').filter(function(){return id === this.value;}).remove();
 		delete newznabProviders[id];
 		$(this).populateNewznabSection();
 		$('li').remove('#' + id);
@@ -122,7 +122,7 @@ $(document).ready(function(){
 	};
 
 	$.fn.deleteTorrentRssProvider = function(id){
-		$('#editATorrentRssProvider').removeOption(id);
+		$('#editATorrentRssProvider option').filter(function(){return id === this.value;}).remove();
 		delete torrentRssProviders[id];
 		$(this).populateTorrentRssSection();
 		$('li').remove('#' + id);
