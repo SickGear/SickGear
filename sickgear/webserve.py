@@ -2392,10 +2392,33 @@ class Home(MainHandler):
             t.sg_listen_port = self.request.connection.stream.socket.getsockname()[1]
         except (BaseException, Exception):
             t.sg_listen_port = ''
+        # the page follows SickGear to the port it starts on, a port given at the command line is kept by a restart
+        t.sg_http_port = self.next_web_port()
 
         sickgear.restart(soft=False, update_pkg=bool(helpers.try_int(update_pkg)))
 
         return t.respond()
+
+    @private_call
+    @staticmethod
+    def next_web_port():
+        # type: (...) -> int
+        """
+        :return: the port of the next start, a port given at the command line, as a restart starts with the same
+        arguments, else the port of the config
+        """
+        args = sickgear.MY_ARGS or []
+        for n, cur_arg in enumerate(args):
+            value = None
+            if cur_arg in ('-p', '--port') and n + 1 < len(args):
+                value = args[n + 1]
+            elif cur_arg.startswith('--port='):
+                value = cur_arg[len('--port='):]
+            elif cur_arg.startswith('-p') and 2 < len(cur_arg):
+                value = cur_arg[2:]
+            if None is not value and value.isdigit():
+                return int(value)
+        return sickgear.WEB_PORT
 
     @private_call
     def restart_overlay(self, update_pkg=None):
@@ -2427,7 +2450,7 @@ class Home(MainHandler):
             ('80', '443')['https' == self.request.protocol])
         if browser_port != listen_port:
             listen_port = ''
-        if 'page' == self.restart_mode(listen_port, sickgear.WEB_PORT, 'https' == self.request.protocol,
+        if 'page' == self.restart_mode(listen_port, self.next_web_port(), 'https' == self.request.protocol,
                                        bool(sickgear.ENABLE_HTTPS)):
             return json_dumps({'restart': 'page'})
 

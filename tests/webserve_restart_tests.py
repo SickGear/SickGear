@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import tempfile
@@ -53,6 +54,52 @@ class RestartModeTests(unittest.TestCase):
         self.assertNotIn('restart_overlay', routes)
         self.assertNotIn('restart_mode', routes)
         self.assertNotIn('page_before', routes)
+        self.assertNotIn('next_web_port', routes)
+
+
+class RestartOverlayCheckTests(unittest.TestCase):
+
+    @staticmethod
+    def _check(blocking='', web_port=8081, enable_https=False, host='127.0.0.1:8081', protocol='http', listen=8081,
+               args=None):
+        handler = mock.Mock()
+        handler.request.host = host
+        handler.request.protocol = protocol
+        handler.request.connection.stream.socket.getsockname.return_value = ('0.0.0.0', listen)
+        handler.restart_mode = Home.restart_mode
+        handler.next_web_port = Home.next_web_port
+        with mock.patch.object(sickgear, 'WEB_PORT', web_port), \
+                mock.patch.object(sickgear, 'ENABLE_HTTPS', enable_https), \
+                mock.patch.object(sickgear, 'MY_ARGS', args or []), \
+                mock.patch.object(webserve.Scheduler, 'blocking_jobs', return_value=blocking):
+            return Home.restart_overlay_check(handler)
+
+    def test_port_given_at_the_command_line(self):
+        # a restart starts with the same arguments, the port of the config does not move SickGear, the overlay stays
+        self.assertEqual('', self._check(web_port=7098, listen=8081, args=['--port', '8081']))
+
+    def test_next_web_port(self):
+        for args, port in ((['--nolaunch'], 7098), (['--port', '7099'], 7099), (['--port=7099'], 7099),
+                           (['-p', '7099', '--nolaunch'], 7099), (['-p7099'], 7099), (['--pidfile', 'x'], 7098)):
+            with mock.patch.object(sickgear, 'WEB_PORT', 7098), mock.patch.object(sickgear, 'MY_ARGS', args):
+                self.assertEqual(port, Home.next_web_port(), args)
+
+    def test_goes_ahead(self):
+        self.assertEqual('', self._check())
+
+    def test_refused_by_a_job(self):
+        # a job that blocks a restart refuses it, with the job named, and the page says so in the overlay
+        self.assertEqual({'restart': 'refused', 'reason': 'Media processing'},
+                         json.loads(self._check(blocking='Media processing')))
+
+    def test_restart_page_for_a_new_address(self):
+        # a saved change of port or https moves SickGear, the restart page follows it to the new address
+        self.assertEqual({'restart': 'page'}, json.loads(self._check(web_port=8082)))
+        self.assertEqual({'restart': 'page'}, json.loads(self._check(enable_https=True)))
+
+    def test_overlay_through_a_proxy(self):
+        # a browser that came in at another port keeps its address, a change of the port does not move it
+        self.assertEqual('', self._check(web_port=8082, host='sg.example.com'))
 
 
 class PageBeforeTests(unittest.TestCase):
