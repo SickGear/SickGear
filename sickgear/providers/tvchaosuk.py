@@ -26,6 +26,8 @@ from . import generic
 from .. import logger
 from ..config import naming_ep_type
 from ..helpers import anon_url, try_int
+from ..indexers.indexer_config import TVINFO_IMDB, TVINFO_TMDB, TVINFO_TVDB
+from ..show_name_helpers import get_show_names_all_possible
 from browser_ua import get_ua
 from bs4_parser import BS4Parser
 from _23 import unquote_plus
@@ -81,15 +83,24 @@ class TVChaosUKProvider(generic.TorrentProvider):
         rc = dict([(k, re.compile(f'(?i){v}')) for (k, v) in {
             'info': r'/torrents?/(?P<tid>(?P<tid_num>\d{2,})[^"]*)', 'get': 'download',
             'free': r'^\s*(?:free|weekly\s+freeleech)\s*$'}.items()])
+        rc_id_search = re.compile(r'^\{(tvdb|tmdb|imdb):((?:tt)?\d+)\}\s*(.*)$')
         for mode in search_params:
+            found_details = set()  # details that an id search found, they need no search by a show name
             for search_string in search_params[mode]:
                 search_string = unquote_plus(search_string)
+                id_search = rc_id_search.findall(search_string)
+                detail = id_search and id_search[0][2]
+                if (detail and detail in found_details) or (not detail and any(
+                        search_string.endswith(f' {x}') for x in found_details)):
+                    continue
 
                 html = soup = tbl = None
                 # the site search page posts this form by xhr, the headers are as its page script sends them
                 post_data = {'_token': self._token, 'search': search_string, 'except': '', 'description': '',
                              'uploader': '', 'imdb': '', 'tvdb': '', 'view': 'list', 'tmdb': '', 'start_year': '',
                              'end_year': '', 'sorting': 'created_at', 'direction': 'desc', 'page': '0', 'qty': '50'}
+                if id_search:
+                    post_data.update({'search': detail, id_search[0][0]: id_search[0][1]})
                 headers = dict(self.headers, **{
                     'Accept': '*/*', 'Origin': self.url_base.rstrip('/'), 'X-Requested-With': 'XMLHttpRequest',
                     'X-Csrf-Token': '[object HTMLMetaElement]'})
@@ -140,7 +151,10 @@ class TVChaosUKProvider(generic.TorrentProvider):
                             continue
 
                         try:
-                            titles = self.regulate_title(title, mode, search_string)
+                            # a show numbered by season and episode is found by its SxxEyy, not an air date
+                            dated_names = (mode not in ('Season', 'Episode') or not self.show_obj
+                                           or self.show_obj.air_by_date or self.show_obj.is_sports)
+                            titles = self.regulate_title(title, mode, search_string, dated_names)
                             if download_url and titles:
                                 for title in titles:
                                     items[mode].append((title, download_url, seeders, self._bytesizer(size)))
@@ -158,6 +172,8 @@ class TVChaosUKProvider(generic.TorrentProvider):
 
                 self._log_search(mode, len(items[mode]) - cnt,
                                  (f'search string: {search_string.replace("%", "%%")}', self.name)['Cache' == mode])
+                if detail and len(items[mode]) > cnt:
+                    found_details.add(detail)
 
                 if mode in 'Season' and len(items[mode]):
                     break
@@ -167,7 +183,7 @@ class TVChaosUKProvider(generic.TorrentProvider):
         return results
 
     @staticmethod
-    def regulate_title(title, mode='-', search_string=''):
+    def regulate_title(title, mode='-', search_string='', dated_names=True):
 
         # keep a starred proper or repack, drop uploader notes e.g. *Note*, * NOTE, **SEE LISTING**, @ *https://...*
         title = re.sub(r'(?i)\*+\s*(proper|repack)\s*\*+', r'\1', title)
@@ -295,7 +311,7 @@ class TVChaosUKProvider(generic.TorrentProvider):
 
             try:
                 sxxexx_r = r'(?i)S\d\d+E\d\d+'
-                if dnew and re.search(sxxexx_r, title):
+                if dated_names and dnew and re.search(sxxexx_r, title):
                     titles += [re.sub(sxxexx_r, dnew, re.sub(rf'[_.\-\s]?{dnew}', '', title))]
             except (BaseException, Exception):
                 pass
@@ -359,6 +375,31 @@ class TVChaosUKProvider(generic.TorrentProvider):
                                    for (d, m, mf, y) in [(date.strftime(x) for x in ('%d', '%b', '%B', '%Y'))]][0]]),
                 ep_detail=(lambda e: [naming_ep_type[2] % e] + (
                     [], ['%(episodenumber)d of' % e])[1 == try_int(e.get('seasonnumber'))]), **kwargs)
+
+    def _build_search_strings(self, ep_detail, process_name=True, prefix='', season=-1):
+        """
+        the site finds a show by an id, so each detail is searched with an id of the show until one finds it, and by
+        show names only if none does; a name that has all the words of another name finds nothing more, it is left out
+        """
+        ep_detail = ([ep_detail], ep_detail)[isinstance(ep_detail, list)]
+        prefix = ([prefix], prefix)[isinstance(prefix, list)]
+        # tmdb first, a site of this kind takes the show details of an upload from tmdb
+        ids = [(k, try_int((self.show_obj.ids.get(tvid) or {}).get('id')))
+               for (k, tvid) in (('tmdb', TVINFO_TMDB), ('tvdb', TVINFO_TVDB), ('imdb', TVINFO_IMDB))]
+        # the site takes an imdb id as it is written at imdb e.g. tt0380136
+        ids = [(k, (v, f'tt{v:07d}')['imdb' == k]) for (k, v) in ids if 0 < v]
+        names = get_show_names_all_possible(self.show_obj, scenify=process_name and getattr(self, 'scene', True),
+                                            season=season)
+        words = [frozenset(re.findall(r'\w+', unquote_plus(n).lower())) for n in names]
+        names = [n for i, (n, w) in enumerate(zip(names, words))
+                 if not any(o < w or (o == w and j < i) for j, o in enumerate(words))]
+        crop = re.compile(r'([.\s])\1+')
+        search_params = []
+        for detail in ep_detail:
+            for x in prefix:
+                search_params += [crop.sub(r'\1', f'{{{k}:{v}}} {x}{detail}') for (k, v) in ids]
+                search_params += [crop.sub(r'\1', f'{name} {x}{detail}') for name in names]
+        return search_params
 
     def ui_string(self, key):
 

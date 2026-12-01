@@ -1415,7 +1415,11 @@ class GenericProvider(object):
             season_number = -1
             episode_numbers = []
             if not (parsed_show_obj.air_by_date or parsed_show_obj.is_sports):
-                if 'sponly' == search_mode:
+                if parse_result.is_air_by_date and not len(parse_result.episode_numbers):
+                    # an air date that no episode has, e.g. the date of a show edition, is no season pack
+                    logger.debug(f'The air date of the result {title} is not the air date of an episode, ignoring')
+                    add_cache_entry = True
+                elif 'sponly' == search_mode:
                     if len(parse_result.episode_numbers):
                         logger.debug(f'This is supposed to be a season pack search but the result {title}'
                                      f' is not a valid season pack, skipping it')
@@ -1482,7 +1486,7 @@ class GenericProvider(object):
                 multi_ep = 1 < len(episode_numbers)
 
             if not want_ep:
-                logger.debug(f'Ignoring result {title} because we don\'t want an episode that is'
+                logger.debug(f'Ignoring result {title}, episode {season_number}x{epNo} is not wanted at'
                              f' {Quality.qualityStrings[quality]}')
                 continue
 

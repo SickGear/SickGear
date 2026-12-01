@@ -222,7 +222,7 @@ def split_result(result):
         want_ep = True
         for ep_no in parse_result.episode_numbers:
             if not result.show_obj.want_episode(season, ep_no, result.quality):
-                logger.debug(f'Ignoring result {new_nzb} because we don\'t want an episode that is'
+                logger.debug(f'Ignoring result {new_nzb}, episode {season}x{ep_no} is not wanted at'
                              f' {Quality.qualityStrings[result.quality]}')
                 want_ep = False
                 break

@@ -93,6 +93,7 @@ quality_map = {'sdtv': Quality.SDTV,
                'hdbluray': Quality.HDBLURAY,
                'fullhdbluray': Quality.FULLHDBLURAY,
                'uhd4kweb': Quality.UHD4KWEB,
+               'uhd4kbluray': Quality.UHD4KBLURAY,
                'unknown': Quality.UNKNOWN}
 
 quality_map_inversed = {v: k for k, v in quality_map.items()}
