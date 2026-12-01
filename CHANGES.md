@@ -1,6 +1,7 @@
 ﻿### 3.37.5 (2026-xx-xx xx:xx:00 UTC)
 
 * Fix qBittorrent after 5.1.4 logging it could not set the label of a new torrent, when the label was set
+* Fix a release name dated a day no episode aired taken as a season pack, one episode was snatched for a season
 
 
 ### 3.37.4 (2026-11-30 10:20:00 UTC)
