@@ -8,7 +8,7 @@ import test_lib as test  # must be before import sickgear
 
 import sickgear
 from sickgear import notifiers, tvcache
-from sickgear.notifiers import plex
+from sickgear.notifiers import emby, plex
 
 
 class ProperListTest(test.SickbeardTestDBCase):
@@ -64,6 +64,28 @@ class LibraryFlushTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             notifiers.notify_update_library(None, flush_q=True)
         self.assertEqual([], sickgear.QUEUE_UPDATE_LIBRARY)
+
+
+class EmbyFolderTest(unittest.TestCase):
+    """a show with no folder goes by its TVDB id, a folder that is set is sent as is"""
+
+    def run_update(self, location):
+        n = emby.EmbyNotifier()
+
+        def request(*args, **kwargs):
+            n.response = dict(status_code=200, ok=True)
+
+        with mock.patch.object(n, '_check_config', return_value=(['h'], ['k'], '')), \
+                mock.patch.object(n, 'is_min_server_version', return_value=True), \
+                mock.patch.object(n, '_request', side_effect=request) as req:
+            n.update_library(show_obj=types.SimpleNamespace(ids={1: {'id': 5}}, _location=location, unique_name='A'))
+        return [(c.args[0], c.kwargs) for c in req.call_args_list]
+
+    def test_folder(self):
+        self.assertEqual('Library/Media/Updated', self.run_update('V:/tv/A')[0][0])
+
+    def test_no_folder(self):
+        self.assertEqual([('Library/Series/Updated', {'post_json': {'TvdbId': '5'}})], self.run_update(''))
 
 
 if '__main__' == __name__:

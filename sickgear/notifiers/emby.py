@@ -113,11 +113,14 @@ class EmbyNotifier(Notifier):
         total_success = True
         for i, cur_host in enumerate(hosts):
             endpoint = 'Series'
-            if None is not show_obj and self.is_min_server_version([4, 3, 0, 31], cur_host, keys[i]):
+            # a show with no folder goes by its TVDB id, an empty path would be a scan of all shows
+            if None is not show_obj and show_obj._location and \
+                    self.is_min_server_version([4, 3, 0, 31], cur_host, keys[i]):
                 endpoint = 'Media'
                 if 'data' in args:
                     del(args['data'])
-                media_file = show_obj.location
+                # the folder as set, a show whose folder is missing does not raise here
+                media_file = show_obj._location
                 # media_file = r'V:\Video\tv\The Chi\'
                 mode_to_log = f'media "{media_file}"'
                 args.update(dict(post_json={'Updates': [{'Path': media_file, 'UpdateType': ''}]}))
