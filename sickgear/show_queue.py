@@ -25,7 +25,7 @@ import exceptions_helper
 import sickgear
 from tvinfo_base.exceptions import *
 from exceptions_helper import ex
-from . import logger, ui, db, generic_queue, name_cache
+from . import logger, ui, db, generic_queue, name_cache, notifiers
 from .anime import AniGroupList
 from .common import SKIPPED, WANTED, UNAIRED, Quality, statusStrings
 from .helpers import should_delete_episode, find_show_by_id, split_word_str
@@ -1330,6 +1330,8 @@ class QueueItemRefresh(ShowQueueItem):
         if 'pausestatus_after' in self.kwargs and None is not self.kwargs['pausestatus_after']:
             self.show_obj.paused = self.kwargs['pausestatus_after']
             self.show_obj.save_to_db()
+        # a library update of an episode renamed here goes once for the show
+        notifiers.notify_update_library(None, flush_q=True)
         self.inProgress = False
 
 
@@ -1377,8 +1379,11 @@ class QueueItemRename(ShowQueueItem):
                 else:
                     ep_obj_rename_list.append(cur_ep_obj)
 
+        # the media servers are told of the renamed files, once for the show
         for cur_ep_obj in ep_obj_rename_list:
-            cur_ep_obj.rename()
+            if cur_ep_obj.rename():
+                notifiers.notify_update_library(cur_ep_obj, include_online=False)
+        notifiers.notify_update_library(None, flush_q=True)
 
         self.inProgress = False
 
@@ -1493,6 +1498,8 @@ class QueueItemUpdate(ShowQueueItem):
             logger.error(f'Unable to get info from {sickgear.TVInfoAPI(self.show_obj.tvid).name},'
                          f' the show info will not be refreshed: {ex(e)}')
             tvinfo_ep_list = None
+        # the library update of the episodes renamed in the load goes once for the show
+        notifiers.notify_update_library(None, flush_q=True)
 
         if None is tvinfo_ep_list:
             logger.error('No data returned from %s, unable to update episodes for show: %s' %

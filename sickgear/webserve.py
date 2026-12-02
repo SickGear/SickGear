@@ -3875,8 +3875,11 @@ class Home(MainHandler):
                     if ep_obj not in root_ep_obj.related_ep_obj:
                         root_ep_obj.related_ep_obj.append(ep_obj)
 
-                root_ep_obj.rename()
+                # the media servers are told of the renamed files, once for the show
+                if root_ep_obj.rename():
+                    notifiers.notify_update_library(root_ep_obj, include_online=False)
 
+        notifiers.notify_update_library(None, flush_q=True)
         self.redirect('/home/view-show?tvid_prodid=%s' % tvid_prodid)
 
     def search_episode(self, tvid_prodid=None, season=None, episode=None, retry=False, **kwargs):
@@ -9343,20 +9346,24 @@ class History(MainHandler):
                             removed += ['%s-%s-%s' % (cur_result['rowid'], k, v)
                                         for k, v in row_show_ids[cur_result['rowid']].items()]
 
-        updating = False
-        with db.DBConnection(row_type='dict') as sg_db:  # type: db.DBConnection
-            for epid, tvid_prodid_dict in deleted.items():
-                sql_result = sg_db.select('SELECT season, episode FROM [tv_episodes] WHERE `episode_id` = %s' % epid)
-                for cur_result in sql_result:
-                    show_obj = helpers.find_show_by_id(tvid_prodid_dict)
-                    ep_obj = show_obj.get_episode(cur_result['season'], cur_result['episode'])
-                    for n in filter(lambda x: x.name.lower() in ('emby', 'kodi', 'plex'),
-                                    notifiers.NotifierFactory().get_enabled()):
-                        if 'PLEX' == n.name:
-                            if updating:
-                                continue
-                            updating = True
-                        n.update_library(show_obj=show_obj, show_name=show_obj.name, ep_obj=ep_obj)
+        # the media servers update a show, or Plex the library sections of a folder, so each is told once for a show
+        # of the deleted files, Plex once for a parent folder of them
+        shows_deleted = {}
+        for tvid_prodid_dict in deleted.values():
+            show_obj = helpers.find_show_by_id(tvid_prodid_dict)
+            if show_obj:
+                shows_deleted.setdefault(show_obj.tvid_prodid, show_obj)
+        for n in filter(lambda x: x.name.lower() in ('emby', 'kodi', 'plex'),
+                        notifiers.NotifierFactory().get_enabled()):
+            folders = set()
+            for cur_show_obj in shows_deleted.values():
+                location = cur_show_obj._location or ''
+                if 'PLEX' == n.name:
+                    folder = os.path.normcase(os.path.dirname(os.path.normpath(location)))
+                    if folder in folders:
+                        continue
+                    folders.add(folder)
+                n.update_library(show_obj=cur_show_obj, show_name=cur_show_obj.name, location=location)
 
         for tvid_prodid_dict in refresh:
             try:
