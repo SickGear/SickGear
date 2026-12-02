@@ -7,6 +7,7 @@
 * Update jQuery UI 1.12.1 (c6f1735) to 1.13.3 (a9e8520)
 * Update Bootstrap 3.3.7 (0b9c4a4) to 3.4.1 (68b0d23)
 * Update tablesorter 2.28.5 (88d3e00) to 2.32.0 (1423f54)
+* Update Tornado Web Server 6.6.1 (fb0e3df) to 6.6.2 (c8cac7e)
 * Update moment 2.21.0 (7c4c091) to 2.31.0 (15b45d4)
 * Update plotly.js 1.34.0 (dc73a48) to 1.58.5 (23fb7fa) basic bundle
 * Update packaging 26.2 (84a87ee) to 26.4 (19a13d0)
