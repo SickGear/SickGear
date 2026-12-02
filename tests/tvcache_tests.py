@@ -50,5 +50,17 @@ class CacheLogTest(test.SickbeardTestDBCase):
         self.assertEqual(['Add to cache: [Show.S01E01.720p-GRP]'], logged)
 
 
+class TorrentSizeTest(unittest.TestCase):
+    """a torrent result gives its size, the fourth of its tuple, or -1 when it has none"""
+
+    def test_size(self):
+        from sickgear.providers.generic import TorrentProvider
+        get = TorrentProvider.get_size_uid
+        self.assertEqual((1234, None), get(None, ('t', 'u', 5, 1234)))
+        self.assertEqual((-1, None), get(None, ('t', 'u', 5, None)))
+        self.assertEqual((-1, None), get(None, ('t', 'u')))
+        self.assertEqual((99, None), get(None, {'title': 't', 'size': 99}))
+
+
 if '__main__' == __name__:
     unittest.main()

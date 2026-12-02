@@ -1470,7 +1470,8 @@ class GenericProvider(object):
             # add parsed result to cache for usage later on
             if add_cache_entry:
                 logger.debug(f'Adding item from search to cache: {title}')
-                ci = self.cache.add_cache_entry(title, url, parse_result=parse_result)
+                size = self.get_size_uid(item, **kwargs)[0]
+                ci = self.cache.add_cache_entry(title, url, parse_result=parse_result, size=(None, size)[0 < size])
                 if None is not ci:
                     sql_l.append(ci)
                 continue
@@ -1918,6 +1919,22 @@ class TorrentProvider(GenericProvider):
             # noinspection PyUnresolvedReferences
             name = item.title
         return Quality.scene_quality(name, anime)
+
+    def get_size_uid(self, item, **kwargs):
+        # type: (Union[Tuple, Dict, Any], Any) -> Tuple[int, None]
+        """
+        the size a torrent provider reads with a result, the fourth of its tuple (title, url, seeders, size), so the
+        failed check and the cache have it as for newznab
+
+        :param item: result
+        :return: size in bytes, or -1 when not known, and no uid
+        """
+        size = None
+        if isinstance(item, tuple) and 3 < len(item):
+            size = item[3]
+        elif isinstance(item, dict):
+            size = item.get('size')
+        return (size if isinstance(size, int) and 0 < size else -1), None
 
     @staticmethod
     def _reverse_quality(quality):

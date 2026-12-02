@@ -271,7 +271,7 @@ def pick_best_result(
         if not pass_show_wordlist_checks(cur_result.name, show_obj):
             continue
 
-        # a result with no size, as a cache row of a provider that gives none, is matched by its name at the provider
+        # a result with no size, as of a provider that gives none, is matched by its name at the provider
         cur_size = getattr(cur_result, 'size', None)
         cur_size = cur_size if isinstance(cur_size, int) and 0 < cur_size else None
         if sickgear.USE_FAILED_DOWNLOADS and failed_history.has_failed(

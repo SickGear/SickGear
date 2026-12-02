@@ -117,7 +117,11 @@ class TVCache(object):
             sql_l = []
             for item in data or []:
                 title, url = self._title_and_url(item)
-                ci = self.parse_item(title, url)
+                try:
+                    size = self.provider.get_size_uid(item)[0]
+                except (BaseException, Exception):
+                    size = -1
+                ci = self.parse_item(title, url, size=(None, size)[0 < size])
                 if None is not ci:
                     sql_l.append(ci)
 
@@ -158,13 +162,14 @@ class TVCache(object):
         """
         return url.replace('&amp;', '&')
 
-    def parse_item(self, title, url):
+    def parse_item(self, title, url, size=None):
         """
 
         :param title: title
         :type title: AnyStr
         :param url: url
         :type url: AnyStr
+        :param size: size in bytes, when the provider gives one
         :return:
         :rtype: None or List[AnyStr, List[Any]]
         """
@@ -172,7 +177,7 @@ class TVCache(object):
             title = self._translate_title(title)
             url = self._translate_link_url(url)
 
-            return self.add_cache_entry(title, url)
+            return self.add_cache_entry(title, url, size=size)
 
         logger.debug(f'Data returned from the {self.provider.name} feed is incomplete, this result is unusable')
 
