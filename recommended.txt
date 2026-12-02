@@ -9,11 +9,11 @@ cryptography <= 3.3.2; 'Darwin' == platform_system and 'x86_64' != platform_mach
 lxml >= 4.9.2; 'Windows' == platform_system
 lxml != 5.2.0, != 5.2.1; 'Windows' != platform_system
 orjson; 'Windows' == platform_system
-orjson; 'Linux' == platform_system and ('x86_64' == platform_machine or 'aarch64' == platform_machine or 'armv7l' == platform_machine)
+orjson; 'Linux' == platform_system and ('x86_64' == platform_machine or 'aarch64' == platform_machine or 'armv7l' == platform_machine or 'armv8l' == platform_machine)
 pip
 RapidFuzz < 4.0.0
 regex
 rtls; 'Windows' == platform_system or 'Darwin' == platform_system
-rtls; 'Linux' == platform_system and ('x86_64' == platform_machine or 'aarch64' == platform_machine or 'armv7l' == platform_machine)
+rtls; 'Linux' == platform_system and ('x86_64' == platform_machine or 'aarch64' == platform_machine or 'armv7l' == platform_machine or 'armv8l' == platform_machine)
 rtls; 'Linux' == platform_system and ('i686' == platform_machine or 'riscv64' == platform_machine)
 setuptools
