@@ -1140,8 +1140,11 @@ $(function(){
 			// live goes live again, unless the reader paused or scrolled since; its newest lines are drawn again, so a
 			// restart has its divider and the shutdown its band, as the lines that came by the stream have no marks
 			var again = streamBroke && liveAtBreak && view.live && !flow.on && userAt < brokeAt;
-			if (streamBroke)
+			if (streamBroke){
 				loadEvents(!0);
+				// an update offer the page was drawn with is asked again of the SickGear that is up now
+				refreshUpdateOffers();
+			}
 			streamBroke = liveAtBreak = !1;
 			if (again)
 				return reload();
