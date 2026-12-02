@@ -34,16 +34,22 @@ if False:
 
 
 class CacheDBConnection(db.DBConnection):
+    # the table is checked once a run, not at each connection, a cache update opens several
+    table_checked = False
+
     def __init__(self):
         db.DBConnection.__init__(self, 'cache.db')
 
         # Create the table if it's not already there
+        if CacheDBConnection.table_checked:
+            return
         try:
             if not self.has_table('lastUpdate'):
                 self.action('CREATE TABLE lastUpdate (provider TEXT, time NUMERIC)')
         except (BaseException, Exception) as e:
             if ex(e) != 'table lastUpdate already exists':
                 raise e
+        CacheDBConnection.table_checked = True
 
 
 class TVCache(object):
