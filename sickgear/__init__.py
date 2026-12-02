@@ -268,6 +268,10 @@ DEFAULT_WATCHEDSTATE_INTERVAL = 10
 MEDIAPROCESS_INTERVAL = DEFAULT_MEDIAPROCESS_INTERVAL
 BACKLOG_PERIOD = DEFAULT_BACKLOG_PERIOD
 BACKLOG_LIMITED_PERIOD = 7
+# days a release of a library show stays in the provider cache, for recent search to find when it is wanted later; 0
+# keeps only the latest feed
+SNATCH_CACHE_DAYS = 7
+MAX_SNATCH_CACHE_DAYS = 90
 RECENTSEARCH_INTERVAL = DEFAULT_RECENTSEARCH_INTERVAL
 
 RECENTSEARCH_STARTUP = False
@@ -679,7 +683,8 @@ def init_stage_1(console_logging):
         ENCRYPTION_VERSION, PROXY_SETTING, PROXY_INDEXERS, FILE_LOGGING_PRESET
     # Search Settings/Episode
     global DOWNLOAD_PROPERS, PROPERS_WEBDL_ONEGRP, WEBDL_TYPES, RECENTSEARCH_INTERVAL, \
-        BACKLOG_LIMITED_PERIOD, BACKLOG_NOFULL, BACKLOG_PERIOD, USENET_RETENTION, IGNORE_WORDS, REQUIRE_WORDS, \
+        BACKLOG_LIMITED_PERIOD, BACKLOG_NOFULL, BACKLOG_PERIOD, SNATCH_CACHE_DAYS, USENET_RETENTION, \
+        IGNORE_WORDS, REQUIRE_WORDS, \
         IGNORE_WORDS, IGNORE_WORDS_REGEX, REQUIRE_WORDS, REQUIRE_WORDS_REGEX, \
         ALLOW_HIGH_PRIORITY, SEARCH_UNAIRED, UNAIRED_RECENT_SEARCH_ONLY, FLARESOLVERR_HOST, DNS_RESOLVER, \
         PROVIDER_TUNNEL, PROVIDER_TUNNEL_USE, PROVIDER_TUNNEL_EXCLUDE, PROVIDER_TUNNEL_NOTICE_CLOSED
@@ -987,6 +992,7 @@ def init_stage_1(console_logging):
                                        check_setting_int(CFG, 'General', 'backlog_interval', DEFAULT_BACKLOG_PERIOD))
     BACKLOG_PERIOD = minimax(BACKLOG_PERIOD, DEFAULT_BACKLOG_PERIOD, MIN_BACKLOG_PERIOD, MAX_BACKLOG_PERIOD)
     BACKLOG_LIMITED_PERIOD = check_setting_int(CFG, 'General', 'backlog_limited_period', 7)
+    SNATCH_CACHE_DAYS = minimax(check_setting_int(CFG, 'General', 'snatch_cache_days', 7), 7, 0, MAX_SNATCH_CACHE_DAYS)
 
     SEARCH_UNAIRED = bool(check_setting_int(CFG, 'General', 'search_unaired', 0))
     UNAIRED_RECENT_SEARCH_ONLY = bool(check_setting_int(CFG, 'General', 'unaired_recent_search_only', 1))
@@ -1938,6 +1944,7 @@ def _save_config(force=False, **kwargs):
     new_config['General']['recentsearch_interval'] = int(RECENTSEARCH_INTERVAL)
     new_config['General']['backlog_period'] = int(BACKLOG_PERIOD)
     new_config['General']['backlog_limited_period'] = int(BACKLOG_LIMITED_PERIOD)
+    new_config['General']['snatch_cache_days'] = int(SNATCH_CACHE_DAYS)
     new_config['General']['download_propers'] = int(DOWNLOAD_PROPERS)
     new_config['General']['propers_webdl_onegrp'] = int(PROPERS_WEBDL_ONEGRP)
     new_config['General']['allow_high_priority'] = int(ALLOW_HIGH_PRIORITY)

@@ -18,6 +18,7 @@ import datetime
 import itertools
 import time
 
+import sickgear
 from exceptions_helper import AuthException, ex, MultipleShowObjectsException
 from . import db, helpers, logger, show_name_helpers
 from .classes import SearchResult
@@ -49,6 +50,11 @@ class CacheDBConnection(db.DBConnection):
         except (BaseException, Exception) as e:
             if ex(e) != 'table lastUpdate already exists':
                 raise e
+        # recent search reads the cache by provider and show, the snatch cache keeps many days of it; an index with no
+        # db version, so nothing is to roll back and an older version is not bothered by it
+        if self.has_table('provider_cache'):
+            self.action('CREATE INDEX IF NOT EXISTS idx_provider_cache_show'
+                        ' ON provider_cache (provider, indexer, indexerid, season)')
         CacheDBConnection.table_checked = True
 
 
@@ -61,6 +67,9 @@ class TVCache(object):
         self.update_iv = interval
         # the names in the cache before an update of it, a release still in the feed is not logged as added again
         self.names_before = set()
+        # the names kept in the cache through an update and their links, a release still in the feed is not parsed and
+        # added again; at a new link, as a repost or a feed that puts a token in its links, the row takes the new link
+        self.names_kept = {}
 
     @staticmethod
     def get_db():
@@ -69,15 +78,38 @@ class TVCache(object):
 
     def clear_cache(self, note_names=False):
         """
+        with the snatch cache on, only releases older than its days go, so an episode set wanted later is found in the
+        cache by recent search; with it off, the cache goes once the last search has used it
+
         :param note_names: an update of the cache notes the names in it first, a search that clears it does not, so the
         names a search adds are logged
         """
         with self.get_db() as sg_db:
             if note_names:
-                self.names_before = {r['name'] for r in sg_db.select(
-                    'SELECT name FROM provider_cache WHERE provider = ?', [self.providerID])}
-            if self.should_clear_cache():
+                rows = sg_db.select('SELECT name, url, time FROM provider_cache WHERE provider = ?', [self.providerID])
+                self.names_before = {r['name'] for r in rows}
+                self.names_kept = {}
+            keep_days = sickgear.SNATCH_CACHE_DAYS
+            if keep_days:
+                cutoff = int(time.time()) - keep_days * 86400
+                sg_db.action('DELETE FROM provider_cache WHERE provider = ? AND time < ?', [self.providerID, cutoff])
+                if note_names:
+                    self.names_kept = self.urls_of_names(r for r in rows if cutoff <= (r['time'] or 0))
+            elif self.should_clear_cache():
                 sg_db.action('DELETE FROM provider_cache WHERE provider = ?', [self.providerID])
+            elif note_names:
+                self.names_kept = self.urls_of_names(rows)
+
+    @staticmethod
+    def urls_of_names(rows):
+        # type: (Any) -> Dict[AnyStr, set]
+        """
+        :return: the links of each name of the rows
+        """
+        urls = {}
+        for cur_row in rows:
+            urls.setdefault(cur_row['name'], set()).add(cur_row['url'])
+        return urls
 
     def _title_and_url(self, item):
         """
@@ -134,8 +166,8 @@ class TVCache(object):
 
             # set updated as time the attempt to fetch data is
             self.set_last_update()
-            # a name of a search later, as a backlog, is logged however long it was in the feed
-            self.names_before = set()
+            # a name of a search later, as a backlog, is logged and added however long it was in the feed
+            self.names_before, self.names_kept = set(), {}
 
     def get_rss(self, url, **kwargs):
         return RSSFeeds(self.provider).get_feed(url, **kwargs)
@@ -282,6 +314,16 @@ class TVCache(object):
         :param tvid_prodid: tvid_prodid
         :return:
         """
+        # a release kept in the cache through this update is in it, no parse and add again
+        kept_urls = self.names_kept.get(name)
+        if kept_urls:
+            # a name kept at one link takes a new link, a link of another row stays as it is (OR IGNORE); a name kept at
+            # several links is left as it is
+            if url not in kept_urls and 1 == len(kept_urls):
+                return ['UPDATE OR IGNORE provider_cache SET url = ? WHERE provider = ? AND url = ?',
+                        [url, self.providerID, next(iter(kept_urls))]]
+            return
+
         # check if we passed in a parsed result or should we try and create one
         if not parse_result:
 
@@ -358,6 +400,10 @@ class TVCache(object):
         :param manual_search: manual search
         :return: found results or empty List
         """
+        # with the snatch cache on, its releases are for recent search, which reads them all each run; a search of a
+        # provider asks the provider, as when the cache went once used, and a release it once took is not taken again
+        if sickgear.SNATCH_CACHE_DAYS:
+            return []
         needed_eps = self.find_needed_episodes(episode, manual_search)
         if 0 != len(needed_eps):
             return needed_eps[episode]
@@ -390,6 +436,8 @@ class TVCache(object):
         """
         needed_eps = {}
         sql_l = []
+        # a release older than the days of the snatch cache is not read, though a feed that is down has not removed it
+        cutoff = sickgear.SNATCH_CACHE_DAYS and int(time.time()) - sickgear.SNATCH_CACHE_DAYS * 86400 or 0
 
         if type(ep_obj_list) != list:
             ep_obj_list = [ep_obj_list]
@@ -401,10 +449,11 @@ class TVCache(object):
                 + ' WHERE provider = ?'
                 + ' AND indexer = ? AND indexerid = ?'
                 + ' AND season = ? AND episodes LIKE ?'
-                + f' AND quality IN ({",".join([str(x) for x in ep_obj.wanted_quality])})',
+                + f' AND quality IN ({",".join([str(x) for x in ep_obj.wanted_quality])})'
+                + ' AND time >= ?',
                 [self.providerID,
                  ep_obj.show_obj.tvid, ep_obj.show_obj.prodid,
-                 ep_obj.season, f'%|{ep_obj.episode!s}|%']])
+                 ep_obj.season, f'%|{ep_obj.episode!s}|%', cutoff]])
         with self.get_db() as sg_db:
             sql_result = sg_db.mass_action(sql_l)
         if sql_result:

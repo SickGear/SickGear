@@ -1,9 +1,11 @@
+import time
 import types
 import unittest
 from unittest import mock
 
 import test_lib as test  # must be before import sickgear
 
+import sickgear
 from sickgear import tvcache
 
 
@@ -48,6 +50,100 @@ class CacheLogTest(test.SickbeardTestDBCase):
         self.cache.clear_cache()
         _, logged = self.add('Show.S01E01.720p-GRP')
         self.assertEqual(['Add to cache: [Show.S01E01.720p-GRP]'], logged)
+
+
+class SnatchCacheTest(test.SickbeardTestDBCase):
+    """with the snatch cache on, a release stays its days through updates and is not parsed again, an older one goes"""
+
+    def setUp(self):
+        super(SnatchCacheTest, self).setUp()
+        self.days = sickgear.SNATCH_CACHE_DAYS
+        self.cache = tvcache.TVCache(types.SimpleNamespace(get_id=lambda: 'p'))
+        now = int(time.time())
+        with self.cache.get_db() as sg_db:
+            for cur_name, cur_time in (('Show.S01E01.720p-GRP', now - 3600), ('Show.S01E02.720p-GRP', now - 9 * 86400)):
+                sg_db.action('INSERT INTO provider_cache (provider, name, season, episodes, indexerid, url, time)'
+                             ' VALUES (?,?,?,?,?,?,?)', ['p', cur_name, 1, '|1|', 1, cur_name, cur_time])
+
+    def tearDown(self):
+        sickgear.SNATCH_CACHE_DAYS = self.days
+        super(SnatchCacheTest, self).tearDown()
+
+    def names(self):
+        with self.cache.get_db() as sg_db:
+            return sorted(r['name'] for r in sg_db.select('SELECT name FROM provider_cache WHERE provider = ?', ['p']))
+
+    def test_keeps_its_days(self):
+        sickgear.SNATCH_CACHE_DAYS = 7
+        self.cache.clear_cache(note_names=True)
+        self.assertEqual(['Show.S01E01.720p-GRP'], self.names())
+        self.assertEqual({'Show.S01E01.720p-GRP': {'Show.S01E01.720p-GRP'}}, self.cache.names_kept)
+        # a kept release still in the feed is not parsed and added again
+        with mock.patch.object(tvcache, 'NameParser') as parser:
+            self.assertIsNone(self.cache.add_cache_entry('Show.S01E01.720p-GRP', 'Show.S01E01.720p-GRP'))
+        parser.assert_not_called()
+
+    def test_search_clear_keeps_its_days(self):
+        sickgear.SNATCH_CACHE_DAYS = 7
+        self.cache.clear_cache()
+        self.assertEqual(['Show.S01E01.720p-GRP'], self.names())
+
+    def test_off_clears_all_once_used(self):
+        sickgear.SNATCH_CACHE_DAYS = 0
+        self.cache._set_last_search()
+        self.cache.clear_cache(note_names=True)
+        self.assertEqual([], self.names())
+        self.assertEqual({}, self.cache.names_kept)
+
+
+class SnatchCacheMoreTest(SnatchCacheTest):
+
+    def test_provider_search_does_not_read_kept(self):
+        sickgear.SNATCH_CACHE_DAYS = 7
+        self.assertEqual([], self.cache.search_cache(mock.MagicMock()))
+
+    def test_new_link_of_kept_name_updates_row(self):
+        sickgear.SNATCH_CACHE_DAYS = 7
+        self.cache.clear_cache(note_names=True)
+        sql = self.cache.add_cache_entry('Show.S01E01.720p-GRP', 'http://new')
+        self.assertTrue(sql[0].startswith('UPDATE OR IGNORE provider_cache SET url'))
+        with self.cache.get_db() as sg_db:
+            sg_db.mass_action([sql])
+            rows = sg_db.select('SELECT url FROM provider_cache WHERE name = ?', ['Show.S01E01.720p-GRP'])
+        self.assertEqual(['http://new'], [r['url'] for r in rows])
+
+    def test_new_link_taken_by_another_row_is_ignored(self):
+        sickgear.SNATCH_CACHE_DAYS = 7
+        self.cache.clear_cache(note_names=True)
+        with self.cache.get_db() as sg_db:
+            sg_db.action('INSERT INTO provider_cache (provider, name, season, episodes, indexerid, url, time)'
+                         ' VALUES (?,?,?,?,?,?,?)', ['q', 'Other', 1, '|1|', 1, 'http://taken', int(time.time())])
+            sg_db.mass_action([self.cache.add_cache_entry('Show.S01E01.720p-GRP', 'http://taken')])
+            urls = [r['url'] for r in sg_db.select('SELECT url FROM provider_cache WHERE provider = ?', ['p'])]
+        self.assertEqual(['Show.S01E01.720p-GRP'], urls)
+
+    def test_name_kept_at_several_links_is_left(self):
+        sickgear.SNATCH_CACHE_DAYS = 7
+        with self.cache.get_db() as sg_db:
+            sg_db.action('INSERT INTO provider_cache (provider, name, season, episodes, indexerid, url, time)'
+                         ' VALUES (?,?,?,?,?,?,?)', ['p', 'Show.S01E01.720p-GRP', 1, '|1|', 1, 'http://second',
+                                                     int(time.time())])
+        self.cache.clear_cache(note_names=True)
+        self.assertIsNone(self.cache.add_cache_entry('Show.S01E01.720p-GRP', 'http://third'))
+
+    def test_kept_names_reset_at_each_update(self):
+        sickgear.SNATCH_CACHE_DAYS = 0
+        self.cache.names_kept = {'Show.S01E09.720p-GRP': {'x'}}  # left by an update that stopped with an error
+        self.cache._set_last_search()
+        self.cache.clear_cache(note_names=True)
+        self.assertEqual({}, self.cache.names_kept)
+
+    def test_off_not_used_keeps_all(self):
+        sickgear.SNATCH_CACHE_DAYS = 0
+        self.cache.set_last_update()  # no search since the update, the rows are not used yet
+        self.cache.clear_cache(note_names=True)
+        self.assertEqual(['Show.S01E01.720p-GRP', 'Show.S01E02.720p-GRP'], self.names())
+        self.assertEqual(2, len(self.cache.names_kept))
 
 
 class TorrentSizeTest(unittest.TestCase):

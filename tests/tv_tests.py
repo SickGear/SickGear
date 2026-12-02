@@ -497,7 +497,12 @@ class TVCacheResultTests(test.SickbeardTestDBCase):
 
         ep_obj = show_obj.sxe_ep_obj[1][2]
         ep_obj.wanted_quality = [Quality.HDTV]
-        results = cache.search_cache(ep_obj)
+        # a search of a provider reads the cache with the snatch cache off, with it on the cache is for recent search
+        days, sickgear.SNATCH_CACHE_DAYS = sickgear.SNATCH_CACHE_DAYS, 0
+        try:
+            results = cache.search_cache(ep_obj)
+        finally:
+            sickgear.SNATCH_CACHE_DAYS = days
         self.assertEqual(1, len(results))
         self.assertEqual([2, 3], results[0].episode_numbers)
         self.assertEqual([2, 3], [_ep.episode for _ep in results[0].ep_obj_list])

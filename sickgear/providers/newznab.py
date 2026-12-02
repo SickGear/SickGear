@@ -1252,8 +1252,8 @@ class NewznabCache(tvcache.TVCache):
 
             # set updated as time the attempt to fetch data is
             self.set_last_update()
-            # a name of a search later, as a backlog, is logged however long it was in the feed
-            self.names_before = set()
+            # a name of a search later, as a backlog, is logged and added however long it was in the feed
+            self.names_before, self.names_kept = set(), {}
 
     @staticmethod
     def parse_ids(item, ns):

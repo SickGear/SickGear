@@ -9783,6 +9783,11 @@ class ConfigSearch(Config):
 
         t = PageTemplate(web_handler=self, file='config_search.tmpl')
         t.submenu = self.config_menu('Search')
+        # what the snatch cache uses now, the releases kept and the size of the cache database file
+        with db.DBConnection('cache.db') as sg_db:
+            t.cache_releases = sg_db.select('SELECT COUNT(*) AS n FROM provider_cache')[0]['n']
+        cache_file = db.db_filename('cache.db')
+        t.cache_mb = os.path.getsize(cache_file) / 1048576 if os.path.isfile(cache_file) else 0
         t.using_rls_ignore_words = [(cur_so.tvid_prodid, cur_so.name) for cur_so in sickgear.showList
                                     if cur_so.rls_ignore_words and cur_so.rls_ignore_words]
         t.using_rls_ignore_words.sort(key=lambda x: x[1], reverse=False)
@@ -9837,6 +9842,7 @@ class ConfigSearch(Config):
 
     def save_search(self, nzb_dir=None, torrent_dir=None,
                     recentsearch_interval=None, backlog_period=None, backlog_limited_period=None, backlog_nofull=None,
+                    snatch_cache_days=None,
                     recentsearch_frequency=None, backlog_frequency=None, backlog_days=None,
                     use_nzbs=None, use_torrents=None, nzb_method=None, torrent_method=None,
                     usenet_retention=None, ignore_words=None, require_words=None,
@@ -9874,6 +9880,7 @@ class ConfigSearch(Config):
         sickgear.search_backlog.BacklogSearcher.change_backlog_parts(
             old_backlog_period, sickgear.BACKLOG_PERIOD)
         sickgear.BACKLOG_LIMITED_PERIOD = config.to_int(backlog_limited_period, default=7)
+        sickgear.SNATCH_CACHE_DAYS = config.minimax(snatch_cache_days, 7, 0, sickgear.MAX_SNATCH_CACHE_DAYS)
 
         sickgear.BACKLOG_NOFULL = bool(config.checkbox_to_value(backlog_nofull))
         if sickgear.BACKLOG_NOFULL:
