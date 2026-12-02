@@ -53,15 +53,24 @@ class TVCache(object):
         self.providerID = self.provider.get_id()
         self.providerDB = None
         self.update_iv = interval
+        # the names in the cache before an update of it, a release still in the feed is not logged as added again
+        self.names_before = set()
 
     @staticmethod
     def get_db():
         # type: (...) -> CacheDBConnection
         return CacheDBConnection()
 
-    def clear_cache(self):
-        if self.should_clear_cache():
-            with self.get_db() as sg_db:
+    def clear_cache(self, note_names=False):
+        """
+        :param note_names: an update of the cache notes the names in it first, a search that clears it does not, so the
+        names a search adds are logged
+        """
+        with self.get_db() as sg_db:
+            if note_names:
+                self.names_before = {r['name'] for r in sg_db.select(
+                    'SELECT name FROM provider_cache WHERE provider = ?', [self.providerID])}
+            if self.should_clear_cache():
                 sg_db.action('DELETE FROM provider_cache WHERE provider = ?', [self.providerID])
 
     def _title_and_url(self, item):
@@ -96,7 +105,7 @@ class TVCache(object):
 
             # clear cache
             if data:
-                self.clear_cache()
+                self.clear_cache(note_names=True)
 
             # parse data
             sql_l = []
@@ -115,6 +124,8 @@ class TVCache(object):
 
             # set updated as time the attempt to fetch data is
             self.set_last_update()
+            # a name of a search later, as a backlog, is logged however long it was in the feed
+            self.names_before = set()
 
     def get_rss(self, url, **kwargs):
         return RSSFeeds(self.provider).get_feed(url, **kwargs)
@@ -311,7 +322,8 @@ class TVCache(object):
             # get version
             version = parse_result.version
 
-            logger.debug(f'Add to cache: [{name}]')
+            if name not in self.names_before:
+                logger.debug(f'Add to cache: [{name}]')
 
             return [
                 'INSERT OR IGNORE INTO provider_cache'

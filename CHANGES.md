@@ -42,6 +42,7 @@
 * Fix the shutdown and restart pages showing the shut down tick only by chance, and a new port or https left stuck
 * Change the snap to Python 3 on core24 with the recommended packages and UnRAR 7.23, it was still set up for Python 2
 * Change Check for Updates and the Emby, Kodi and Plex library updates to stay on the page they were used on
+* Change the provider cache to log "Add to cache" only for a release new since the last update
 
 
 [develop]

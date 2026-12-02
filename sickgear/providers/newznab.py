@@ -1237,7 +1237,7 @@ class NewznabCache(tvcache.TVCache):
                 items = None
 
             if items:
-                self.clear_cache()
+                self.clear_cache(note_names=True)
 
                 # parse data
                 sql_l = []
@@ -1252,6 +1252,8 @@ class NewznabCache(tvcache.TVCache):
 
             # set updated as time the attempt to fetch data is
             self.set_last_update()
+            # a name of a search later, as a backlog, is logged however long it was in the feed
+            self.names_before = set()
 
     @staticmethod
     def parse_ids(item, ns):
