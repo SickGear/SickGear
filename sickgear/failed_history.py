@@ -205,8 +205,8 @@ def remove_snatched(release, size, provider, puid=None):
                   [prepare_failed_name(release), size, provider])
 
 
-def has_failed(release=None, size=None, provider='%', puid=None, client=None, client_uid=None):
-    # type: (str, int, str, str, int, str) -> bool
+def has_failed(release=None, size=None, provider='%', puid=None, client=None, client_uid=None, name_only=False):
+    # type: (str, int, str, str, int, str, bool) -> bool
     """
     Returns True if a release has previously failed.
 
@@ -229,6 +229,7 @@ def has_failed(release=None, size=None, provider='%', puid=None, client=None, cl
     :param puid: puid
     :param client: client id
     :param client_uid: client uid
+    :param name_only: a release with no size is matched by its name at the provider
     :return: has failed
     """
     if puid:
@@ -239,8 +240,13 @@ def has_failed(release=None, size=None, provider='%', puid=None, client=None, cl
                              [client, client_uid]))
 
     elif release and size:
-        return any(db_select('SELECT * FROM failed t WHERE t.release=? AND t.size=? AND t.provider LIKE ? LIMIT 1',
-                             [prepare_failed_name(release), size, provider]))
+        # a release recorded with no size is matched by its name
+        return any(db_select('SELECT * FROM failed t WHERE t.release=? AND (t.size=? OR t.size IS NULL OR t.size < 1)'
+                             ' AND t.provider LIKE ? LIMIT 1', [prepare_failed_name(release), size, provider]))
+
+    elif release and name_only:
+        return any(db_select('SELECT * FROM failed t WHERE t.release=? AND t.provider LIKE ? LIMIT 1',
+                             [prepare_failed_name(release), provider]))
 
     return False
 

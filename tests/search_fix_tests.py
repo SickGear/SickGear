@@ -7,7 +7,7 @@ from unittest import mock
 import test_lib as test  # must be before import sickgear
 
 import sickgear
-from sickgear import notifiers, tvcache
+from sickgear import failed_history, notifiers, tvcache
 from sickgear.notifiers import emby, plex
 
 
@@ -39,6 +39,23 @@ class ProperWordTest(unittest.TestCase):
         self.assertTrue(rx.search('Show.S01E01.PROPER.720p'))
         self.assertTrue(rx.search('Show_S01E01_REPACK_720p'))
         self.assertFalse(rx.search('The.Improper.Show.S01E01.720p'))
+
+
+class FailedNoSizeTest(unittest.TestCase):
+    """a result with no size is taken as failed by its name at the provider, a row recorded with no size matches"""
+
+    def test_name_only(self):
+        with mock.patch.object(failed_history, 'db_select', return_value=[{'release': 'x'}]) as select:
+            self.assertTrue(failed_history.has_failed('Show.S01E01.720p-GRP', None, 'prov', name_only=True))
+            self.assertIn('t.release=? AND t.provider LIKE ?', select.call_args.args[0])
+            select.reset_mock()
+            self.assertFalse(failed_history.has_failed('Show.S01E01.720p-GRP', None, 'prov'))
+            select.assert_not_called()
+
+    def test_sized_matches_row_recorded_without_size(self):
+        with mock.patch.object(failed_history, 'db_select', return_value=[]) as select:
+            failed_history.has_failed('Show.S01E01.720p-GRP', 1234, 'prov')
+            self.assertIn('t.size IS NULL OR t.size < 1', select.call_args.args[0])
 
 
 class LibraryFlushTest(unittest.TestCase):
