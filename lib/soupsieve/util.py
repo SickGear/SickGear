@@ -1,6 +1,6 @@
 """Utility."""
 from __future__ import annotations
-from functools import wraps, lru_cache
+from functools import wraps
 import warnings
 import re
 from typing import Callable, Any
@@ -14,19 +14,30 @@ RE_PATTERN_LINE_SPLIT = re.compile(r'(?:\r\n|(?!\r\n)[\n\r])|$')
 ASCII_LOWER = str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')
 
 
-def ascii_lower(string: str) -> str:
+def ascii_lower(string: str, limit: int | None = None) -> str:
     """
-    Lower ASCII letters only, without caching.
+    Lower ASCII letters only.
 
-    Use this for document text, such as attribute values, which can be large and should not be held by a cache.
+    This is not cached, as a cache shared by every call would hold strings from documents, which can be large, after
+    the documents are released. Matching caches the names it lowers for the life of a match only.
+
+    A string longer than `limit` is returned unchanged. This is for a value from a document that is only compared to
+    keywords no longer than `limit`: a longer value can't equal any of them, however it is lowered, so it is not
+    copied, and the cost does not grow with its size.
     """
 
+    if limit is not None and len(string) > limit:
+        return string
     return string.lower() if string.isascii() else string.translate(ASCII_LOWER)
 
 
-@lru_cache(maxsize=512)
 def lower(string: str) -> str:
-    """Lower ASCII letters only."""
+    """
+    Lower ASCII letters only.
+
+    Kept for code outside Soup Sieve that uses it, such as PySpelling. It is no longer cached, as the cache held strings
+    from documents after they were released. Soup Sieve itself uses `ascii_lower()`.
+    """
 
     return ascii_lower(string)
 
