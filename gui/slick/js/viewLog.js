@@ -34,10 +34,6 @@ $(function(){
 			// the view stays where it is, a pane made taller for a moment does not move it
 			keep = pane.scrollTop;
 		pane.style.height = height + 'px';
-		// the foot of the page below the pane fits in the window too, so the page does not scroll beside the pane
-		var over = document.documentElement.scrollHeight - window.innerHeight;
-		if (0 < over)
-			pane.style.height = Math.max(200, height - over) + 'px';
 		// a pane made shorter stays at its foot when it follows
 		if (follow)
 			toBottom();

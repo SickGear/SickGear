@@ -5783,12 +5783,12 @@ pre{
 }
 
 #log-pane{
-	height:max(200px, calc(100vh - 303px))
+	height:max(200px, calc(100vh - 314px))
 }
 
 @media (max-width:600px){
 	#log-pane{
-		height:max(200px, calc(100vh - 537px))
+		height:max(200px, calc(100vh - 452px))
 	}
 }
 
