@@ -5,8 +5,10 @@ warnings.filterwarnings('ignore', module=r'.*connectionpool.*', message='.*certi
 
 import unittest
 import test_lib as test
+from unittest import mock
 
 import sys
+import tempfile
 from os.path import abspath, dirname, join
 sys.path.insert(1, abspath(join(dirname(__file__), '..')))
 
@@ -123,6 +125,24 @@ class SceneExceptionTestCase(test.SickbeardTestDBCase):
         # updating should not clear the cache this time since our exceptions didn't change
         scene_exceptions.ReleaseMap().fetch_exceptions()
         self.assertEqual(name_cache.retrieve_name_from_cache('Cached Name'), (0, 0))
+
+
+class ReleaseNameTests(unittest.TestCase):
+
+    def test_determine_release_name_from_file(self):
+        # the name of a lone nfo or nzb file is the release name, only its file extension is removed
+        name = 'Show.Name.S01E02.720p.WEB-DL.DDP5.1.H.264-Grp'
+        for ext in ('nfo', 'nzb'):
+            with tempfile.TemporaryDirectory() as dir_name, \
+                    mock.patch.object(show_name_helpers, 'pass_wordlist_checks', return_value=True):
+                open(join(dir_name, f'{name}.{ext}'), 'w').close()
+                self.assertEqual(name, show_name_helpers.determine_release_name(dir_name))
+
+    def test_determine_release_name_from_nzb_name(self):
+        # only a download or media file extension is removed, a folder name is kept whole
+        name = 'Show.Name.S01E02.720p.WEB-DL.DDP5.1.H.264-Grp'
+        for nzb_name in (f'{name}.nzb', f'{name}.NZB', f'{name}.torrent', f'{name}.mkv', name):
+            self.assertEqual(name, show_name_helpers.determine_release_name(nzb_name=nzb_name))
 
 
 if '__main__' == __name__:

@@ -477,7 +477,7 @@ class CustomSelectors(ImmutableDict[str, SelectorList]):
             if not isinstance(k, str):
                 raise TypeError(f'{self.__class__.__name__} keys must be strings')
             # Validate key
-            k = util.lower(cp.css_unescape(k))
+            k = util.ascii_lower(cp.css_unescape(k))
             if k in self._d:
                 raise KeyError(f'Custom selector {k} was defined twice')
             if cp.RE_CUSTOM.match(k) is None:

@@ -3505,6 +3505,7 @@ class Home(MainHandler):
             if sql_l:
                 with db.DBConnection() as sg_db:
                     sg_db.mass_action(sql_l)
+                sickgear.MEMCACHE['history_tab'] = History.menu_tab(sickgear.MEMCACHE['history_tab_limit'])
 
         if WANTED == status:
             season_list = ''
@@ -8335,6 +8336,13 @@ class ManageSearch(Manage):
         return t.respond()
 
     @staticmethod
+    def search_state():
+        # the state of the recent and propers searches, for the page to set its Force buttons when one ends
+        search_queue = sickgear.search_queue_scheduler.action
+        return json_dumps({'recent': search_queue.is_recentsearch_in_progress(),
+                           'propers': search_queue.is_propersearch_in_progress()})
+
+    @staticmethod
     def remove_from_search_queue(to_remove=None):
         if not to_remove:
             return json_dumps({'error': 'nothing to do'})
@@ -8537,14 +8545,23 @@ class History(MainHandler):
         result = []
         with db.DBConnection(row_type='dict') as sg_db:  # type: db.DBConnection
             history_detailed, history_compact = cls.query_history(sg_db)
-        dedupe = set()
-        for item in history_compact:
-            if item.get('tvid_prodid') not in dedupe:
-                dedupe.add(item.get('tvid_prodid'))
-                item['show_name'] = abbr_showname(item['show_name'])
-                result += [item]
-                if limit == len(result):
-                    break
+            dedupe = set()
+            for item in history_compact:
+                if item.get('tvid_prodid') not in dedupe:
+                    dedupe.add(item.get('tvid_prodid'))
+                    item['show_name'] = abbr_showname(item['show_name'])
+                    # the menu icon is the episode status, a status set by hand writes no history, e.g. snatched to
+                    # downloaded, a status that is neither snatched nor downloaded keeps the icon of the history
+                    item['status'] = item['actions'][0]['action']
+                    ep_status = sg_db.select(
+                        'SELECT status FROM tv_episodes WHERE indexer = ? AND showid = ? AND season = ? AND episode = ?',
+                        [item['indexer'], item['show_id'], item['season'], item['episode']])
+                    if ep_status and Quality.split_composite_status(ep_status[0]['status'])[0] \
+                            in SNATCHED_ANY + [FAILED, DOWNLOADED, ARCHIVED]:
+                        item['status'] = ep_status[0]['status']
+                    result += [item]
+                    if limit == len(result):
+                        break
         return result
 
     @private_call
@@ -10179,6 +10196,13 @@ class ConfigProviders(Config):
         def login_changed(p, was):
             if was != login_of(p):
                 p.cache.set_last_update(datetime(2000, 1, 1))
+                # drop cookies the site set for the old login, they live in memory only, as after a restart
+                doms = {cur_c.domain.lstrip('.') for cur_c in p.session.cookies}
+                p.session.cookies.clear()
+                mem = sickgear.MEMCACHE.get('cookies', {})
+                for cur_d in [d for d in mem if any(d.split(':')[0] == x or d.split(':')[0].endswith(f'.{x}')
+                                                    for x in doms)]:
+                    del mem[cur_d]
                 logger.debug(f'{p.name} login setting changed, the next recent search updates its cache')
 
         # update torrent source settings

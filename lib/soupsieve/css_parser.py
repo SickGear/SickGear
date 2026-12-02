@@ -428,7 +428,7 @@ class SpecialPseudoPattern(SelectorPattern):
 
         m = RE_PSEUDO_CLASS_SPECIAL.match(selector, index)
         if m:
-            pattern = self.patterns.get(util.lower(css_unescape(m.group('name'))))
+            pattern = self.patterns.get(util.ascii_lower(css_unescape(m.group('name'))))
             if pattern:
                 return pattern.match(selector, index, flags)
         return None
@@ -854,7 +854,7 @@ class CSSParser:
         self.custom = custom
         # Names are compared as the parser recognizes pseudo-classes: with CSS escapes resolved and ASCII letters in
         # lowercase. Otherwise, writing a name with an escape, such as `:h\61 s()`, would get past it.
-        self.ignore = frozenset([] if ignore is None else (util.lower(css_unescape(name)) for name in ignore))
+        self.ignore = frozenset([] if ignore is None else (util.ascii_lower(css_unescape(name)) for name in ignore))
         self.count = 0
         self.maxsel = max_selectors
 
@@ -869,7 +869,7 @@ class CSSParser:
         """Create attribute selector from the returned regex match."""
 
         op = m.group('cmp')
-        case = util.lower(m.group('case')) if m.group('case') else None
+        case = util.ascii_lower(m.group('case')) if m.group('case') else None
         ns = css_unescape(m.group('attr_ns')[:-1]) if m.group('attr_ns') else ''
         attr = css_unescape(m.group('attr_name'))
         html_insensitive = False
@@ -879,7 +879,7 @@ class CSSParser:
 
         if case:
             ignore_case = case == 'i'
-        elif util.lower(attr) in HTML_CASE_INSENSITIVE_ATTRIBUTES:
+        elif util.ascii_lower(attr) in HTML_CASE_INSENSITIVE_ATTRIBUTES:
             ignore_case = True
             html_insensitive = True
         else:
@@ -887,7 +887,7 @@ class CSSParser:
 
         if op:
             value = css_unescape(m.group('value'))
-            pattern = self.parse_attribute_pattern(op, util.lower(value) if ignore_case else value)
+            pattern = self.parse_attribute_pattern(op, util.ascii_lower(value) if ignore_case else value)
             if html_insensitive:
                 # Outside HTML, the value is matched case sensitive.
                 pattern2 = self.parse_attribute_pattern(op, value)
@@ -958,7 +958,7 @@ class CSSParser:
         set it to `None` in the dictionary so we can avoid an infinite loop.
         """
 
-        pseudo = util.lower(css_unescape(m.group('name')))
+        pseudo = util.ascii_lower(css_unescape(m.group('name')))
         selector = self.custom.get(pseudo) if self.custom is not None else None
         if selector is None:
             raise SelectorSyntaxError(
@@ -987,7 +987,7 @@ class CSSParser:
 
         context = None
         complex_pseudo = False
-        pseudo = util.lower(css_unescape(m.group('name')))
+        pseudo = util.ascii_lower(css_unescape(m.group('name')))
         if m.group('open'):
             complex_pseudo = True
         if complex_pseudo and pseudo in PSEUDO_COMPLEX:
@@ -1070,8 +1070,8 @@ class CSSParser:
             postfix = '_child'
         else:
             postfix = '_type'
-        mdict['name'] = util.lower(css_unescape(mdict['name']))
-        content = util.lower(mdict.get('nth' + postfix))
+        mdict['name'] = util.ascii_lower(css_unescape(mdict['name']))
+        content = util.ascii_lower(cast(str, mdict.get('nth' + postfix)))
         if content == 'even':
             # 2n
             s1 = 2
@@ -1289,7 +1289,7 @@ class CSSParser:
     def parse_pseudo_contains(self, sel: _Selector, m: Match[str], has_selector: bool) -> bool:
         """Parse contains."""
 
-        pseudo = util.lower(css_unescape(m.group('name')))
+        pseudo = util.ascii_lower(css_unescape(m.group('name')))
         if pseudo == ":contains":
             warnings.warn(  # noqa: B028
                 "The pseudo class ':contains' is deprecated, ':-soup-contains' should be used moving forward.",
@@ -1321,7 +1321,7 @@ class CSSParser:
     def parse_pseudo_dir(self, sel: _Selector, m: Match[str], has_selector: bool) -> bool:
         """Parse pseudo direction."""
 
-        value = util.lower(css_unescape(m.group('dir')))
+        value = util.ascii_lower(css_unescape(m.group('dir')))
         if value == 'ltr':
             sel.flags |= ct.SEL_DIR_LTR
         elif value == 'rtl':
@@ -1357,7 +1357,7 @@ class CSSParser:
             # Handle parts
             if self.ignore:
                 mi = RE_PSEUDO_IGNORE.match(m.group(0))
-                if mi is not None and util.lower(css_unescape(mi.group('name'))) in self.ignore:
+                if mi is not None and util.ascii_lower(css_unescape(mi.group('name'))) in self.ignore:
                     raise SelectorSyntaxError(
                         f"The selector '{mi.group('name')}' at position {m.start(0)}, has been disallowed",
                         self.pattern,

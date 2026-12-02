@@ -271,9 +271,11 @@ def pick_best_result(
         if not pass_show_wordlist_checks(cur_result.name, show_obj):
             continue
 
+        # a result with no size, as a cache row of a provider that gives none, is matched by its name at the provider
         cur_size = getattr(cur_result, 'size', None)
-        if sickgear.USE_FAILED_DOWNLOADS and None is not cur_size and failed_history.has_failed(
-                cur_result.name, cur_size, cur_result.provider.name):
+        cur_size = cur_size if isinstance(cur_size, int) and 0 < cur_size else None
+        if sickgear.USE_FAILED_DOWNLOADS and failed_history.has_failed(
+                cur_result.name, cur_size, cur_result.provider.name, name_only=None is cur_size):
             logger.log(f'Rejecting previously failed [{cur_result.name}]')
             continue
 
@@ -1130,8 +1132,10 @@ def search_providers(
 
                 logger.debug(f'Checking usefulness of multi episode result [{multi_result.name}]')
 
-                if sickgear.USE_FAILED_DOWNLOADS and failed_history.has_failed(multi_result.name, multi_result.size,
-                                                                               multi_result.provider.name):
+                multi_size = getattr(multi_result, 'size', None)
+                multi_size = multi_size if isinstance(multi_size, int) and 0 < multi_size else None
+                if sickgear.USE_FAILED_DOWNLOADS and failed_history.has_failed(
+                        multi_result.name, multi_size, multi_result.provider.name, name_only=None is multi_size):
                     logger.log(f'Rejecting previously failed multi episode result [{multi_result.name}]')
                     continue
 

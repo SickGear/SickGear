@@ -2,6 +2,29 @@ $(function(){
 	$('#recentsearch,#propersearch').click(function(){
 		$(this).addClass('disabled');
 	});
+
+	// while a recent or propers search runs, ask for its state every 5 seconds, and when it ends set its Force button
+	// and state text back, as the page showed them only as they were at load
+	function pollSearchState(){
+		if (!$('#recentsearch.disabled,#propersearch.disabled').length)
+			return;
+		setTimeout(function(){
+			$.getJSON(sbRoot + '/manage/search-tasks/search-state')
+				.done(function(data){
+					$.each({'recentsearch': data.recent, 'propersearch': data.propers}, function(id, busy){
+						$('#' + id).toggleClass('disabled', busy);
+						$('#' + id + '-state').text(busy ? 'In Progress' : 'Not in progress');
+					});
+				})
+				.always(pollSearchState);
+		}, 5000);
+	}
+	pollSearchState();
+	// a page shown again from the browser history keeps a button it disabled on click, so load it afresh
+	$(window).on('pageshow', function(e){
+		if (e.originalEvent.persisted)
+			location.reload();
+	});
 	$('#forcebacklog,#forcefullbacklog').click(function(){
 		$('#forcebacklog,#forcefullbacklog').addClass('disabled');
 		$('#pausebacklog').removeClass('disabled');
