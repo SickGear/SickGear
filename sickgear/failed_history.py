@@ -233,7 +233,8 @@ def has_failed(release=None, size=None, provider='%', puid=None, client=None, cl
     :return: has failed
     """
     if puid:
-        return any(db_select('SELECT * FROM failed t WHERE t.puid=? LIMIT 1', [puid]))
+        # an id is the indexer's own, the same id at another provider is another release
+        return any(db_select('SELECT * FROM failed t WHERE t.puid=? AND t.provider LIKE ? LIMIT 1', [puid, provider]))
 
     elif client and client in DOWNLOAD_CLIENTS.TRUSTED_CLIENT_IDS and client_uid:
         return any(db_select('SELECT * FROM failed t WHERE t.client=? AND t.client_uid=? LIMIT 1',

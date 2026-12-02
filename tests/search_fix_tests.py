@@ -52,6 +52,12 @@ class FailedNoSizeTest(unittest.TestCase):
             self.assertFalse(failed_history.has_failed('Show.S01E01.720p-GRP', None, 'prov'))
             select.assert_not_called()
 
+    def test_uid_is_of_its_provider(self):
+        with mock.patch.object(failed_history, 'db_select', return_value=[]) as select:
+            failed_history.has_failed('Show.S01E01.720p-GRP', 1234, 'prov', puid='abc')
+            self.assertIn('t.puid=? AND t.provider LIKE ?', select.call_args.args[0])
+            self.assertEqual(['abc', 'prov'], select.call_args.args[1])
+
     def test_sized_matches_row_recorded_without_size(self):
         with mock.patch.object(failed_history, 'db_select', return_value=[]) as select:
             failed_history.has_failed('Show.S01E01.720p-GRP', 1234, 'prov')
