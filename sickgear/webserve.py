@@ -11564,14 +11564,35 @@ class ApiBuilder(MainHandler):
 
 class Cache(MainHandler):
 
+    # the newest releases shown of each provider, the snatch cache keeps days of them
+    shown = 100
+
     def index(self):
         with db.DBConnection('cache.db') as sg_db:
-            sql_result = sg_db.select('SELECT * FROM provider_cache')
-            if not sql_result:
-                sql_result = []
+            # each provider has its newest rows on the page, so its filter button shows them
+            sql_result = sg_db.select('SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY provider ORDER BY time DESC)'
+                                      ' AS row_num FROM provider_cache) WHERE row_num <= ? ORDER BY time DESC',
+                                      [self.shown]) or []
+            providers = sg_db.select('SELECT provider, COUNT(*) AS n, MIN(time) AS oldest FROM provider_cache'
+                                     ' GROUP BY provider ORDER BY n DESC') or []
 
         t = PageTemplate(web_handler=self, file='cache.tmpl')
         t.cacheResults = sql_result
+        t.cache_shown = self.shown
+        t.cache_providers = providers
+        t.cache_total = sum(cur_p['n'] for cur_p in providers)
+        cache_file = db.db_filename('cache.db')
+        t.cache_mb = os.path.getsize(cache_file) / 1048576 if os.path.isfile(cache_file) else 0
+        # the show of each release, by its TV info source and id
+        t.show_names = {}
+        for cur_row in sql_result:
+            key = (cur_row['indexer'], cur_row['indexerid'])
+            if key not in t.show_names:
+                try:
+                    show_obj = helpers.find_show_by_id({int(key[0]): int(key[1])})
+                except (BaseException, Exception):
+                    show_obj = None
+                t.show_names[key] = show_obj and show_obj.unique_name or ''
 
         return t.respond()
 

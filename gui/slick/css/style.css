@@ -3206,12 +3206,54 @@ history.tmpl
 cache.tmpl
 ========================================================================== */
 
+/* the page fits a narrow window */
+#cache #content{
+	min-width:0
+}
+
+/* set column widths, the release name has the rest: no column moves while the rows arrive or when the sorter starts */
 #cacheTable{
+	table-layout:fixed;
 	text-align:center
+}
+
+#cacheTable td{
+	overflow-wrap:anywhere
+}
+
+#cacheTable th.col-prov{width:51px}
+#cacheTable th.col-show{width:170px}
+#cacheTable th.col-sn{width:37px}
+#cacheTable th.col-episodes{width:43px}
+#cacheTable th.col-tvinfo{width:84px}
+#cacheTable th.col-url{width:34px}
+#cacheTable th.col-age{width:45px}
+#cacheTable th.col-quality{width:72px}
+#cacheTable th.col-group{width:80px}
+#cacheTable th.col-ver{width:43px}
+#cacheTable th.col-size{width:72px}
+
+/* room for the sort arrows beside a short heading, set before the sorter starts so no column moves when it does */
+#cacheTable thead th:not(.sorter-false){
+	padding-right:16px
+}
+
+#cacheTable th.col-show{
+	text-align:left
+}
+
+#cacheTable th.col-tvinfo,
+#cacheTable td.col-tvinfo{
+	text-align:left;
+	white-space:nowrap
 }
 
 th.col-name-cache,
 td.col-name-cache{
+	text-align:left
+}
+
+#cacheTable td.col-show{
 	text-align:left
 }
 
@@ -3224,6 +3266,131 @@ td.col-episodes{
 th.col-cache,
 td.col-cache{
 	width:20px
+}
+
+#cacheTable td.col-age,
+#cacheTable td.col-size{
+	white-space:nowrap;
+	font-variant-numeric:tabular-nums
+}
+
+#cacheTable td.col-size{
+	text-align:right
+}
+
+#cacheTable td.col-group{
+	max-width:120px;
+	overflow:hidden;
+	white-space:nowrap;
+	text-overflow:ellipsis
+}
+
+#cacheTable img.addQTip,
+#cacheTable span.addQTip{
+	cursor:help
+}
+
+/* a filter box takes the width its column has and asks for none, so the columns are the same before the sorter starts */
+#cacheTable .tablesorter-filter{
+	width:0;
+	min-width:100%
+}
+
+/* the room of the filter row, held until the sorter adds it, so no row moves when it does */
+#cacheTable:not(.hasFilters) thead::after{
+	display:table-row;
+	height:33px;
+	content:""
+}
+
+/* a column with no filter has no box */
+#cacheTable .tablesorter-filter.disabled{
+	display:none
+}
+
+/* the url button is its icon alone */
+#cacheTable .cache-url{
+	padding:2px;
+	border:0;
+	background:none;
+	line-height:0
+}
+
+.cache-match{
+	align-self:center
+}
+
+.cache-match .cache-reset{
+	margin-left:4px
+}
+
+.cache-providers{
+	display:flex;
+	flex-wrap:wrap;
+	gap:6px 8px;
+	margin:0 0 10px
+}
+
+/* no fill, the border and the line under a pressed one carry the state in every theme */
+.cache-provider{
+	padding:2px 8px;
+	border:1px solid rgba(128, 128, 128, 0.5);
+	border-radius:3px;
+	background:none;
+	color:inherit;
+	font:inherit;
+	line-height:20px;
+	white-space:nowrap
+}
+
+.cache-provider img{
+	margin:-2px 3px 0 0
+}
+
+.cache-provider:hover,
+.cache-provider[aria-pressed="true"]{
+	border-color:currentColor
+}
+
+.cache-provider[aria-pressed="true"]{
+	color:#000;
+	box-shadow:inset 0 -2px 0 currentColor
+}
+
+.cache-provider:focus-visible,
+.cache-match .cache-reset:focus-visible,
+#cacheTable .cache-url:focus-visible{
+	outline:2px solid currentColor;
+	outline-offset:2px
+}
+
+/* a quality on one line keeps the rows one height, where the table has the room */
+@media (min-width:1300px){
+	#cacheTable th.col-quality{
+		width:128px
+	}
+
+	#cacheTable .quality{
+		white-space:nowrap
+	}
+}
+
+@media (max-width:1200px){
+	#cacheTable .col-xwide{
+		display:none
+	}
+}
+
+@media (max-width:900px){
+	#cacheTable .col-wide{
+		display:none
+	}
+}
+
+@media (max-width:767px){
+	.cache-oldest{
+		display:none
+	}
 }
 
 /* =======================================================================
