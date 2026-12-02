@@ -412,7 +412,8 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
         propers = {}
         with db.DBConnection('cache.db') as sg_db:
             sql_result = sg_db.select('SELECT * FROM provider_cache')
-            re_p = rf"\brepack|proper|real{('', '|v[2-9]')[needed.need_anime]}\b"
+            # a whole word between dots, spaces or underscores, not a part of a word as a show name of "Improper"
+            re_p = r'(?<![a-z0-9])(?:repack|proper|real)(?![a-z0-9])' + ('', r'|v[2-9]\b')[needed.need_anime]
 
         proper_regex = re.compile(re_p, flags=re.I)
 

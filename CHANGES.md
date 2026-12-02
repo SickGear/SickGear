@@ -15,22 +15,18 @@
 * Remove object-fit-images 3.2.4, all current browsers support object-fit
 * Remove jQuery selectboxes 2.2.6, the provider lists add and remove entries with plain jQuery
 * Update vanilla-lazyload 3.0.0 (d7c1a3c) to 8.17.0 (9f4a1a0)
-* Fix a show that uses scene numbering gets too few newznab results per season search, a busy season can miss a release
 * Change log no debug line per episode for its status check and file name pattern in a show update, 6,500 a night
 * Add a Downloads column after Size on the bulk change page, it sorts shows by share downloaded, and drop Quality
 * Change the warning that a file modify date cannot be set to once per file and run, then a debug line
-* Fix a changed login setting sends the old site cookies too, until a restart
 * Fix the image lookup logs a show not found on another tv info source as not found on its own source
 * Change log no database transaction line per query batch, it repeats other lines and miscounts selects
 * Fix the update check names GitHub in its error and newer version link when the git remote is another site
 * Change log one line per database at start for its upgrade checks, not two lines for each step not needed
 * Change an update after a force push of the same code to reset the branch, not stop as ahead of the remote
-* Fix the edit show info language menu opening a second, plain browser list over its own
 * Change dark theme links and quality buttons back to pre-3.37.0 colours, and make menus and form controls dark
 * Add theme NoGlare: the dark theme with dark status colours and badges, and no bright fill behind text
 * Change episode NFO and TBN mark tips to name the file and say if it exists, not just Yes or No
 * Change the Shows menu to mark History, not a layout icon beside it, when a history layout page is open
-* Fix the recent and propers search Force buttons staying busy on the search tasks page after a search ends
 * Change the view-log page to a scrolling log pane that new lines stream into as they are written
 * Add find, source filter, error and warning jumps, and level and snatch colours to the view-log page
 * Change view-log find to mark and step through matches, and add download lines, a snatch jump, and Unwrap
@@ -40,9 +36,7 @@
 * Change the view-log label of a file with a scrambled name to show its nzb name and the file name
 * Add a "Start of today's log" divider in the view-log pane where yesterday's lines end
 * Change the Shows menu to mark the find row on the add shows pages, and the find tips to read find the show
-* Fix the History new menu shows a snatched icon after an episode status is set to downloaded by hand
 * Change an update to save local edits on the git stash before a reset or branch change throws them away
-* Fix a release name from a client, or from an nfo or nzb file, cut at its last dot, as H.264-Grp became H
 * Change a scheduled media processing run with no file to log at debug, as Success, no media to process every 2 minutes
 * Change a restart from the menu to keep the page in view under an overlay, then reload it with fresh data
 * Fix the shutdown and restart pages showing the shut down tick only by chance, and a new port or https left stuck
@@ -62,6 +56,24 @@
 * Fix view-log taking 10 s or more to go live again after a restart or update, the page now tries every 2 s
 * Fix a restart following a config port that the command line --port overrides, the page waited on the wrong port
 * Change NoGlare dialog headers to a dark fill of their colour with tinted text, the Restart green read 4:1
+
+
+### 3.37.7 (2026-12-02 20:20:00 UTC)
+
+* Update soupsieve 4.1.3 (3587fb1) to 4.1.4 (e08608f)
+* Add a newznab provider icon
+* Fix proper search taking the propers of other providers and of any age from the cache
+* Fix a show name with brackets or a star stopping the Plex library updates until a restart
+* Fix the Emby library update of a show whose folder is missing
+* Fix a failed release taken again when its search result has no size
+* Fix the failed check by release id matching a failed release of another provider
+* Fix the Emby library update sending a later host the call made for the host before it
+* Fix a show that uses scene numbering gets too few newznab results per season search, a busy season can miss a release
+* Fix a changed login setting sends the old site cookies too, until a restart
+* Fix a release name from a client, or from an nfo or nzb file, cut at its last dot, as H.264-Grp became H
+* Fix the recent and propers search Force buttons staying busy on the search tasks page after a search ends
+* Fix the History new menu shows a snatched icon after an episode status is set to downloaded by hand
+* Fix the edit show info language menu opening a second, plain browser list over its own
 
 
 ### 3.37.6 (2026-12-02 11:50:00 UTC)

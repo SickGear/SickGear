@@ -348,8 +348,9 @@ class TVCache(object):
         :return:
         :rtype:
         """
-        sql = "SELECT * FROM provider_cache WHERE name LIKE '%.PROPER.%' OR name LIKE '%.REPACK.%' " \
-              "OR name LIKE '%.REAL.%' AND provider = ?"
+        # the names in brackets, so the provider and the date are of all three
+        sql = "SELECT * FROM provider_cache WHERE (name LIKE '%.PROPER.%' OR name LIKE '%.REPACK.%'" \
+              " OR name LIKE '%.REAL.%') AND provider = ?"
 
         if date:
             sql += f' AND time >= {int(time.mktime(date.timetuple()))!s}'
