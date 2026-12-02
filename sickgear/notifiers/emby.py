@@ -107,11 +107,12 @@ class EmbyNotifier(Notifier):
             tvdb_id = show_obj.ids.get(indexer_config.TVINFO_TVDB, {}).get('id', None)
         except (BaseException, Exception):
             pass
-        args = (dict(post_json={'TvdbId': f'{tvdb_id}'}), dict(data=None))[not any([tvdb_id])]
-
-        mode_to_log = show_obj and f'show "{show_obj.unique_name}"' or 'all shows'
+        base_args = (dict(post_json={'TvdbId': f'{tvdb_id}'}), dict(data=None))[not any([tvdb_id])]
+        base_log = show_obj and f'show "{show_obj.unique_name}"' or 'all shows'
         total_success = True
         for i, cur_host in enumerate(hosts):
+            # each host gets the call of its own version, a host before it does not change it
+            args, mode_to_log = dict(base_args), base_log
             endpoint = 'Series'
             # a show with no folder goes by its TVDB id, an empty path would be a scan of all shows
             if None is not show_obj and show_obj._location and \

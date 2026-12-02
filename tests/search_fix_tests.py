@@ -104,6 +104,20 @@ class EmbyFolderTest(unittest.TestCase):
             n.update_library(show_obj=types.SimpleNamespace(ids={1: {'id': 5}}, _location=location, unique_name='A'))
         return [(c.args[0], c.kwargs) for c in req.call_args_list]
 
+    def test_new_then_old_host(self):
+        n = emby.EmbyNotifier()
+
+        def request(*args, **kwargs):
+            n.response = dict(status_code=200, ok=True)
+
+        with mock.patch.object(n, '_check_config', return_value=(['new', 'old'], ['k', 'k'], '')), \
+                mock.patch.object(n, 'is_min_server_version', side_effect=lambda v, h, k: 'new' == h), \
+                mock.patch.object(n, '_request', side_effect=request) as req:
+            n.update_library(show_obj=types.SimpleNamespace(ids={1: {'id': 5}}, _location='V:/tv/A', unique_name='A'))
+        calls = [(c.args[0], c.kwargs) for c in req.call_args_list]
+        self.assertEqual('Library/Media/Updated', calls[0][0])
+        self.assertEqual(('Library/Series/Updated', {'post_json': {'TvdbId': '5'}}), calls[1])
+
     def test_folder(self):
         self.assertEqual('Library/Media/Updated', self.run_update('V:/tv/A')[0][0])
 
