@@ -64,6 +64,11 @@
 * Change NoGlare dialog headers to a dark fill of their colour with tinted text, the Restart green read 4:1
 
 
+### 3.37.6 (2026-12-02 11:50:00 UTC)
+
+* Fix orjson and rtls left out of a pip install on 32-bit ARM with a 64-bit kernel, as in the armhf snap
+
+
 ### 3.37.5 (2026-12-01 14:30:00 UTC)
 
 * Fix qBittorrent after 5.1.4 logging it could not set the label of a new torrent, when the label was set
