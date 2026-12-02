@@ -132,32 +132,35 @@ def notify_update_library(ep_obj, flush_q=False, include_online=True):
 
     if not flush_q or sickgear.QUEUE_UPDATE_LIBRARY:
 
-        for n in NotifierFactory().get_enabled('library'):
+        try:
+            for n in NotifierFactory().get_enabled('library'):
 
-            if isinstance(n, (plex.PLEXNotifier, kodi.KodiNotifier)):
-                if not flush_q:
-                    sickgear.QUEUE_UPDATE_LIBRARY += [(ep_obj.show_obj.name, ep_obj.location)]
-                else:
-                    shows = set()
-                    locations = set()
-                    for show_name, location in sickgear.QUEUE_UPDATE_LIBRARY:
-                        if isinstance(n, kodi.KodiNotifier):
-                            if show_name in shows:
-                                continue
-                            shows.add(show_name)
-                        else:
-                            parent_dir = re.sub(rf'[/\\]+{show_name}.*', '', os.path.dirname(location))
-                            parent_dir = re.sub(r'^(.{,2})[/\\]', '', parent_dir)
-                            if parent_dir in locations:
-                                continue
-                            locations.add(parent_dir)
+                if isinstance(n, (plex.PLEXNotifier, kodi.KodiNotifier)):
+                    if not flush_q:
+                        sickgear.QUEUE_UPDATE_LIBRARY += [(ep_obj.show_obj.name, ep_obj.location)]
+                    else:
+                        shows = set()
+                        locations = set()
+                        for show_name, location in sickgear.QUEUE_UPDATE_LIBRARY:
+                            if isinstance(n, kodi.KodiNotifier):
+                                if show_name in shows:
+                                    continue
+                                shows.add(show_name)
+                            else:
+                                # a show name is text, its brackets or stars are not a pattern
+                                parent_dir = re.sub(rf'[/\\]+{re.escape(show_name)}.*', '', os.path.dirname(location))
+                                parent_dir = re.sub(r'^(.{,2})[/\\]', '', parent_dir)
+                                if parent_dir in locations:
+                                    continue
+                                locations.add(parent_dir)
 
-                        n.update_library(show_name=show_name, location=location)
+                            n.update_library(show_name=show_name, location=location)
 
-            elif not flush_q:
+                elif not flush_q:
 
-                n.update_library(show_obj=ep_obj.show_obj, show_name=ep_obj.show_obj.name, ep_obj=ep_obj,
-                                 include_online=include_online)
-
-        if flush_q:
-            sickgear.QUEUE_UPDATE_LIBRARY = []
+                    n.update_library(show_obj=ep_obj.show_obj, show_name=ep_obj.show_obj.name, ep_obj=ep_obj,
+                                     include_online=include_online)
+        finally:
+            # the queue is emptied after a flush that failed too, else every later flush fails on the same item
+            if flush_q:
+                sickgear.QUEUE_UPDATE_LIBRARY = []
