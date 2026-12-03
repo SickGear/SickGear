@@ -9904,9 +9904,9 @@ class ConfigSearch(Config):
         t = PageTemplate(web_handler=self, file='config_search.tmpl')
         t.submenu = self.config_menu('Search')
         # what the snatch cache uses now, the releases kept and the size of the cache database file
-        with db.DBConnection('cache.db') as sg_db:
-            t.cache_releases = sg_db.select('SELECT COUNT(*) AS n FROM provider_cache')[0]['n']
-        cache_file = db.db_filename('cache.db')
+        with db.DBConnection('snatch.db') as sg_db:
+            t.cache_releases = sg_db.select('SELECT COUNT(*) AS n FROM release_cache')[0]['n']
+        cache_file = db.db_filename('snatch.db')
         t.cache_mb = os.path.getsize(cache_file) / 1048576 if os.path.isfile(cache_file) else 0
         t.using_rls_ignore_words = [(cur_so.tvid_prodid, cur_so.name) for cur_so in sickgear.showList
                                     if cur_so.rls_ignore_words and cur_so.rls_ignore_words]
@@ -11698,20 +11698,33 @@ class Cache(MainHandler):
     shown = 100
 
     def index(self):
-        with db.DBConnection('cache.db') as sg_db:
+        with db.DBConnection('snatch.db') as sg_db:
+            # rows are added in time order, so the first and last seq of a provider give its oldest and newest
+            providers = sg_db.select('SELECT p.provider, s.n, o.time AS oldest, w.time AS newest FROM'
+                                     ' (SELECT provider, COUNT(*) AS n, MIN(seq) AS lo, MAX(seq) AS hi'
+                                     ' FROM release_cache GROUP BY provider) s'
+                                     ' JOIN release_provider p ON p.pid = s.provider'
+                                     ' JOIN release_cache o ON o.seq = s.lo JOIN release_cache w ON w.seq = s.hi'
+                                     ' ORDER BY s.n DESC') or []
             # each provider has its newest rows on the page, so its filter button shows them
-            sql_result = sg_db.select('SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY provider ORDER BY time DESC)'
-                                      ' AS row_num FROM provider_cache) WHERE row_num <= ? ORDER BY time DESC',
-                                      [self.shown]) or []
-            providers = sg_db.select('SELECT provider, COUNT(*) AS n, MIN(time) AS oldest FROM provider_cache'
-                                     ' GROUP BY provider ORDER BY n DESC') or []
+            sql_result = []
+            for cur_p in providers:
+                sql_result += sg_db.select('SELECT * FROM release_cache_url WHERE provider = ? ORDER BY seq DESC'
+                                           ' LIMIT ?', [cur_p['provider'], self.shown])
+        sql_result.sort(key=lambda r: (r['time'] or 0, r['seq']), reverse=True)
+
+        # the page gets the form of each link with placeholders for keys, the whole link is only fetched to copy it
+        from .tvcache import links_for_display
+        sql_result = [dict([(k, cur_row[k]) for k in cur_row.keys() if k not in ('url', 'link', 'link_id')]
+                           + [('id', str(cur_row['id'])), ('link_tip', cur_tip)])
+                      for cur_row, cur_tip in zip(sql_result, links_for_display([_r['url'] for _r in sql_result]))]
 
         t = PageTemplate(web_handler=self, file='cache.tmpl')
         t.cacheResults = sql_result
         t.cache_shown = self.shown
         t.cache_providers = providers
         t.cache_total = sum(cur_p['n'] for cur_p in providers)
-        cache_file = db.db_filename('cache.db')
+        cache_file = db.db_filename('snatch.db')
         t.cache_mb = os.path.getsize(cache_file) / 1048576 if os.path.isfile(cache_file) else 0
         # the show of each release, by its TV info source and id
         t.show_names = {}
@@ -11725,6 +11738,18 @@ class Cache(MainHandler):
                 t.show_names[key] = show_obj and show_obj.unique_name or ''
 
         return t.respond()
+
+    def link(self, rid=None, **kwargs):
+        # the whole link of a release, for the copy button only; a post with the page token from a logged in user,
+        # so a link or a script of another site cannot ask for it, and the id is a 64 bit number and nothing else
+        self.set_header('Content-Type', 'application/json; charset=UTF-8')
+        if 'POST' != self.request.method or kwargs or not isinstance(rid, str) \
+                or not re.fullmatch(r'-?[0-9]{1,19}', rid) or not -2 ** 63 <= int(rid) < 2 ** 63:
+            self.set_status(400)
+            return json_dumps({'url': ''})
+        with db.DBConnection('snatch.db') as sg_db:
+            rows = sg_db.select('SELECT url FROM release_cache_url WHERE id = ?', [int(rid)])
+        return json_dumps({'url': rows and rows[0]['url'] or ''})
 
 
 class CachedImages(MainHandler):

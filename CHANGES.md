@@ -73,6 +73,7 @@
 * Change dark theme top bar text and footer links for contrast, underline footer links, and pad the footer on phones
 * Change the footer to count down next searches, mark a stopped search or low free space, and link the counts
 * Change the daily show update to scan the files of an unchanged show folder once a week, not every day
+* Change the snatch cache to its own snatch.db, keeping links without the parts a provider repeats, 40% less space
 
 
 [develop]

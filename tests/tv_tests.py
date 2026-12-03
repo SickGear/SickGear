@@ -488,12 +488,11 @@ class TVCacheResultTests(test.SickbeardTestDBCase):
                 return result
 
         cache = tvcache.TVCache(Provider())
-        with cache.get_db() as sg_db:
-            sg_db.action(
-                'INSERT INTO provider_cache (provider, name, season, episodes, indexerid, url, time, quality,'
-                ' release_group, version, indexer, size, uid) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                ['provider', 'Show.Name.S01E02E03.720p.HDTV.x264-GRP', 1, '|2|3|', 1, 'http://host/nzb', 0,
-                 Quality.HDTV, 'GRP', -1, 1, 1234, 'guid-1'])
+        with cache.get_snatch_db() as sg_db:
+            test.add_cache_row(
+                sg_db, provider='provider', name='Show.Name.S01E02E03.720p.HDTV.x264-GRP', season=1, episodes='|2|3|',
+                indexerid=1, url='http://host/nzb', time=0, quality=Quality.HDTV, release_group='GRP', version=-1,
+                indexer=1, size=1234, uid='guid-1')
 
         ep_obj = show_obj.sxe_ep_obj[1][2]
         ep_obj.wanted_quality = [Quality.HDTV]

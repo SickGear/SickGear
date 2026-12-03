@@ -294,6 +294,17 @@ class UpdateManager(object):
     def get_update_url():
         return f'{sickgear.WEB_ROOT}/home/update/?pid={sickgear.PID}'
 
+    @staticmethod
+    def hand_over_snatch_cache():
+        # the files are now of the version to run next; when it has no snatch.db, its provider_cache gets the kept
+        # releases while this code still runs, and snatch.db keeps them for a return
+        if not os.path.isfile(os.path.join(sickgear.PROG_DIR, 'sickgear', 'databases', 'snatch_db.py')):
+            try:
+                from .tvcache import export_provider_cache
+                export_provider_cache()
+            except (BaseException, Exception) as e:
+                logger.error(f'Could not copy the snatch cache for the next version: {ex(e)}')
+
 
 class GitUpdateManager(UpdateManager):
     def __init__(self):
@@ -758,6 +769,7 @@ class GitUpdateManager(UpdateManager):
                     return False
 
                 self._find_installed_version()
+                self.hand_over_snatch_cache()
 
                 # Notify update successful
                 notifiers.notify_git_update(sickgear.CUR_COMMIT_HASH if sickgear.CUR_COMMIT_HASH else '')
@@ -978,6 +990,8 @@ class SourceUpdateManager(UpdateManager):
             logger.error(f'Error while trying to update: {ex(e)}')
             logger.debug(f'Traceback: {traceback.format_exc()}')
             return False
+
+        self.hand_over_snatch_cache()
 
         # Notify update successful
         notifiers.notify_git_update(sickgear.NEWEST_VERSION_STRING)

@@ -1548,7 +1548,7 @@ class GenericProvider(object):
 
         # check if we have items to add to cache
         if sql_l:
-            with self.cache.get_db() as sg_db:
+            with self.cache.get_snatch_db() as sg_db:
                 sg_db.mass_action(sql_l)
 
         return results

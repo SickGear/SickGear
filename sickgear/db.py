@@ -876,7 +876,8 @@ def delete_old_db_backups(target):
     :param target: backup folder to check
     """
     use_count = (1, sickgear.BACKUP_DB_MAX_COUNT)[not sickgear.BACKUP_DB_ONEDAY]
-    for include in ['sickbeard', 'cache', 'failed']:
+    # snatch.db backups are trimmed to the same count as the others, also those made before its backup was turned off
+    for include in ['sickbeard', 'cache', 'failed', 'snatch']:
         file_list = [f for f in scantree(target, include=include, filter_kind=False)]
         if use_count < len(file_list):
             file_list.sort(key=lambda _f: _f.stat(follow_symlinks=False).st_mtime, reverse=True)
@@ -912,7 +913,7 @@ def backup_all_dbs(target, compress=True, prefer_7z=True):
         d = sgdatetime.SGDatetime.sbfdate(now, d_preset='%Y-%m-%d')
         t = sgdatetime.SGDatetime.sbftime(now, t_preset='%H-%M')
         ds = f'{d}_{t}'
-        for cur_db in ['sickbeard', 'cache', 'failed']:
+        for cur_db in ['sickbeard', 'cache', 'failed'] + ([], ['snatch'])[sickgear.BACKUP_DB_SNATCH]:
             with DBConnection(f'{cur_db}.db') as db_conn:
                 name = f'{cur_db}_{ds}.db'
                 success, msg = db_conn.backup_db(target=target, backup_filename=name)

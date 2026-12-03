@@ -15,13 +15,13 @@ class ProperListTest(test.SickbeardTestDBCase):
 
     def test_provider_and_date_of_all(self):
         cache = tvcache.TVCache(types.SimpleNamespace(get_id=lambda: 'a'))
-        with cache.get_db() as sg_db:
+        with cache.get_snatch_db() as sg_db:
             for cur_provider, cur_name, cur_time in (('a', 'Show.S01E01.PROPER.720p', 2000000000),
                                                      ('a', 'Show.S01E02.REPACK.720p', 0),
                                                      ('b', 'Show.S01E03.REPACK.720p', 2000000000),
                                                      ('b', 'Show.S01E04.PROPER.720p', 2000000000)):
-                sg_db.action('INSERT INTO provider_cache (provider, name, season, episodes, indexerid, url, time)'
-                             ' VALUES (?,?,?,?,?,?,?)', [cur_provider, cur_name, 1, '|1|', 1, cur_name, cur_time])
+                test.add_cache_row(sg_db, provider=cur_provider, name=cur_name, season=1, episodes='|1|', indexerid=1,
+                                   url=cur_name, time=cur_time)
         found = [r['name'] for r in cache.list_propers(datetime.datetime.fromtimestamp(1900000000))]
         self.assertEqual(['Show.S01E01.PROPER.720p'], found)
 

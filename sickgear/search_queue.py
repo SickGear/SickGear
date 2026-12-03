@@ -410,9 +410,9 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
             return
 
         propers = {}
-        with db.DBConnection('cache.db') as sg_db:
+        with db.DBConnection('snatch.db') as sg_db:
             # the names that may be a proper, the regex below then takes the whole words
-            sql_result = sg_db.select("SELECT * FROM provider_cache WHERE name LIKE '%repack%'"
+            sql_result = sg_db.select("SELECT * FROM release_cache_url WHERE name LIKE '%repack%'"
                                       " OR name LIKE '%proper%' OR name LIKE '%real%'"
                                       + ('', " OR name LIKE '%v_%'")[needed.need_anime])
             # a whole word between dots, spaces or underscores, not a part of a word as a show name of "Improper"

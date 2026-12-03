@@ -434,7 +434,9 @@ class SickGear(object):
             ('cache.db', sickgear.cache_db.MIN_DB_VERSION, sickgear.cache_db.MAX_DB_VERSION,
              sickgear.cache_db.TEST_BASE_VERSION, 'CacheDb'),
             ('sickbeard.db', sickgear.mainDB.MIN_DB_VERSION, sickgear.mainDB.MAX_DB_VERSION,
-             sickgear.mainDB.TEST_BASE_VERSION, 'MainDb')
+             sickgear.mainDB.TEST_BASE_VERSION, 'MainDb'),
+            ('snatch.db', sickgear.snatch_db.MIN_DB_VERSION, sickgear.snatch_db.MAX_DB_VERSION,
+             sickgear.snatch_db.TEST_BASE_VERSION, 'SnatchDb')
         ]:
             with db.DBConnection(d) as sg_db:
                 cur_db_version = sg_db.check_db_version()

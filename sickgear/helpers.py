@@ -1396,9 +1396,9 @@ def clear_unused_providers():
     providers = [x.cache.providerID for x in sickgear.providers.sorted_sources() if x.is_active()]
 
     if providers:
-        with db.DBConnection('cache.db') as sg_db:
-            sg_db.action(f'DELETE FROM provider_cache WHERE provider NOT IN ({",".join(["?"] * len(providers))})',
-                         providers)
+        with db.DBConnection('snatch.db') as sg_db:
+            sg_db.action('DELETE FROM release_cache WHERE provider NOT IN (SELECT pid FROM release_provider'
+                         f' WHERE provider IN ({",".join(["?"] * len(providers))}))', providers)
 
 
 def make_search_segment_html_string(segment, max_eps=5):
