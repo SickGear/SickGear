@@ -40,11 +40,33 @@ class EmbyNotifier(Notifier):
 
         self.response = None
 
+    @staticmethod
+    def auth_headers(token):
+        # Jellyfin 12 has no /emby routes and reads a token only from the Authorization header, Emby takes either;
+        # the older header is kept for an Emby before the Authorization header
+        return {'Content-type': 'application/json', 'Authorization': f'MediaBrowser Token="{token}"',
+                'X-MediaBrowser-Token': token}
+
+    # the route prefix of each host: none on Jellyfin and a current Emby, /emby on an Emby that answers only there
+    route_prefix = {}
+
+    @classmethod
+    def base_url(cls, host):
+        if host not in cls.route_prefix:
+            for cur_prefix in ('', '/emby'):
+                status = {}
+                sickgear.helpers.get_url(
+                    f'{cls.SCHEMA}{host}{cur_prefix}/System/Info/Public', timeout=20, failure_monitor=False,
+                    hooks=dict(response=lambda r, *args, **kwargs: status.update(code=r.status_code) or r))
+                if 200 == status.get('code'):
+                    cls.route_prefix[host] = cur_prefix
+                    break
+        return f'{cls.SCHEMA}{host}{cls.route_prefix.get(host, "")}'
+
     def _request(self, endpoint, host, token, **kwargs):
         self.response = dict()
         return sickgear.helpers.get_url(
-            f'{EmbyNotifier.SCHEMA}{host}/emby/{endpoint}',
-            headers={'Content-type': 'application/json', 'X-MediaBrowser-Token': token},
+            f'{self.base_url(host)}/{endpoint}', headers=self.auth_headers(token),
             timeout=20, hooks=dict(response=self._cb_response), **kwargs)
 
     # noinspection PyUnusedLocal
@@ -239,6 +261,12 @@ class EmbyNotifier(Notifier):
         for i, cur_host in enumerate(hosts):
 
             response = self._request('Notifications/Admin', cur_host, keys[i], **args)
+            if 404 == self.response.get('status_code'):
+                # Jellyfin 10.9 and later have no notifications, a call that needs the api key tests the connection
+                response = self._request('System/Info', cur_host, keys[i], json=True)
+                if response and self.response.get('ok'):
+                    message += [f'OK: {cur_host} (it shows no notification)']
+                    continue
             if not response or self.response:
                 if 401 == self.response.get('status_code'):
                     success = False
