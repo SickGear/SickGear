@@ -62,6 +62,8 @@
 * Fix a restart following a config port that the command line --port overrides, the page waited on the wrong port
 * Change NoGlare dialog headers to a dark fill of their colour with tinted text, the Restart green read 4:1
 * Fix the view-log page keeping an update offer after the update, when it was made in another tab
+* Change NoGlare buttons to a dark blue fill with light text
+* Fix the view-log events menu stuck at 200 px tall, and use one name for post-processing
 
 
 ### 3.37.7 (2026-12-02 20:20:00 UTC)

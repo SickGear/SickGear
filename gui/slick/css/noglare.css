@@ -177,6 +177,65 @@ span.skipped, .status-badge.skipped{
 	color:#fff
 }
 
+/* a button is a dark blue fill with a blue border and light text, not white text on the bright blue of dark, as the
+   dialog headers; hover and a pressed button are a step lighter, a disabled one grey */
+.btn{
+	background-color:#132d44;
+	background-image:linear-gradient(to bottom, #183856, #10283d);
+	border-color:#3a6a94;
+	color:#e3ecf5;
+	text-shadow:none;
+	filter:none
+}
+
+.btn:hover,
+.btn:focus{
+	background-color:#1c4263;
+	background-image:none;
+	color:#fff
+}
+
+.btn:active,
+.btn.active{
+	background-color:#245278;
+	background-image:none;
+	color:#fff
+}
+
+.btn.disabled,
+.btn[disabled]{
+	background:#1c252e none;
+	border-color:#44505c;
+	color:#9aa7b4
+}
+
+/* the quality buttons keep their dark grey of dark, the rule above would take it */
+.btn-inverse{
+	background-color:var(--btn-inverse-bottom);
+	background-image:linear-gradient(to bottom, var(--btn-inverse-top), var(--btn-inverse-bottom))
+}
+
+.btn-inverse:hover,
+.btn-inverse:active,
+.btn-inverse.active,
+.btn-inverse.disabled,
+.btn-inverse[disabled]{
+	background-color:var(--btn-inverse-active)
+}
+
+/* the include, exclude and none toggles of a browse page keep their fill of dark */
+.btn.btn-on{
+	background:darkgreen
+}
+
+.btn.btn-off{
+	background:darkred
+}
+
+.btn.btn-none{
+	background:#000
+}
+
 /* the green and gold hover of the Restart and Logout menu items and buttons, and the gold header of the Logout dialog,
    a darker fill, the text was 3.3:1 */
 .dropdown-menu > li > a.hover-green:hover, .dropdown-menu > li > a.hover-green:focus,

@@ -34,10 +34,6 @@ $(function(){
 			// the view stays where it is, a pane made taller for a moment does not move it
 			keep = pane.scrollTop;
 		pane.style.height = height + 'px';
-		// the foot of the page below the pane fits in the window too, so the page does not scroll beside the pane
-		var over = document.documentElement.scrollHeight - window.innerHeight;
-		if (0 < over)
-			pane.style.height = Math.max(200, height - over) + 'px';
 		// a pane made shorter stays at its foot when it follows
 		if (follow)
 			toBottom();
@@ -157,7 +153,8 @@ $(function(){
 
 	function setFollow(on){
 		follow = on;
-		follow$.text(on ? 'Pause' : 'Follow').attr('aria-pressed', on ? 'true' : 'false');
+		// the word is the action, so a pressed state as well would be read as the opposite
+		follow$.text(on ? 'Pause' : 'Follow');
 		if (on){
 			fresh = 0;
 			toBottom();
@@ -554,7 +551,7 @@ $(function(){
 	var flow = {on: !1, picked: [], gen: null, sig: '', events: {}, cover: null, timer: null, asked: 0},
 		kindNames = {snatch: 'downloads', process: 'post-processing', notify: 'notifications', fail: 'failures',
 			'snatch-fail': 'failed downloads', 'process-fail': 'failed post-processing', 'notify-fail': 'notifier problems'},
-		groupNames = {snatch: 'Downloads', process: 'Media processing', notify: 'Notifications'},
+		groupNames = {snatch: 'Downloads', process: 'Post-processing', notify: 'Notifications'},
 		slowMs = 500;
 	try {
 		// a window an earlier page kept in this browser is of no use now
@@ -620,7 +617,7 @@ $(function(){
 			event$.append(kinds);
 		else
 			event$.append($('<option disabled>').val('-').text('No events in the log of yesterday or today'));
-		['Downloads', 'Media processing', 'Notifications', 'Failures', 'Notifier problems'].forEach(function(g){
+		['Downloads', 'Post-processing', 'Notifications', 'Failures', 'Notifier problems'].forEach(function(g){
 			if (groups[g])
 				event$.append(groups[g].attr('label', g + ' (' + groups[g].children().length + ')'));
 		});
@@ -633,17 +630,20 @@ $(function(){
 		var have = [], problems = data.events.filter(function(ev){
 			return 'notify-fail' === ev.key;
 		}).length;
-		[['snatch', 'download'], ['process', 'processing'], ['notify', 'notification']].forEach(function(k){
+		[['snatch', 'download'], ['process', 'post-processing'], ['notify', 'notification']].forEach(function(k){
 			if (data.counts[k[0]])
-				have.push(plural(data.counts[k[0]], k[1]));
+				have.push('post-processing' === k[1] ? data.counts[k[0]] + ' ' + k[1] : plural(data.counts[k[0]], k[1]));
 		});
 		if (data.counts['snatch-fail'] + data.counts['process-fail'])
 			have.push(plural(data.counts['snatch-fail'] + data.counts['process-fail'], 'failure'));
 		if (problems)
 			have.push(plural(problems, 'notifier problem'));
+		// the box says the counts of the first three kinds and how many more, the tip of the box has them all
 		if (event$.data('select2'))
-			event$.data('select2').selection.placeholder = {id: '', text: have.length ? 'Pick from ' + have.join(', ')
-				: 'Pick events to show'};
+			event$.data('select2').selection.placeholder = {id: '', text: have.length
+				? have.slice(0, 3).join(', ') + (3 < have.length ? ' +' + (have.length - 3) : '') : 'Pick events to show'};
+		event$.next('.select2').find('.select2-selection').attr('title', have.length ? 'pick from ' + have.join(', ')
+			: 'pick events to show');
 		event$.val(flow.picked).trigger('change.select2');
 		return !0;
 	}
@@ -1392,8 +1392,11 @@ $(function(){
 	// a tip that changes, in its qtip once it has one, else in the title it is made from
 	function setTip(el, text){
 		var api = $(el).data('qtip');
-		if (api)
+		if (api){
 			api.set('content.text', text);
+			// qtip keeps the title it was made from here and puts it back when it goes, it is the tip of now too
+			el.setAttribute('oldtitle', text);
+		}
 		else
 			el.title = text;
 	}
@@ -1551,7 +1554,7 @@ $(function(){
 	// wrap long lines or scroll them sideways, kept for the next visit of this browser
 	function setWrap(on, keep){
 		pane$.toggleClass('wrap', on);
-		wrap$.text(on ? 'Unwrap' : 'Wrap').attr('aria-pressed', on ? 'true' : 'false');
+		wrap$.text(on ? 'Unwrap' : 'Wrap');
 		if (!keep)
 			try {
 				localStorage.setItem('sg-log-wrap', on ? '1' : '');

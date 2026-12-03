@@ -5783,17 +5783,18 @@ pre{
 }
 
 #log-pane{
-	height:max(200px, calc(100vh - 303px))
+	height:max(200px, calc(100vh - 314px))
 }
 
 @media (max-width:600px){
 	#log-pane{
-		height:max(200px, calc(100vh - 537px))
+		height:max(200px, calc(100vh - 452px))
 	}
 }
 
-/* a long event wraps in the menu, no scroll sideways */
-.log-event-results .select2-results > .select2-results__options{
+/* a long event wraps in the menu, no scroll sideways; the menu is as tall as half the window, select2.css loads after
+   this file and its 200px of the same weight took over, so the rule names the select2 theme too */
+.select2-container--default .log-event-results .select2-results > .select2-results__options{
 	overflow-x:hidden;
 	max-height:min(50vh, 480px)
 }
@@ -5889,8 +5890,18 @@ pre{
 	}
 
 	/* the note of the lines shown has a row of its own, so it is not cut where there is room */
+	/* room for two lines of the note from the first paint, so a note that wraps does not move the log down */
 	#log-bar #log-related{
-		flex-basis:100%
+		flex-basis:100%;
+		min-height:48px;
+		align-items:center
+	}
+
+	/* where the picks are cut short, the note is the one full statement of them, it wraps rather than ends in ... */
+	#log-bar #log-related > span:first-child,
+	#log-related-text{
+		white-space:normal;
+		overflow:visible
 	}
 
 	#log-bar .log-wide{
