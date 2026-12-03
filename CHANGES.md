@@ -1,22 +1,22 @@
 ﻿### 3.38.x (2026-xx-xx xx:xx:00 UTC)
 
-* Update select2 4.1.0-rc.0 (9ce61fd) to 4.2.0 (7c570de)
-* Update js-cookie 2.1.3 (68acf18) to 3.0.8 (d7a1096)
-* Update jQuery Form Plugin 4.2.2 (4beae57) to 4.6.0 (a94d7c1)
-* Update imagesLoaded 4.1.1 (72b5d60) to 4.1.4 (67c4e57)
-* Update jQuery UI 1.12.1 (c6f1735) to 1.13.3 (a9e8520)
 * Update Bootstrap 3.3.7 (0b9c4a4) to 3.4.1 (68b0d23)
+* Update Glide.js 3.4.0 to 3.7.1 (03e7f39)
+* Update imagesLoaded 4.1.1 (72b5d60) to 4.1.4 (67c4e57)
+* Update jQuery Form Plugin 4.2.2 (4beae57) to 4.6.0 (a94d7c1)
+* Update jQuery UI 1.12.1 (c6f1735) to 1.13.3 (a9e8520)
+* Update js-cookie 2.1.3 (68acf18) to 3.0.8 (d7a1096)
+* Update moment 2.21.0 (7c4c091) to 2.31.0 (15b45d4)
+* Update packaging 26.2 (84a87ee) to 26.4 (19a13d0)
+* Update plotly.js 1.34.0 (dc73a48) to 1.58.5 (23fb7fa) basic bundle
+* Update select2 4.1.0-rc.0 (9ce61fd) to 4.2.0 (7c570de)
 * Update tablesorter 2.28.5 (88d3e00) to 2.32.0 (1423f54)
 * Update Tornado Web Server 6.6.1 (fb0e3df) to 6.6.2 (c8cac7e)
-* Update moment 2.21.0 (7c4c091) to 2.31.0 (15b45d4)
-* Update plotly.js 1.34.0 (dc73a48) to 1.58.5 (23fb7fa) basic bundle
-* Update packaging 26.2 (84a87ee) to 26.4 (19a13d0)
-* Remove numeric 1.2.6, nothing uses it
-* Remove jQuery cookieJar and jQuery JSON 2.6.0, nothing uses them
-* Remove object-fit-images 3.2.4, all current browsers support object-fit
-* Remove jQuery selectboxes 2.2.6, the provider lists add and remove entries with plain jQuery
 * Update vanilla-lazyload 3.0.0 (d7c1a3c) to 8.17.0 (9f4a1a0)
-* Update Glide.js 3.4.0 to 3.7.1 (03e7f39)
+* Remove jQuery cookieJar and jQuery JSON 2.6.0, nothing uses them
+* Remove jQuery selectboxes 2.2.6, the provider lists add and remove entries with plain jQuery
+* Remove numeric 1.2.6, nothing uses it
+* Remove object-fit-images 3.2.4, all current browsers support object-fit
 * Change log no debug line per episode for its status check and file name pattern in a show update, 6,500 a night
 * Add a Downloads column after Size on the bulk change page, it sorts shows by share downloaded, and drop Quality
 * Change the warning that a file modify date cannot be set to once per file and run, then a debug line
