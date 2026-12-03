@@ -45,6 +45,41 @@ db_supports_setconfig_dqs = (hasattr(sqlite3.Connection, 'setconfig') and hasatt
                              and hasattr(sqlite3, 'SQLITE_DBCONFIG_DQS_DML'))  # type: bool
 
 
+def db_text(value):
+    """
+    A name read from disk that is not UTF-8, as a Latin-1 file name on Linux, carries its bytes as surrogates, e.g. \\udcfc
+    for ü, and sqlite takes no such text. The name becomes text again, read as UTF-8, else as Windows-1252. Anything
+    else is returned as is.
+    """
+    if not isinstance(value, str):
+        return value
+    try:
+        value.encode('utf-8')
+        return value
+    except UnicodeEncodeError:
+        pass
+    try:
+        raw = value.encode('utf-8', 'surrogateescape')
+    except UnicodeEncodeError:
+        # a surrogate that is not an escaped byte
+        return value.encode('utf-8', 'replace').decode('utf-8')
+    try:
+        return raw.decode('utf-8')
+    except UnicodeDecodeError:
+        return raw.decode('cp1252', 'replace')
+
+
+def db_args(args):
+    """
+    :return: the arguments of a query with each text made safe for sqlite by db_text
+    """
+    if isinstance(args, (list, tuple)):
+        return type(args)(db_text(cur_arg) for cur_arg in args)
+    if isinstance(args, dict):
+        return {cur_key: db_text(cur_value) for cur_key, cur_value in args.items()}
+    return args
+
+
 def db_filename(filename='sickbeard.db', suffix=None):
     # type: (AnyStr, Optional[AnyStr]) -> AnyStr
     """
@@ -228,6 +263,9 @@ class DBConnection(object):
             if not queries:
                 return []
 
+            queries = [[cur_query[0], db_args(cur_query[1])] + list(cur_query[2:])
+                       if isinstance(cur_query, (list, tuple)) and 1 < len(cur_query) else cur_query
+                       for cur_query in queries]
             attempt = 0
 
             sql_result = []
@@ -282,6 +320,8 @@ class DBConnection(object):
 
             if None is query:
                 return
+
+            args = db_args(args)
 
             sql_result = None
             attempt = 0

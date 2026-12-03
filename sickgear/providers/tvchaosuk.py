@@ -72,6 +72,27 @@ class TVChaosUKProvider(generic.TorrentProvider):
                 result = False
         return result
 
+    def _as_browser_download(self, fetch, url, *args, **kwargs):
+        # a browser follows a download link from the torrents page, so that page is the referer, and the session keeps
+        # no header of this request
+        kept_headers = dict(self.session.headers)
+        self.session.headers['Referer'] = f'{self.url_base}torrents'
+        try:
+            return fetch(url, *args, **kwargs)
+        finally:
+            self.session.headers.clear()
+            self.session.headers.update(kept_headers)
+
+    def download_file(self, url, filename, **kwargs):
+        # a torrent saved to the blackhole folder, or cached before it is sent to a client
+        return self._as_browser_download(super(TVChaosUKProvider, self).download_file, url, filename, **kwargs)
+
+    def get_url(self, url, *args, **kwargs):
+        # a torrent fetched to send its data to a client
+        if '/torrents/download/' in (url or ''):
+            return self._as_browser_download(super(TVChaosUKProvider, self).get_url, url, *args, **kwargs)
+        return super(TVChaosUKProvider, self).get_url(url, *args, **kwargs)
+
     def _search_provider(self, search_params, **kwargs):
 
         results = []
@@ -106,7 +127,11 @@ class TVChaosUKProvider(generic.TorrentProvider):
                     'X-Csrf-Token': '[object HTMLMetaElement]'})
                 for s in (0, random.SystemRandom().choice(range(5, 16))):
                     time.sleep(s)
+                    # the xhr headers are for this post only, a later page or download is not sent as an xhr
+                    kept_headers = dict(self.session.headers)
                     html = self.get_url(self.urls['search'], post_data=post_data, headers=headers)
+                    self.session.headers.clear()
+                    self.session.headers.update(kept_headers)
                     if self.should_skip():
                         return results
                     if html:  # only a failed fetch is tried again, a page with no results table will not change
