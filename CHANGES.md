@@ -49,6 +49,7 @@
 * Add a snatch cache in Config/Search that keeps releases of your shows for days, for an episode wanted later
 * Change the Cache page to show the newest 100 releases of each provider, a show name, and what the cache uses
 * Change the Emby, Kodi and Plex library updates to one call for a show, not one for each episode renamed or processed
+* Fix recent search logging a warning each run for a private provider title with SxxEyy and an air date
 
 
 [develop]

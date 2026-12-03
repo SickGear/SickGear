@@ -25,7 +25,7 @@ from dateutil.parser import parse
 from . import generic
 from .. import logger
 from ..config import naming_ep_type
-from ..helpers import anon_url, try_int
+from ..helpers import anon_url, get_show, try_int
 from ..indexers.indexer_config import TVINFO_IMDB, TVINFO_TMDB, TVINFO_TVDB
 from ..show_name_helpers import get_show_names_all_possible
 from browser_ua import get_ua
@@ -152,8 +152,9 @@ class TVChaosUKProvider(generic.TorrentProvider):
 
                         try:
                             # a show numbered by season and episode is found by its SxxEyy, not an air date
-                            dated_names = (mode not in ('Season', 'Episode') or not self.show_obj
-                                           or self.show_obj.air_by_date or self.show_obj.is_sports)
+                            dated_names = (self.dated_show(title) if 'Cache' == mode
+                                           else not self.show_obj or self.show_obj.air_by_date
+                                           or self.show_obj.is_sports)
                             titles = self.regulate_title(title, mode, search_string, dated_names)
                             if download_url and titles:
                                 for title in titles:
@@ -181,6 +182,18 @@ class TVChaosUKProvider(generic.TorrentProvider):
             results = self._sort_seeding(mode, results + items[mode])
 
         return results
+
+    @staticmethod
+    def dated_show(title):
+        """
+        a recent search title has no known show, so its show is looked up by the name before its SxxEyy
+        :return: True if a dated name can be of use, a title with no SxxEyy or of an air by date or sports show
+        """
+        name = re.split(r'(?i)[\s._-]*\bS\d\d+E\d\d+', title)
+        if 1 == len(name):
+            return True
+        show_obj = get_show(name[0].strip(' ._-'), True)
+        return bool(show_obj and (show_obj.air_by_date or show_obj.is_sports))
 
     @staticmethod
     def regulate_title(title, mode='-', search_string='', dated_names=True):
