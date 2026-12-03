@@ -16,6 +16,7 @@
 * Remove object-fit-images 3.2.4, all current browsers support object-fit
 * Remove jQuery selectboxes 2.2.6, the provider lists add and remove entries with plain jQuery
 * Update vanilla-lazyload 3.0.0 (d7c1a3c) to 8.17.0 (9f4a1a0)
+* Update Glide.js 3.4.0 to 3.7.1 (03e7f39)
 * Change log no debug line per episode for its status check and file name pattern in a show update, 6,500 a night
 * Add a Downloads column after Size on the bulk change page, it sorts shows by share downloaded, and drop Quality
 * Change the warning that a file modify date cannot be set to once per file and run, then a debug line
