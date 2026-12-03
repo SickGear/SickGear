@@ -1,4 +1,10 @@
-﻿### 3.37.7 (2026-12-02 20:20:00 UTC)
+﻿### 3.37.8 (2026-12-03 11:05:00 UTC)
+
+* Fix a file name that is not UTF-8 stopping media processing with a database error
+* Fix a private provider download sent with the xhr headers of its search and a wrong referer
+
+
+### 3.37.7 (2026-12-02 20:20:00 UTC)
 
 * Update soupsieve 4.1.3 (3587fb1) to 4.1.4 (e08608f)
 * Add a newznab provider icon
