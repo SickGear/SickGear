@@ -69,22 +69,6 @@ function restartOverlay(href, updating){
 		close();
 	}
 
-	// a page that stays has the update offers it was drawn with, they are asked of the SickGear that is up now, so an
-	// update made is offered no more; only an offer is changed, other notices of the page keep their state
-	function refreshUpdateOffers(){
-		var isOffer = function(){
-				return !!$(this).find('a[href*="update_pkg="], a[href*="/home/update/?"]').length;
-			},
-			old$ = $('.topbar-notification').filter(isOffer);
-		if (!old$.length)
-			return;
-		$.get(location.href).done(function(html){
-			var fresh$ = $(new DOMParser().parseFromString(html, 'text/html')).find('.topbar-notification').filter(isOffer);
-			old$.first().before(fresh$);
-			old$.remove();
-		});
-	}
-
 	function later(fn){
 		if (180000 < Date.now() - began)
 			return stop('The restart timed out, perhaps something prevented SickGear from starting ?', !0);
@@ -262,6 +246,23 @@ function restartOverlay(href, updating){
 			e.preventDefault();
 			first.focus();
 		}
+	});
+}
+
+// a page that stays has the update offers it was drawn with, they are asked of the SickGear that is up now, so an
+// update made is offered no more; only an offer is changed, other notices of the page keep their state. The restart
+// overlay asks at the end of a restart, a page that stays open through a restart made elsewhere, as view-log, asks too
+function refreshUpdateOffers(){
+	var isOffer = function(){
+			return !!$(this).find('a[href*="update_pkg="], a[href*="/home/update/?"]').length;
+		},
+		old$ = $('.topbar-notification').filter(isOffer);
+	if (!old$.length)
+		return;
+	$.get(location.href).done(function(html){
+		var fresh$ = $(new DOMParser().parseFromString(html, 'text/html')).find('.topbar-notification').filter(isOffer);
+		old$.first().before(fresh$);
+		old$.remove();
 	});
 }
 
