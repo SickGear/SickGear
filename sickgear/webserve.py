@@ -9105,7 +9105,6 @@ class History(MainHandler):
                 + [x.split('=')[0] for x in sickgear.EMBY_PARENT_MAPS.split(',') if any(x)]
             rootpaths = sorted(['%s%s' % (os.path.splitdrive(x)[1], os.path.sep) for x in rd], key=len, reverse=True)
             rootdirs = sorted([x for x in rd], key=len, reverse=True)
-            headers = {'Content-type': 'application/json'}
             states = {}
             idx = 0
             mapped = 0
@@ -9113,9 +9112,8 @@ class History(MainHandler):
             maps = [x.split('=') for x in sickgear.EMBY_PARENT_MAPS.split(',') if any(x)]
             args = dict(params=dict(format='json'), timeout=10, parse_json=True, failure_monitor=False)
             for i, cur_host in enumerate(hosts):
-                # noinspection HttpUrlsUsage
-                base_url = 'http://%s/emby' % cur_host
-                headers.update({'X-MediaBrowser-Token': keys[i]})
+                base_url = emby.EmbyNotifier.base_url(cur_host)
+                headers = emby.EmbyNotifier.auth_headers(keys[i])
 
                 users = helpers.get_url(base_url + '/Users', headers=headers, **args)
 
@@ -9137,7 +9135,8 @@ class History(MainHandler):
                             continue
 
                         items = []
-                        num_items = 500
+                        # the page offset is for this folder only, idx counts the watched states of every user
+                        start, num_items = 0, 500
                         while True:
                             data = helpers.get_url(f'{user_url}/Items', failure_monitor=False, headers=headers,
                                                    params=dict(SortBy='DatePlayed,SeriesSortName,SortName',
@@ -9147,15 +9146,14 @@ class History(MainHandler):
                                                                 Fields='Path',
                                                                 IsMissing='false',
                                                                 IsVirtualUnaired='false',
-                                                                StartIndex=f'{idx:d}', Limit=f'{num_items:d}',
+                                                                StartIndex=f'{start:d}', Limit=f'{num_items:d}',
                                                                 ParentId=folder_id,
                                                                 Filters='IsPlayed',
                                                                 format='json'), timeout=10, parse_json=True) or {}
                             items += data.get('Items', [])
                             if num_items > len(data.get('Items', [])):
-                                idx = 0
                                 break
-                            idx += num_items
+                            start += num_items
 
                         for d in filter(lambda item: 'Episode' == item.get('Type', ''), items):
                             try:

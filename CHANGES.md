@@ -69,6 +69,13 @@
 * Fix the view-log events menu stuck at 200 px tall, and use one name for post-processing
 
 
+### 3.37.9 (2026-12-03 14:25:00 UTC)
+
+* Fix the Emby watched check keeping only the older watched episodes of the last Emby user
+* Fix the Jellyfin 12 library update and watched check, which failed on its removed /emby routes and token header
+* Fix the Emby Test button failing on Jellyfin 10.9 and later, which have no notifications
+
+
 ### 3.37.8 (2026-12-03 11:05:00 UTC)
 
 * Fix a file name that is not UTF-8 stopping media processing with a database error
