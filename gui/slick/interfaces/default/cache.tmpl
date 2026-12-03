@@ -4,44 +4,88 @@
 #set global $header = 'Cache'
 #set global $sbPath = '..'
 #set global $topmenu = 'cache'
+#set global $page_body_attr = 'cache'
 ##
 #import os.path
+#import time
 #from sickgear import providers
 #from sickgear.common import Quality
-#from sickgear.helpers import try_int
+#from sickgear.helpers import sizeof_fmt, try_int
 #from sickgear.sgdatetime import SGDatetime
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
 
 <script>
 <!--
-\$(document).ready(function()
+#raw
+$(document).ready(function()
 {
-	\$('#cacheTable:has(tbody tr)').tablesorter({
-		widgets: ['zebra', 'filter'],
-		sortList: [[1,0]],
-		headers: {
-			'.col-tvinfo':  { sorter: 'digit' },
-			'.col-size':  { sorter: 'digit' },
-			'.col-uid': {sorter: 'text'},
-		},
-		textExtraction: {
-			'.col-tvinfo': function(node) {return \$(node).find('i').data('tvid') || ''},
-		},
+	var table$ = $('#cacheTable'), provs$ = $('.cache-provider'), narrow = [],
+		copyTip = function (url) { return $('<span>').text('press to copy: ' + url); };
+	table$.find('thead th').each(function () {
+		// the filter row hides the same columns as the header on a narrow screen
+		narrow.push((/col-x?wide/.exec(this.className) || [''])[0]);
 	});
 
-	#raw
-	$('.addQTip').each(function () {
-		$(this).css({'cursor':'help', 'text-shadow':'0px 0px 0.5px #666'});
-		$(this).qtip({
-			show: {solo:true},
-			position: {viewport:$(window), my:'right center', adjust:{ y: -10, x: -15 }},
-			style: {classes:'qtip-rounded qtip-shadow'}
+	table$.filter(':has(tbody tr)').on('filterEnd', function (e, config) {
+		var filters = $.tablesorter.getFilters(this) || [], used = '' !== filters.join('');
+		$('.cache-count').text(used ? config.filteredRows + ' of ' + table$.data('total') + ' match' : table$.data('total'));
+		$('.cache-match').prop('hidden', !used);
+		provs$.each(function () {
+			$(this).attr('aria-pressed', String(filters[0] === $(this).data('prov') + '='));
 		});
+	}).tablesorter({
+		widgets: ['zebra', 'filter'],
+		sortList: [[7,0]],
+		widgetOptions: {filter_cellFilter: narrow, filter_reset: '.cache-reset'}
 	});
-	#end raw
+
+	// a provider of the usage line shows its releases alone, a second press shows all again
+	provs$.on('click', function () {
+		var filters = $.tablesorter.getFilters(table$) || [], want = $(this).data('prov') + '=';
+		filters[0] = want === filters[0] ? '' : want;
+		$.tablesorter.setFilters(table$, filters, !0);
+	});
+
+	// a tip is made when first wanted, not one for each of 500 rows as the page opens
+	table$.on('mouseenter focusin', '.addQTip', function (e) {
+		$(this).qtip({
+			overwrite: !1,
+			content: {text: function () { return $(this).attr('data-url') ? copyTip($(this).attr('data-url')) : $(this).attr('title'); }},
+			show: {solo:true, event:'mouseenter focusin', ready:true},
+			hide: {event:'mouseleave focusout'},
+			position: {viewport:$(window), my:'right center', adjust:{ y: -10, x: -15 }},
+			style: {classes:'qtip-dark qtip-rounded qtip-shadow'}
+		}, e);
+	}).on('click', '.cache-url', function () {
+		var btn$ = $(this), url = btn$.attr('data-url'), done = function (failed) {
+			btn$.qtip('option', 'content.text', true === failed ? 'copy failed' : 'copied');
+			setTimeout(function () { btn$.qtip('option', 'content.text', copyTip(url)); }, 1500);
+		}, select = function () {
+			// a page not on https has no clipboard api
+			var box$ = $('<textarea>').val(url).appendTo(document.body).trigger('select');
+			done(!document.execCommand('copy'));
+			box$.remove();
+			btn$.trigger('focus');
+		};
+		navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(url).then(done, select) : select();
+	});
 });
+#end raw
 //-->
 </script>
+#set $now = int(time.time())
+#def age($seconds)
+#set $seconds = max(0, $seconds)
+#if 60 > $seconds
+now#slurp
+#elif 3600 > $seconds
+#echo '%s m' % ($seconds // 60)##slurp
+#elif 86400 > $seconds
+#echo '%s h' % ($seconds // 3600)##slurp
+#else
+#echo '%s d' % ($seconds // 86400)##slurp
+#end if
+#end def
 
 #if $varExists('header')
 	<h1 class="header">$header</h1>
@@ -49,60 +93,80 @@
 	<h1 class="title">$title</h1>
 #end if
 
-	<table id="cacheTable" class="sickbeardTable tablesorter" cellspacing="1" border="0" cellpadding="0">
+	<div id="cache-use" class="grey-text">
+		<p>#echo '{:,}'.format($cache_total)# release#echo ('s', '')[1 == $cache_total]# kept#if $sickgear.SNATCH_CACHE_DAYS# for up to $sickgear.SNATCH_CACHE_DAYS day#echo ('s', '')[1 == $sickgear.SNATCH_CACHE_DAYS]# (snatch cache)#else# from the latest feeds (snatch cache off)#end if#, cache database #echo '%.1f' % $cache_mb# MB#if $cache_total > len($cacheResults)#, the newest $cache_shown of each provider shown#end if#</p>
+#if $cache_providers
+		<div class="cache-providers">
+	#for $cur_p in $cache_providers
+		#set $cur_prov = $providers.get_by_id($cur_p['provider'])
+		#set $prov_name = $cur_prov and $cur_prov.name or $cur_p['provider']
+			<button type="button" class="cache-provider" aria-pressed="false" data-prov="$prov_name" title="show only $prov_name, oldest release $SGDatetime.sbfdatetime($SGDatetime.fromtimestamp($cur_p['oldest'] or 0))">
+		#if $cur_prov
+				<img src="$sbRoot/images/providers/$cur_prov.image_name()" width="16" height="16" alt="">
+		#end if
+				$prov_name <b>#if $cur_p['n'] > $cache_shown#$cache_shown of #end if##echo '{:,}'.format($cur_p['n'])#</b><span class="cache-oldest">, oldest $age($now - try_int($cur_p['oldest']))</span>
+			</button>
+	#end for
+			<span class="cache-match" hidden><span class="cache-count" aria-live="polite"></span> <button type="button" class="cache-reset btn btn-xs">clear filters</button></span>
+		</div>
+#end if
+	</div>
+
+#if not $cacheResults
+	<p id="cache-empty">nothing cached yet, releases arrive with the next recent search</p>
+#else
+
+	<table id="cacheTable" class="sickbeardTable tablesorter" cellspacing="1" border="0" cellpadding="0" data-total="#echo '{:,}'.format($cache_total)# release#echo ('s', '')[1 == $cache_total]#">
 		<thead>
 			<tr>
-				<th class="col-cache">Prov</th>
-				<th class="col-name-cache">Rls Name</th>
-				<th class="col-cache">Sn</th>
-				<th class="col-cache col-episodes">En</th>
-				<th class="col-cache col-tvinfo">TV Info</th>
-				<th class="col-cache">Show Id</th>
-				<th class="col-cache">Url</th>
-				<th class="col-cache">TimeStamp</th>
-				<th class="col-cache">Quality</th>
-				<th class="col-cache">Rls Group</th>
-				<th class="col-cache">Ver</th>
-				<th class="col-cache col-size">Size</th>
-				<th class="col-cache col-uid">Uid</th>
+				<th class="col-cache col-prov filter-false" title="provider">Prov</th>
+				<th class="col-name-cache" data-placeholder="filter releases">Release</th>
+				<th class="col-show col-wide" data-placeholder="filter shows">Show</th>
+				<th class="col-cache col-sn col-wide filter-false" title="season">Sn</th>
+				<th class="col-episodes col-wide filter-false" title="episodes">Ep</th>
+				<th class="col-cache col-tvinfo col-xwide" title="TV info source and show id" data-placeholder="filter">TV id</th>
+				<th class="col-cache col-url col-xwide filter-false sorter-false" title="hover for the url, press to copy it">Url</th>
+				<th class="col-cache col-age filter-false" title="time since the release was cached">Age</th>
+				<th class="col-cache col-quality" data-placeholder="filter">Quality</th>
+				<th class="col-cache col-group col-wide" data-placeholder="filter">Group</th>
+				<th class="col-cache col-ver col-xwide filter-false" title="version">Ver</th>
+				<th class="col-cache col-size col-wide filter-false">Size</th>
 			</tr>
 		</thead>
-
-		<tfoot>
-			<tr>
-				<th class="nowrap" colspan="13" style="text-align:left">$len($cacheResults) releases</th>
-			</tr>
-		</tfoot>
 
 		<tbody>
 #for $hItem in $cacheResults:
     #set $provider = $providers.get_by_id($hItem['provider'])
-    #set $tip = '%s @ %s' % ($hItem['provider'], $SGDatetime.sbfdatetime($SGDatetime.fromtimestamp($hItem['time'])))
+    #set $prov_name = $provider and $provider.name or $hItem['provider']
+    #set $when = $SGDatetime.sbfdatetime($SGDatetime.fromtimestamp($hItem['time']))
+    #set $tip = '%s @ %s' % ($prov_name, $when)
     #set $ver = $hItem['version']
     #set $ver = ($ver, '')[-1 == $ver]
     #set $quality = try_int($hItem['quality'])
+    #set $size = try_int($hItem['size'])
+    #set $show_name = $show_names.get(($hItem['indexer'], $hItem['indexerid']), '')
 			<tr>
     #if $provider
-                <td class="col-cache"><img src="$sbRoot/images/providers/$provider.image_name()" class="addQTip" alt="$tip" title="$tip" width="16" height="16" style="vertical-align:middle"></td>
+				<td class="col-cache" data-text="$prov_name"><img src="$sbRoot/images/providers/$provider.image_name()" class="addQTip" alt="$prov_name" title="$tip" width="16" height="16"></td>
     #else
-                <td class="col-cache"><span class="addQTip" alt="$tip" title="$tip" width="16" height="16" style="vertical-align:middle">$hItem['provider']</span></td>
+				<td class="col-cache" data-text="$prov_name"><span class="addQTip" title="$tip">$prov_name</span></td>
     #end if
-				<td class="col-name-cache">$hItem['name']</td>
-				<td class="col-cache">$hItem['season']</td>
-				<td class="col-episodes" style="white-space:nowrap">$hItem['episodes'].strip('|').replace('|', ',')</td>
+				<td class="col-name-cache">$hItem['name'].replace('.', '.<wbr>')</td>
+				<td class="col-show col-wide">#if $show_name#<a href="$sbRoot/home/view-show?tvid_prodid=$hItem['indexer']:$hItem['indexerid']#season-$hItem['season']">$show_name</a>#end if#</td>
+				<td class="col-cache col-wide">$hItem['season']</td>
+				<td class="col-episodes col-wide">$hItem['episodes'].strip('|').replace('|', ',')</td>
     #set $slug = $hItem['indexer'] in $sickgear.TVInfoAPI().all_sources and $sickgear.TVInfoAPI($hItem['indexer']).config.get('slug') or ''
-				<td class="col-cache col-tvinfo"><i class="icon16 $slug" data-tvid="$hItem['indexer']"></i></td>
-				<td class="col-cache">$hItem['indexerid']</td>
-				<td class="col-cache"><span title="$hItem['url']" class="addQTip"><img src="$sbRoot/images/info32.png" width="16" height="16"></span></td>
-				<td class="col-cache">$hItem['time']</td>
+				<td class="col-cache col-tvinfo col-xwide"><i class="icon16 $slug"></i> $hItem['indexerid']</td>
+				<td class="col-cache col-xwide"><button type="button" class="cache-url addQTip" data-url="$hItem['url']" aria-label="copy url"><img src="$sbRoot/images/info32.png" width="16" height="16" alt=""></button></td>
+				<td class="col-cache col-age" data-text="#echo $now - try_int($hItem['time'])#" title="$when">$age($now - try_int($hItem['time']))</td>
 				<td class="col-cache"><span class="quality $Quality.get_quality_css($quality)">$Quality.get_quality_ui($quality)</span></td>
-				<td class="col-cache">$hItem['release_group']</td>
-				<td class="col-cache">$ver</td>
-				<td class="col-cache col-size">$hItem['size']</td>
-				<td class="col-cache col-uid">$hItem['uid']</td>
+				<td class="col-cache col-group col-wide" title="$hItem['release_group']">$hItem['release_group']</td>
+				<td class="col-cache col-xwide">$ver</td>
+				<td class="col-cache col-size col-wide" data-text="$size">#if 0 < $size#$sizeof_fmt($size).strip()#end if#</td>
 			</tr>
 #end for
 		</tbody>
 	</table>
+#end if
 
 #include $os.path.join($sickgear.PROG_DIR,'gui/slick/interfaces/default/inc_bottom.tmpl')

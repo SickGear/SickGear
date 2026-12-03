@@ -1593,6 +1593,20 @@ thead.tablesorter-stickyHeader{
 	border-bottom:0
 }
 
+/* cache, a show link of 4.5:1 or more on both row fills */
+#cacheTable td a{
+	color:#78a6d8
+}
+
+#cacheTable td a:hover,
+#cacheTable td a:focus{
+	color:#add8e6
+}
+
+.cache-provider[aria-pressed="true"]{
+	color:#fff
+}
+
 /* a line of 3:1 on the header sets the action columns, Update to Remove, apart from the columns before them */
 #bulk-change-table thead th.col-actions-start,
 #bulk-change-table-sticky thead th.col-actions-start{

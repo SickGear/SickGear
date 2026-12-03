@@ -3415,6 +3415,9 @@ class TVShow(TVShowBase):
 
         with db.DBConnection() as sg_db:
             sg_db.mass_action(sql_l)
+        # the releases of the show kept by the snatch cache
+        with db.DBConnection('cache.db') as sg_db:
+            sg_db.action('DELETE FROM provider_cache WHERE indexer = ? AND indexerid = ?', [self.tvid, self.prodid])
         self.remove_character_images()
 
         name_cache.remove_from_namecache(self.tvid, self.prodid)
@@ -3692,6 +3695,10 @@ class TVShow(TVShowBase):
 
             with db.DBConnection('failed.db') as sg_db:
                 sg_db.action('UPDATE history SET indexer = ?, showid = ? WHERE indexer = ? AND showid = ?',
+                             [self.tvid, self.prodid, old_tvid, old_prodid])
+            # the releases kept by the snatch cache are of the show at its new source
+            with db.DBConnection('cache.db') as sg_db:
+                sg_db.action('UPDATE provider_cache SET indexer = ?, indexerid = ? WHERE indexer = ? AND indexerid = ?',
                              [self.tvid, self.prodid, old_tvid, old_prodid])
             del_mapping(old_tvid, old_prodid)
             try:

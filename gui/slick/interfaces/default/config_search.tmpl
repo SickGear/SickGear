@@ -1,6 +1,6 @@
 #import sickgear
 #from sickgear import clients
-#from sickgear.helpers import anon_url, starify, generate_word_str
+#from sickgear.helpers import anon_url, maybe_plural, starify, generate_word_str
 <% def sg_var(varname, default=False): return getattr(sickgear, varname, default) %>#slurp#
 <% def sg_str(varname, default=''): return getattr(sickgear, varname, default) %>#slurp#
 ##
@@ -86,6 +86,16 @@
 								<span class="component-desc">
 									<input type="text" name="recentsearch_interval" value="$sickgear.RECENTSEARCH_INTERVAL" class="form-control input-sm input75" autocorrect="off" autocapitalize="off" spellcheck="false">
 									<p>minutes between checking recent updated shows (minimum $sickgear.MIN_RECENTSEARCH_INTERVAL)</p>
+								</span>
+							</label>
+						</div>
+
+						<div class="field-pair adv">
+							<label>
+								<span class="component-title">Snatch cache</span>
+								<span class="component-desc">
+									<input type="text" name="snatch_cache_days" value="$sickgear.SNATCH_CACHE_DAYS" class="form-control input-sm input75" autocorrect="off" autocapitalize="off" spellcheck="false"><p>days to keep releases of your shows (0 to disable, max $sickgear.MAX_SNATCH_CACHE_DAYS)</p>
+									<p class="clear-left note">used to snatch episodes set wanted later, <a href="$sbRoot/cache/">#echo '{:,}'.format($cache_releases)# item$maybe_plural($cache_releases)</a>, cache database #echo '%.1f' % $cache_mb# MB</p>
 								</span>
 							</label>
 						</div>
