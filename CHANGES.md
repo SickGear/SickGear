@@ -51,6 +51,7 @@
 * Change the Emby, Kodi and Plex library updates to one call for a show, not one for each episode renamed or processed
 * Fix recent search logging a warning each run for a private provider title with SxxEyy and an air date
 * Change a private provider search to wait 90 seconds, not 30, for a slow site to answer
+* Fix the log filter masking a short login value inside other text, e.g. a git commit hash
 
 
 [develop]

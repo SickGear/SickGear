@@ -82,8 +82,10 @@ class RedactingFilter(logging.Filter):
             auths = []
         # retry soon while nothing is loaded yet, otherwise rely on reset() plus a 60s safety net
         cls._expires = time.time() + (5, 60)[bool(auths)]
+        # a value under 8 characters, e.g. a site user id 827, is masked where it stands alone, not in a hash or number
         cls._rxc = auths and re.compile('(?i)%s' % '|'.join(
-            [re.escape(_a) for _a in sorted(auths, key=len, reverse=True)])) or None
+            [(r'(?<![a-z0-9])%s(?![a-z0-9])', '%s')[7 < len(_a)] % re.escape(_a)
+             for _a in sorted(auths, key=len, reverse=True)])) or None
 
     @classmethod
     def _mask(cls, text):
