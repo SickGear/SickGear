@@ -81,6 +81,31 @@ class RequestFormTests(unittest.TestCase):
                 sickgear.helpers.get_url = org
             self.assertEqual((1, 2)[only_emby], len(asked))
 
+    def test_notify_on_a_server_with_no_notifications(self):
+        # Jellyfin 10.9 and later answer 404 to a notification, the test then checks the api key with System/Info
+        import sickgear
+        org = sickgear.helpers.get_url
+        asked = []
+
+        class Resp(object):
+            def __init__(self, code):
+                self.status_code, self.ok = code, 200 == code
+
+        def fake(url, **kwargs):
+            asked.append(url.rsplit(':8096', 1)[1])
+            code = (200, 404)['Notifications' in url]
+            kwargs['hooks']['response'](Resp(code))
+            return 200 == code and {'Version': '12.4.0'} or None
+        sickgear.helpers.get_url = fake
+        EmbyNotifier.route_prefix = {'host1:8096': ''}
+        try:
+            client = EmbyNotifier()
+            client._testing = True
+            self.assertEqual('Success, all hosts tested', client._notify('t', 'b', 'host1:8096', 'key1'))
+        finally:
+            sickgear.helpers.get_url = org
+        self.assertEqual(['/Notifications/Admin', '/System/Info'], asked)
+
 
 if '__main__' == __name__:
     unittest.main()

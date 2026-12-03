@@ -261,6 +261,12 @@ class EmbyNotifier(Notifier):
         for i, cur_host in enumerate(hosts):
 
             response = self._request('Notifications/Admin', cur_host, keys[i], **args)
+            if 404 == self.response.get('status_code'):
+                # Jellyfin 10.9 and later have no notifications, a call that needs the api key tests the connection
+                response = self._request('System/Info', cur_host, keys[i], json=True)
+                if response and self.response.get('ok'):
+                    message += [f'OK: {cur_host} (it shows no notification)']
+                    continue
             if not response or self.response:
                 if 401 == self.response.get('status_code'):
                     success = False
