@@ -1,4 +1,9 @@
-﻿### 3.37.8 (2026-12-03 11:05:00 UTC)
+﻿### 3.37.9 (2026-12-03 12:55:00 UTC)
+
+* Fix the Emby watched check keeping only the older watched episodes of the last Emby user
+
+
+### 3.37.8 (2026-12-03 11:05:00 UTC)
 
 * Fix a file name that is not UTF-8 stopping media processing with a database error
 * Fix a private provider download sent with the xhr headers of its search and a wrong referer

@@ -8908,7 +8908,8 @@ class History(MainHandler):
                             continue
 
                         items = []
-                        num_items = 500
+                        # the page offset is for this folder only, idx counts the watched states of every user
+                        start, num_items = 0, 500
                         while True:
                             data = helpers.get_url(f'{user_url}/Items', failure_monitor=False, headers=headers,
                                                    params=dict(SortBy='DatePlayed,SeriesSortName,SortName',
@@ -8918,15 +8919,14 @@ class History(MainHandler):
                                                                 Fields='Path',
                                                                 IsMissing='false',
                                                                 IsVirtualUnaired='false',
-                                                                StartIndex=f'{idx:d}', Limit=f'{num_items:d}',
+                                                                StartIndex=f'{start:d}', Limit=f'{num_items:d}',
                                                                 ParentId=folder_id,
                                                                 Filters='IsPlayed',
                                                                 format='json'), timeout=10, parse_json=True) or {}
                             items += data.get('Items', [])
                             if num_items > len(data.get('Items', [])):
-                                idx = 0
                                 break
-                            idx += num_items
+                            start += num_items
 
                         for d in filter(lambda item: 'Episode' == item.get('Type', ''), items):
                             try:
