@@ -8876,7 +8876,6 @@ class History(MainHandler):
                 + [x.split('=')[0] for x in sickgear.EMBY_PARENT_MAPS.split(',') if any(x)]
             rootpaths = sorted(['%s%s' % (os.path.splitdrive(x)[1], os.path.sep) for x in rd], key=len, reverse=True)
             rootdirs = sorted([x for x in rd], key=len, reverse=True)
-            headers = {'Content-type': 'application/json'}
             states = {}
             idx = 0
             mapped = 0
@@ -8884,9 +8883,8 @@ class History(MainHandler):
             maps = [x.split('=') for x in sickgear.EMBY_PARENT_MAPS.split(',') if any(x)]
             args = dict(params=dict(format='json'), timeout=10, parse_json=True, failure_monitor=False)
             for i, cur_host in enumerate(hosts):
-                # noinspection HttpUrlsUsage
-                base_url = 'http://%s/emby' % cur_host
-                headers.update({'X-MediaBrowser-Token': keys[i]})
+                base_url = emby.EmbyNotifier.base_url(cur_host)
+                headers = emby.EmbyNotifier.auth_headers(keys[i])
 
                 users = helpers.get_url(base_url + '/Users', headers=headers, **args)
 

@@ -22,6 +22,7 @@ class EmbyWatchedStateTests(test.SickbeardTestDBCase):
         sickgear.USE_EMBY, sickgear.EMBY_HOST, sickgear.EMBY_APIKEY = True, 'emby.test:8096', 'key1'
         sickgear.EMBY_PARENT_MAPS, sickgear.ROOT_DIRS = '', '0|%s' % self.ROOT
         EmbyNotifier.warned_config = None
+        EmbyNotifier.route_prefix = {'emby.test:8096': ''}
         self.starts, self.states = [], {}
         webserve.helpers.get_url = self.fake_get_url
         webserve.MainHandler.update_watched_state = staticmethod(
@@ -36,7 +37,9 @@ class EmbyWatchedStateTests(test.SickbeardTestDBCase):
         super(EmbyWatchedStateTests, self).tearDown()
 
     def fake_get_url(self, url, params=None, **kwargs):
-        path = url.split(':8096/emby', 1)[1]
+        self.assertNotIn('/emby/', url)  # Jellyfin 12 has no /emby routes
+        self.assertEqual('MediaBrowser Token="key1"', kwargs['headers']['Authorization'])
+        path = url.split(':8096', 1)[1]
         parts = path.strip('/').split('/')
         if ['Users'] == parts:
             return [{'Id': 'u1'}, {'Id': 'u2'}]
