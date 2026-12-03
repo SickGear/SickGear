@@ -896,7 +896,6 @@ class NameParserCache(object):
         """
         with self.lock:
             if name in self._previous_parsed:
-                logger.debug(f'Using cached parse result for: {name}')
                 self._previous_parsed.move_to_end(name)
                 return self._previous_parsed[name]
 
