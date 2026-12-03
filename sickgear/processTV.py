@@ -444,6 +444,8 @@ class ProcessTVShow(object):
 
                 if sickgear.POSTPONE_IF_SYNC_FILES and any(filter(helpers.is_sync_file, files)):
                     self._log_helper('Found temporary sync files, skipping post process', logger.ERROR)
+                    # the library update of files processed before this goes now
+                    notifiers.notify_update_library(ep_obj=None, flush_q=True)
                     return self.result
 
                 parent = self.find_parent(walk_path)

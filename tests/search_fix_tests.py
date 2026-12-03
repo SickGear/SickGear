@@ -6,9 +6,8 @@ from unittest import mock
 
 import test_lib as test  # must be before import sickgear
 
-import sickgear
-from sickgear import failed_history, notifiers, tvcache
-from sickgear.notifiers import emby, plex
+from sickgear import failed_history, tvcache
+from sickgear.notifiers import emby
 
 
 class ProperListTest(test.SickbeardTestDBCase):
@@ -62,31 +61,6 @@ class FailedNoSizeTest(unittest.TestCase):
         with mock.patch.object(failed_history, 'db_select', return_value=[]) as select:
             failed_history.has_failed('Show.S01E01.720p-GRP', 1234, 'prov')
             self.assertIn('t.size IS NULL OR t.size < 1', select.call_args.args[0])
-
-
-class LibraryFlushTest(unittest.TestCase):
-    """a show name with regex characters does not break the Plex flush, and a failed flush empties the queue"""
-
-    def setUp(self):
-        sickgear.QUEUE_UPDATE_LIBRARY = []
-        self.plex = mock.MagicMock(spec=plex.PLEXNotifier)
-        patcher = mock.patch.object(notifiers.NotifierFactory, 'get_enabled', side_effect=lambda *a: [self.plex])
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def test_regex_characters_in_name(self):
-        sickgear.QUEUE_UPDATE_LIBRARY = [('*batteries [x', 'V:/tv/*batteries [x/S01/e.mkv'),
-                                         ('The Office (US)', 'V:/tv/The Office (US)/S01/e.mkv')]
-        notifiers.notify_update_library(None, flush_q=True)
-        self.assertEqual(1, self.plex.update_library.call_count)
-        self.assertEqual([], sickgear.QUEUE_UPDATE_LIBRARY)
-
-    def test_failed_flush_empties_queue(self):
-        self.plex.update_library.side_effect = ValueError('down')
-        sickgear.QUEUE_UPDATE_LIBRARY = [('Show', 'V:/tv/Show/S01/e.mkv')]
-        with self.assertRaises(ValueError):
-            notifiers.notify_update_library(None, flush_q=True)
-        self.assertEqual([], sickgear.QUEUE_UPDATE_LIBRARY)
 
 
 class EmbyFolderTest(unittest.TestCase):

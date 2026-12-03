@@ -15,14 +15,19 @@
 # along with SickGear.  If not, see <http://www.gnu.org/licenses/>.
 
 import os
-import re
+import threading
 
 import sickgear
+from exceptions_helper import ex
 # import pushalot
 # import api_trakt
 from . import emby, kodi, plex, xbmc, \
     nmj, nmjv2, pushbullet, pushover, pytivo, synoindex, synologynotifier, \
     discord, emailnotify, libnotify, growl, prowl, slack, telegram
+from .. import logger
+
+# the queue of shows for a library update is used by media processing and the show queue, each in its own thread
+_library_lock = threading.Lock()
 
 
 class NotifierFactory(object):
@@ -129,38 +134,45 @@ def notify_git_update(new_version=''):
 
 
 def notify_update_library(ep_obj, flush_q=False, include_online=True):
+    """
+    Emby, Kodi and Plex update a show or the library it is in, so their calls wait in a queue of shows, one call for a
+    show however many of its episodes changed, and go at a flush, as the end of a media process run or of a show
+    update; a notifier of each file, as synoindex, is called at once
 
-    if not flush_q or sickgear.QUEUE_UPDATE_LIBRARY:
+    :param ep_obj: the episode that changed, None at a flush
+    :param flush_q: send the calls of the queued shows
+    :param include_online: False to leave out notifiers derived from online services
+    """
+    by_show = (emby.EmbyNotifier, kodi.KodiNotifier, plex.PLEXNotifier)
+    if not flush_q:
+        for n in NotifierFactory().get_enabled('library'):
+            if isinstance(n, by_show):
+                with _library_lock:
+                    sickgear.QUEUE_UPDATE_LIBRARY[ep_obj.show_obj.tvid_prodid] = ep_obj.show_obj
+            else:
+                n.update_library(show_obj=ep_obj.show_obj, show_name=ep_obj.show_obj.name, ep_obj=ep_obj,
+                                 include_online=include_online)
+        return
 
-        try:
-            for n in NotifierFactory().get_enabled('library'):
+    # the queue is taken out under the lock and sent outside it, a show queued while this sends goes at the next flush
+    with _library_lock:
+        if not sickgear.QUEUE_UPDATE_LIBRARY:
+            return
+        queue, sickgear.QUEUE_UPDATE_LIBRARY = sickgear.QUEUE_UPDATE_LIBRARY, {}
 
-                if isinstance(n, (plex.PLEXNotifier, kodi.KodiNotifier)):
-                    if not flush_q:
-                        sickgear.QUEUE_UPDATE_LIBRARY += [(ep_obj.show_obj.name, ep_obj.location)]
-                    else:
-                        shows = set()
-                        locations = set()
-                        for show_name, location in sickgear.QUEUE_UPDATE_LIBRARY:
-                            if isinstance(n, kodi.KodiNotifier):
-                                if show_name in shows:
-                                    continue
-                                shows.add(show_name)
-                            else:
-                                # a show name is text, its brackets or stars are not a pattern
-                                parent_dir = re.sub(rf'[/\\]+{re.escape(show_name)}.*', '', os.path.dirname(location))
-                                parent_dir = re.sub(r'^(.{,2})[/\\]', '', parent_dir)
-                                if parent_dir in locations:
-                                    continue
-                                locations.add(parent_dir)
-
-                            n.update_library(show_name=show_name, location=location)
-
-                elif not flush_q:
-
-                    n.update_library(show_obj=ep_obj.show_obj, show_name=ep_obj.show_obj.name, ep_obj=ep_obj,
-                                     include_online=include_online)
-        finally:
-            # the queue is emptied after a flush that failed too, else every later flush fails on the same item
-            if flush_q:
-                sickgear.QUEUE_UPDATE_LIBRARY = []
+    for n in NotifierFactory().get_enabled('library'):
+        if not isinstance(n, by_show):
+            continue
+        folders = set()
+        for cur_show_obj in queue.values():
+            location = cur_show_obj._location or ''
+            if isinstance(n, plex.PLEXNotifier):
+                # Plex refreshes the library sections of a folder, one call for the shows of one parent folder
+                folder = os.path.normcase(os.path.dirname(os.path.normpath(location)))
+                if folder in folders:
+                    continue
+                folders.add(folder)
+            try:
+                n.update_library(show_obj=cur_show_obj, show_name=cur_show_obj.name, location=location)
+            except (BaseException, Exception) as e:
+                logger.error(f'Library update of {cur_show_obj.unique_name} failed: {ex(e)}')
