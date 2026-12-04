@@ -11719,6 +11719,43 @@ class Cache(MainHandler):
                            + [('id', str(cur_row['id'])), ('link_tip', cur_tip)])
                       for cur_row, cur_tip in zip(sql_result, links_for_display([_r['url'] for _r in sql_result]))]
 
+        # the text of each cell made here, once for each provider, source and show, as a template call for each of a
+        # thousand rows made the page slow
+        from .common import Quality
+        from .sgdatetime import SGDatetime
+        prov_by_id = {}
+        slug_by_tvid = {}
+        show_names = {}
+        for cur_row in sql_result:
+            pid = cur_row['provider']
+            if pid not in prov_by_id:
+                prov_obj = sickgear.providers.get_by_id(pid)
+                prov_by_id[pid] = (prov_obj and prov_obj.name or pid, prov_obj and prov_obj.image_name() or '')
+            cur_row['prov_name'], cur_row['prov_image'] = prov_by_id[pid]
+            tvid = cur_row['indexer']
+            if tvid not in slug_by_tvid:
+                slug_by_tvid[tvid] = (tvid in sickgear.TVInfoAPI().all_sources
+                                      and sickgear.TVInfoAPI(tvid).config.get('slug') or '')
+            cur_row['slug'] = slug_by_tvid[tvid]
+            key = (tvid, cur_row['indexerid'])
+            if key not in show_names:
+                try:
+                    show_obj = helpers.find_show_by_id({int(key[0]): int(key[1])})
+                except (BaseException, Exception):
+                    show_obj = None
+                show_names[key] = show_obj and show_obj.unique_name or ''
+            cur_row['show_name'] = show_names[key]
+            cur_row['when'] = SGDatetime.sbfdatetime(SGDatetime.fromtimestamp(cur_row['time']))
+            cur_row['age_secs'] = int(time.time()) - helpers.try_int(cur_row['time'])
+            quality = helpers.try_int(cur_row['quality'])
+            cur_row['quality_css'] = Quality.get_quality_css(quality)
+            cur_row['quality_ui'] = Quality.get_quality_ui(quality)
+            cur_row['size'] = helpers.try_int(cur_row['size'])
+            cur_row['size_text'] = 0 < cur_row['size'] and helpers.sizeof_fmt(cur_row['size']).strip() or ''
+            cur_row['version'] = ('', cur_row['version'])[-1 != cur_row['version']]
+            cur_row['name_wbr'] = (cur_row['name'] or '').replace('.', '.<wbr>')
+            cur_row['episodes'] = (cur_row['episodes'] or '').strip('|').replace('|', ',')
+
         t = PageTemplate(web_handler=self, file='cache.tmpl')
         t.cacheResults = sql_result
         t.cache_shown = self.shown
@@ -11726,16 +11763,6 @@ class Cache(MainHandler):
         t.cache_total = sum(cur_p['n'] for cur_p in providers)
         cache_file = db.db_filename('snatch.db')
         t.cache_mb = os.path.getsize(cache_file) / 1048576 if os.path.isfile(cache_file) else 0
-        # the show of each release, by its TV info source and id
-        t.show_names = {}
-        for cur_row in sql_result:
-            key = (cur_row['indexer'], cur_row['indexerid'])
-            if key not in t.show_names:
-                try:
-                    show_obj = helpers.find_show_by_id({int(key[0]): int(key[1])})
-                except (BaseException, Exception):
-                    show_obj = None
-                t.show_names[key] = show_obj and show_obj.unique_name or ''
 
         return t.respond()
 
