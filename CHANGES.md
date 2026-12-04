@@ -74,6 +74,7 @@
 * Fix the view-log page keeping an update offer after the update, when it was made in another tab
 * Change NoGlare buttons to a dark blue fill with light text
 * Fix the view-log events menu stuck at 200 px tall, and use one name for post-processing
+* Fix view-log showing no restart divider or shutdown band on a page left open over a restart
 
 
 ### 3.37.9 (2026-12-03 14:25:00 UTC)

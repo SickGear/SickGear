@@ -1090,7 +1090,21 @@ $(function(){
 		if (flow.on || !view.live)
 			// the pane shows the flows picked, they are checked for new lines; or it is back in time
 			return soon();
-		var all, at = pane.lastElementChild, added = [];
+		var all, at = pane.lastElementChild, added = [], gone = 0;
+		if (null != data.from){
+			// a restart came, the lines from before it come again with its divider and the band of the shutdown
+			var cut = null;
+			Array.prototype.some.call(entries(), function(x){
+				return null != offsetOf(x) && +offsetOf(x) >= data.from && (cut = x);
+			});
+			for (var next; cut; cut = next){
+				next = cut.nextElementSibling;
+				if (cut.classList.contains('log-entry') && !cut.classList.contains('log-hide'))
+					gone++;
+				pane.removeChild(cut);
+			}
+			at = pane.lastElementChild;
+		}
 		if (data.last && (all = entries()).length){
 			var last = all[all.length - 1];
 			last.insertAdjacentHTML('afterend', data.last);
@@ -1113,7 +1127,7 @@ $(function(){
 			showFind();
 		}
 		if (!follow)
-			fresh += added.filter(function(x){return !x.classList.contains('log-hide');}).length;
+			fresh += Math.max(0, added.filter(function(x){return !x.classList.contains('log-hide');}).length - gone);
 		trim();
 		showCount();
 		showJumps();
@@ -1137,8 +1151,7 @@ $(function(){
 		source.addEventListener('ready', function(){
 			recovered();
 			// open again after a break, as a restart, the events and the flows picked are read again, and a page that was
-			// live goes live again, unless the reader paused or scrolled since; its newest lines are drawn again, so a
-			// restart has its divider and the shutdown its band, as the lines that came by the stream have no marks
+			// live goes live again, unless the reader paused or scrolled since; the stream marks the restart itself
 			var again = streamBroke && liveAtBreak && view.live && !flow.on && userAt < brokeAt;
 			if (streamBroke){
 				loadEvents(!0);
@@ -1146,8 +1159,10 @@ $(function(){
 				refreshUpdateOffers();
 			}
 			streamBroke = liveAtBreak = !1;
-			if (again)
-				return reload();
+			if (again && !follow){
+				setFollow(!0);
+				toBottom();
+			}
 			showState();
 		});
 		source.onmessage = function(e){
