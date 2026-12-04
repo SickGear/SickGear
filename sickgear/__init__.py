@@ -1877,7 +1877,10 @@ def save_config(force=False):
 
     logger.RedactingFilter.reset()
     # use queue if it's available, otherwise, call save_config directly
-    hasattr(config_events, 'put') and config_events.put(force) or _save_config(force)
+    if hasattr(config_events, 'put'):
+        config_events.put(force)
+    else:
+        _save_config(force)
 
 
 def _save_config(force=False, **kwargs):

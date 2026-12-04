@@ -1,4 +1,9 @@
-﻿### 3.37.9 (2026-12-03 14:25:00 UTC)
+﻿### 3.37.10 (2026-12-04 14:45:00 UTC)
+
+* Fix config.ini saving twice at the same time, which could skip config.bak or delete config.ini before a retry
+
+
+### 3.37.9 (2026-12-03 14:25:00 UTC)
 
 * Fix the Emby watched check keeping only the older watched episodes of the last Emby user
 * Fix the Jellyfin 12 library update and watched check, which failed on its removed /emby routes and token header
