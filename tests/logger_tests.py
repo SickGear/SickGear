@@ -56,6 +56,13 @@ class RedactingFilterTests(unittest.TestCase):
         self.assertEqual('Starting SickGear with sickgear.py, sh0r****',
                          logger.RedactingFilter.mask_text('Starting SickGear with sickgear.py, sh0rtkey'))
 
+    def test_short_value_masked_only_where_alone(self):
+        self.set_auths(['827', 'sh0rtkey'])
+        self.assertEqual('commit 3e125c45274d013bfdeaf9fbdcf827101493dfbe, size 18270 KB, uid=8*, user 8*',
+                         logger.RedactingFilter.mask_text(
+                             'commit 3e125c45274d013bfdeaf9fbdcf827101493dfbe, size 18270 KB, uid=827, user 827'))
+        self.assertEqual('xsh0r****x', logger.RedactingFilter.mask_text('xsh0rtkeyx'))  # 8 or more, masked anywhere
+
     def test_no_secrets_loaded(self):
         self.set_auths([])
         self.assertEqual('startup line', logger.RedactingFilter.mask_text('startup line'))
