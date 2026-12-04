@@ -102,6 +102,12 @@ if min_output:
     #end if
 #end if
 			<p style="margin-top:6px">Metadata from <a href=<%= anon_url('https://thetvdb.com') %> rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">TheTVDB</a>, <a href=<%= anon_url('https://tvmaze.com') %> rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">TVmaze</a>, and <a href=<%= anon_url('https://tmdb.org') %> rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">TMDB</a>
+#try
+    #set $made = $sg_request_time()
+			<span class="footer-time">| page made in <span class="footerhighlight">#echo ('%d ms' % ($made * 1000), '%.1f s' % $made)[1 <= $made]#</span><span id="footer-shown"></span></span>
+#except
+#pass
+#end try
 		</div>
 <script>
 var footerTimeUrl = '$localRoot/get-footer-time';
@@ -132,6 +138,17 @@ $(function(){
 	$('.footer').find('.layout').click(function(){
 		getFooterTime();
 	});
+});
+
+// how long the browser took from the request to the page loaded, next to how long SickGear took to make it
+$(window).on('load', function(){
+	setTimeout(function(){
+		var nav = window.performance && performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+		if (nav && 0 < nav.loadEventStart){
+			var ms = Math.round(nav.loadEventStart);
+			$('#footer-shown').html(', shown in <span class="footerhighlight">' + (1000 > ms ? ms + ' ms' : (ms / 1000).toFixed(1) + ' s') + '</span>');
+		}
+	}, 0);
 });
 #end raw
 </script>
