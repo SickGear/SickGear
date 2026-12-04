@@ -35,7 +35,11 @@ now#slurp
 #end if
 
 	<div id="cache-use" class="grey-text">
-		<p>#echo '{:,}'.format($cache_total)# release#echo ('s', '')[1 == $cache_total]# kept#if $sickgear.SNATCH_CACHE_DAYS# for up to $sickgear.SNATCH_CACHE_DAYS day#echo ('s', '')[1 == $sickgear.SNATCH_CACHE_DAYS]# (snatch cache)#else# from the latest feeds (snatch cache off)#end if#, cache database #echo '%.1f' % $cache_mb# MB#if $cache_total > len($cacheResults)#, the newest $cache_shown of each provider shown#end if#</p>
+#if $cacheResults
+		<a href="#cacheTable" class="sr-only sr-only-focusable cache-skip">skip to the releases</a>
+		<p>#if $cache_total > len($cacheResults)#showing the newest $cache_shown of each provider, #echo '{:,}'.format(len($cacheResults))# of #echo '{:,}'.format($cache_total)# releases#else#showing all #echo '{:,}'.format($cache_total)# release#echo ('s', '')[1 == $cache_total]##end if#</p>
+#end if
+		<p>#if $sickgear.SNATCH_CACHE_DAYS#kept for up to $sickgear.SNATCH_CACHE_DAYS day#echo ('s', '')[1 == $sickgear.SNATCH_CACHE_DAYS]# (snatch cache)#if $sickgear.SNATCH_CACHE_SINCE#, gathered since $SGDatetime.sbfdatetime($SGDatetime.fromtimestamp($sickgear.SNATCH_CACHE_SINCE)) ($age($now - $sickgear.SNATCH_CACHE_SINCE))#if $now - $sickgear.SNATCH_CACHE_SINCE > $sickgear.SNATCH_CACHE_DAYS * 86400#, keeping the latest $sickgear.SNATCH_CACHE_DAYS day#echo ('s', '')[1 == $sickgear.SNATCH_CACHE_DAYS]##end if##end if##else#from the latest feeds (snatch cache off)#end if#, cache database #echo ('%.1f MB' % $cache_mb, 'less than 0.1 MB')[$cache_mb < 0.05]#</p>
 #if $cache_providers
 		<div class="cache-providers">
 	#for $cur_p in $cache_providers
@@ -57,20 +61,21 @@ now#slurp
 	<p id="cache-empty">nothing cached yet, releases arrive with the next recent search</p>
 #else
 
-	<table id="cacheTable" class="sickbeardTable tablesorter" cellspacing="1" border="0" cellpadding="0" data-total="#echo '{:,}'.format($cache_total)# release#echo ('s', '')[1 == $cache_total]#">
+	<span class="sr-only cache-said" aria-live="polite"></span>
+	<table id="cacheTable" class="sickbeardTable tablesorter" cellspacing="1" border="0" cellpadding="0" data-shown="#echo '{:,}'.format(len($cacheResults))#" data-capped="#echo int($cache_total > len($cacheResults))#">
+		<caption class="sr-only">releases, newest first; the arrow keys move between them, Enter copies the link of one</caption>
 		<thead>
 			<tr>
-				<th class="col-cache col-prov filter-false" title="provider">Prov</th>
+				<th class="col-cache col-prov filter-false">Provider</th>
 				<th class="col-name-cache" data-placeholder="filter releases">Release</th>
 				<th class="col-show col-wide" data-placeholder="filter shows">Show</th>
-				<th class="col-cache col-sn col-wide filter-false" title="season">Sn</th>
-				<th class="col-episodes col-wide filter-false" title="episodes">Ep</th>
+				<th class="col-cache col-sn col-wide filter-false">Season</th>
+				<th class="col-episodes col-wide filter-false">Episodes</th>
 				<th class="col-cache col-tvinfo col-xwide" title="TV info source and show id" data-placeholder="filter">TV id</th>
-				<th class="col-cache col-url col-xwide filter-false sorter-false" title="hover for the form of the url, press to copy it">Url</th>
 				<th class="col-cache col-age filter-false" title="time since the release was cached">Age</th>
 				<th class="col-cache col-quality" data-placeholder="filter">Quality</th>
 				<th class="col-cache col-group col-wide" data-placeholder="filter">Group</th>
-				<th class="col-cache col-ver col-xwide filter-false" title="version">Ver</th>
+				<th class="col-cache col-ver col-xwide filter-false">Version</th>
 				<th class="col-cache col-size col-wide filter-false">Size</th>
 			</tr>
 		</thead>
@@ -83,12 +88,11 @@ now#slurp
     #else
 				<td class="col-cache" data-text="$hItem['prov_name']"><span class="addQTip" title="$hItem['prov_name'] @ $hItem['when']">$hItem['prov_name']</span></td>
     #end if
-				<td class="col-name-cache">$hItem['name_wbr']</td>
-				<td class="col-show col-wide">#if $hItem['show_name']#<a href="$sbRoot/home/view-show?tvid_prodid=$hItem['indexer']:$hItem['indexerid']#season-$hItem['season']">$hItem['show_name']</a>#end if#</td>
+				<td class="col-name-cache"><button type="button" class="cache-name addQTip" tabindex="-1" data-id="$hItem['id']" data-tip="$hItem['link_tip']" data-when="$hItem['prov_name'] @ $hItem['when']" aria-label="copy the link of $hItem['name_attr']">$hItem['name_wbr']</button></td>
+				<td class="col-show col-wide">#if $hItem['show_name']#<a tabindex="-1" href="$sbRoot/home/view-show?tvid_prodid=$hItem['indexer']:$hItem['indexerid']#season-$hItem['season']">$hItem['show_name']</a>#end if#</td>
 				<td class="col-cache col-wide">$hItem['season']</td>
 				<td class="col-episodes col-wide">$hItem['episodes']</td>
 				<td class="col-cache col-tvinfo col-xwide"><i class="icon16 $hItem['slug']"></i> $hItem['indexerid']</td>
-				<td class="col-cache col-xwide"><button type="button" class="cache-url addQTip" data-id="$hItem['id']" data-tip="$hItem['link_tip']" aria-label="copy url"><img src="$sbRoot/images/info32.png" width="16" height="16" alt=""></button></td>
 				<td class="col-cache col-age" data-text="$hItem['age_secs']" title="$hItem['when']">$age($hItem['age_secs'])</td>
 				<td class="col-cache"><span class="quality $hItem['quality_css']">$hItem['quality_ui']</span></td>
 				<td class="col-cache col-group col-wide" title="$hItem['release_group']">$hItem['release_group']</td>
@@ -98,6 +102,7 @@ now#slurp
 #end for
 		</tbody>
 	</table>
+	<p class="cache-none" hidden>no release shown matches the filters <button type="button" class="cache-reset btn btn-xs">clear filters</button></p>
 #end if
 
 #include $os.path.join($sickgear.PROG_DIR,'gui/slick/interfaces/default/inc_bottom.tmpl')

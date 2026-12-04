@@ -312,6 +312,29 @@ def install_git_handover():
         logger.debug(f'Could not write the git hooks of the snatch cache: {ex(e)}')
 
 
+def note_snatch_cache_since():
+    # type: (...) -> bool
+    """
+    note when the snatch cache began gathering, the time of its oldest release when first noted, e.g. a release kept by
+    an older version before the move into snatch.db; once the cache holds its days of releases the oldest falls off
+    daily, so the time noted stays; the cache turned off clears it
+
+    :return: True if the time noted changed, so that a caller saves the settings
+    """
+    if not sickgear.SNATCH_CACHE_DAYS:
+        since = 0
+    elif sickgear.SNATCH_CACHE_SINCE:
+        return False
+    else:
+        with db.DBConnection('snatch.db') as sg_db:
+            rows = sg_db.has_table('release_cache') and sg_db.select('SELECT MIN(time) AS oldest FROM release_cache')
+        since = rows and helpers.try_int(rows[0]['oldest'], 0) or 0
+    if since == sickgear.SNATCH_CACHE_SINCE:
+        return False
+    sickgear.SNATCH_CACHE_SINCE = since
+    return True
+
+
 def link_for_display(url, rx_auths=None):
     # type: (AnyStr, Optional[Union[re.Pattern, bool]]) -> AnyStr
     """

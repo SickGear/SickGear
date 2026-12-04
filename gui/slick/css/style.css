@@ -3332,17 +3332,16 @@ cache.tmpl
 	overflow-wrap:anywhere
 }
 
-#cacheTable th.col-prov{width:51px}
+#cacheTable th.col-prov{width:80px}
 #cacheTable th.col-show{width:170px}
-#cacheTable th.col-sn{width:37px}
-#cacheTable th.col-episodes{width:43px}
+#cacheTable th.col-sn{width:74px}
+#cacheTable th.col-episodes{width:88px}
 #cacheTable th.col-tvinfo{width:84px}
-#cacheTable th.col-url{width:34px}
 #cacheTable th.col-age{width:45px}
 #cacheTable th.col-quality{width:72px}
 #cacheTable th.col-group{width:80px}
-#cacheTable th.col-ver{width:43px}
-#cacheTable th.col-size{width:72px}
+#cacheTable th.col-ver{width:78px}
+#cacheTable th.col-size{width:80px}
 
 /* room for the sort arrows beside a short heading, set before the sorter starts so no column moves when it does */
 #cacheTable thead th:not(.sorter-false){
@@ -3390,10 +3389,7 @@ td.col-cache{
 }
 
 #cacheTable td.col-group{
-	max-width:120px;
-	overflow:hidden;
-	white-space:nowrap;
-	text-overflow:ellipsis
+	overflow-wrap:break-word
 }
 
 #cacheTable img.addQTip,
@@ -3419,12 +3415,25 @@ td.col-cache{
 	display:none
 }
 
-/* the url button is its icon alone */
-#cacheTable .cache-url{
-	padding:2px;
+/* the release name is the button that copies its link, it reads as the name */
+#cacheTable .cache-name{
+	padding:0;
 	border:0;
 	background:none;
-	line-height:0
+	color:inherit;
+	font:inherit;
+	text-align:left;
+	cursor:copy
+}
+
+#cacheTable .cache-name:focus-visible,
+#cacheTable td a:focus-visible{
+	outline:2px solid currentColor;
+	outline-offset:2px
+}
+
+#cacheTable .cache-name:hover{
+	text-decoration:underline
 }
 
 .cache-match{
@@ -3468,9 +3477,18 @@ td.col-cache{
 	box-shadow:inset 0 -2px 0 currentColor
 }
 
+/* a check mark tells a pressed provider from one under the pointer, with no fill */
+.cache-provider[aria-pressed="true"]::before{
+	content:"\2713";
+	margin-right:4px
+}
+
+.cache-none{
+	padding:8px 0
+}
+
 .cache-provider:focus-visible,
-.cache-match .cache-reset:focus-visible,
-#cacheTable .cache-url:focus-visible{
+.cache-reset:focus-visible{
 	outline:2px solid currentColor;
 	outline-offset:2px
 }
@@ -3501,6 +3519,22 @@ td.col-cache{
 @media (max-width:767px){
 	.cache-oldest{
 		display:none
+	}
+
+	/* the providers are one row that scrolls on a phone, the count of a filter first */
+	.cache-providers{
+		flex-wrap:nowrap;
+		overflow-x:auto;
+		padding-bottom:4px
+	}
+
+	.cache-provider,
+	.cache-match{
+		flex:none
+	}
+
+	.cache-match{
+		order:-1
 	}
 }
 

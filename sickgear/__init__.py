@@ -272,6 +272,8 @@ BACKLOG_LIMITED_PERIOD = 7
 # keeps only the latest feed
 SNATCH_CACHE_DAYS = 7
 MAX_SNATCH_CACHE_DAYS = 90
+# when the snatch cache began gathering, as its oldest release falls off once it holds its days of releases
+SNATCH_CACHE_SINCE = 0
 RECENTSEARCH_INTERVAL = DEFAULT_RECENTSEARCH_INTERVAL
 
 RECENTSEARCH_STARTUP = False
@@ -693,8 +695,8 @@ def init_stage_1(console_logging):
         ENCRYPTION_VERSION, PROXY_SETTING, PROXY_INDEXERS, FILE_LOGGING_PRESET
     # Search Settings/Episode
     global DOWNLOAD_PROPERS, PROPERS_WEBDL_ONEGRP, WEBDL_TYPES, RECENTSEARCH_INTERVAL, \
-        BACKLOG_LIMITED_PERIOD, BACKLOG_NOFULL, BACKLOG_PERIOD, SNATCH_CACHE_DAYS, USENET_RETENTION, \
-        IGNORE_WORDS, REQUIRE_WORDS, \
+        BACKLOG_LIMITED_PERIOD, BACKLOG_NOFULL, BACKLOG_PERIOD, SNATCH_CACHE_DAYS, SNATCH_CACHE_SINCE, \
+        USENET_RETENTION, IGNORE_WORDS, REQUIRE_WORDS, \
         IGNORE_WORDS, IGNORE_WORDS_REGEX, REQUIRE_WORDS, REQUIRE_WORDS_REGEX, \
         ALLOW_HIGH_PRIORITY, SEARCH_UNAIRED, UNAIRED_RECENT_SEARCH_ONLY, FLARESOLVERR_HOST, DNS_RESOLVER, \
         PROVIDER_TUNNEL, PROVIDER_TUNNEL_USE, PROVIDER_TUNNEL_EXCLUDE, PROVIDER_TUNNEL_NOTICE_CLOSED
@@ -1006,6 +1008,7 @@ def init_stage_1(console_logging):
     BACKLOG_PERIOD = minimax(BACKLOG_PERIOD, DEFAULT_BACKLOG_PERIOD, MIN_BACKLOG_PERIOD, MAX_BACKLOG_PERIOD)
     BACKLOG_LIMITED_PERIOD = check_setting_int(CFG, 'General', 'backlog_limited_period', 7)
     SNATCH_CACHE_DAYS = minimax(check_setting_int(CFG, 'General', 'snatch_cache_days', 7), 7, 0, MAX_SNATCH_CACHE_DAYS)
+    SNATCH_CACHE_SINCE = max(0, check_setting_int(CFG, 'General', 'snatch_cache_since', 0))
 
     SEARCH_UNAIRED = bool(check_setting_int(CFG, 'General', 'search_unaired', 0))
     UNAIRED_RECENT_SEARCH_ONLY = bool(check_setting_int(CFG, 'General', 'unaired_recent_search_only', 1))
@@ -1571,8 +1574,9 @@ def init_stage_2():
     with db.DBConnection('snatch.db') as sg_db:
         db.upgrade_database(sg_db, snatch_db.InitialSchema)
         snatch_db.update_layout(sg_db)
-    from .tvcache import import_provider_cache, install_git_handover
+    from .tvcache import import_provider_cache, install_git_handover, note_snatch_cache_since
     import_provider_cache()
+    note_snatch_cache_since()
     # a git checkout or merge to an older version outside SickGear still gets the kept releases
     install_git_handover()
 
@@ -1983,6 +1987,7 @@ def _save_config(force=False, **kwargs):
     new_config['General']['backlog_period'] = int(BACKLOG_PERIOD)
     new_config['General']['backlog_limited_period'] = int(BACKLOG_LIMITED_PERIOD)
     new_config['General']['snatch_cache_days'] = int(SNATCH_CACHE_DAYS)
+    new_config['General']['snatch_cache_since'] = int(SNATCH_CACHE_SINCE)
     new_config['General']['download_propers'] = int(DOWNLOAD_PROPERS)
     new_config['General']['propers_webdl_onegrp'] = int(PROPERS_WEBDL_ONEGRP)
     new_config['General']['allow_high_priority'] = int(ALLOW_HIGH_PRIORITY)

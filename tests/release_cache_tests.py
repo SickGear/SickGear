@@ -516,6 +516,41 @@ class CacheLinkEndpointTest(ImportProviderCacheTest):
             self.assertEqual((400, ''), self.call(**cur_kw)[:2], cur_kw)
 
 
+class SnatchCacheSinceTest(ImportProviderCacheTest):
+    """ the time the snatch cache began is its oldest release when first noted, it stays after, and goes when off """
+
+    def setUp(self):
+        super(SnatchCacheSinceTest, self).setUp()
+        import sickgear
+        self.org = sickgear.SNATCH_CACHE_DAYS, sickgear.SNATCH_CACHE_SINCE
+        sickgear.SNATCH_CACHE_DAYS, sickgear.SNATCH_CACHE_SINCE = 7, 0
+
+    def tearDown(self):
+        import sickgear
+        sickgear.SNATCH_CACHE_DAYS, sickgear.SNATCH_CACHE_SINCE = self.org
+        super(SnatchCacheSinceTest, self).tearDown()
+
+    def test_since(self):
+        import sickgear
+        from sickgear.tvcache import note_snatch_cache_since
+        self.assertFalse(note_snatch_cache_since())  # nothing kept yet
+        self.assertEqual(0, sickgear.SNATCH_CACHE_SINCE)
+        self.old_rows(LINKS['nzbgeek'])
+        import_provider_cache()
+        with db.DBConnection('snatch.db') as sg_db:
+            oldest = sg_db.select('SELECT MIN(time) AS t FROM release_cache')[0]['t']
+        self.assertTrue(oldest)
+        self.assertTrue(note_snatch_cache_since())
+        self.assertEqual(oldest, sickgear.SNATCH_CACHE_SINCE)
+        with db.DBConnection('snatch.db') as sg_db:
+            sg_db.action('UPDATE release_cache SET time = time + 1000')  # the oldest falls off
+        self.assertFalse(note_snatch_cache_since())
+        self.assertEqual(oldest, sickgear.SNATCH_CACHE_SINCE)
+        sickgear.SNATCH_CACHE_DAYS = 0
+        self.assertTrue(note_snatch_cache_since())
+        self.assertEqual(0, sickgear.SNATCH_CACHE_SINCE)
+
+
 class BackupSnatchDbTest(test.SickbeardTestDBCase):
     """ snatch.db is in the nightly db backup unless backup_db_snatch is off """
 

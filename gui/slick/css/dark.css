@@ -1615,6 +1615,11 @@ thead.tablesorter-stickyHeader{
 	color:#fff
 }
 
+/* a filter box hint of 4.5:1 or more on its dark field */
+#cacheTable .tablesorter-filter::placeholder{
+	color:#a6a6a6
+}
+
 /* a line of 3:1 on the header sets the action columns, Update to Remove, apart from the columns before them */
 #bulk-change-table thead th.col-actions-start,
 #bulk-change-table-sticky thead th.col-actions-start{

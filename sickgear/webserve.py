@@ -10001,6 +10001,8 @@ class ConfigSearch(Config):
             old_backlog_period, sickgear.BACKLOG_PERIOD)
         sickgear.BACKLOG_LIMITED_PERIOD = config.to_int(backlog_limited_period, default=7)
         sickgear.SNATCH_CACHE_DAYS = config.minimax(snatch_cache_days, 7, 0, sickgear.MAX_SNATCH_CACHE_DAYS)
+        from .tvcache import note_snatch_cache_since
+        note_snatch_cache_since()
 
         sickgear.BACKLOG_NOFULL = bool(config.checkbox_to_value(backlog_nofull))
         if sickgear.BACKLOG_NOFULL:
@@ -11713,8 +11715,10 @@ class Cache(MainHandler):
                                            ' LIMIT ?', [cur_p['provider'], self.shown])
         sql_result.sort(key=lambda r: (r['time'] or 0, r['seq']), reverse=True)
 
+        from .tvcache import links_for_display, note_snatch_cache_since
+        if note_snatch_cache_since():
+            sickgear.save_config()
         # the page gets the form of each link with placeholders for keys, the whole link is only fetched to copy it
-        from .tvcache import links_for_display
         sql_result = [dict([(k, cur_row[k]) for k in cur_row.keys() if k not in ('url', 'link', 'link_id')]
                            + [('id', str(cur_row['id'])), ('link_tip', cur_tip)])
                       for cur_row, cur_tip in zip(sql_result, links_for_display([_r['url'] for _r in sql_result]))]
@@ -11754,6 +11758,7 @@ class Cache(MainHandler):
             cur_row['size_text'] = 0 < cur_row['size'] and helpers.sizeof_fmt(cur_row['size']).strip() or ''
             cur_row['version'] = ('', cur_row['version'])[-1 != cur_row['version']]
             cur_row['name_wbr'] = (cur_row['name'] or '').replace('.', '.<wbr>')
+            cur_row['name_attr'] = helpers.xhtml_escape(cur_row['name'] or '', br=False)
             cur_row['episodes'] = (cur_row['episodes'] or '').strip('|').replace('|', ',')
 
         t = PageTemplate(web_handler=self, file='cache.tmpl')
