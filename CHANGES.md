@@ -1,4 +1,9 @@
-﻿### 3.37.13 (2026-12-12 10:40:00 UTC)
+﻿### 3.37.14 (2026-xx-xx xx:xx:00 UTC)
+
+* Change The Pirate Bay and TokyoToshokan to fetch direct, FlareSolverr only for a detected block
+
+
+### 3.37.13 (2026-12-12 10:40:00 UTC)
 
 * Fix the tunnel route failing until restart when its login stops working, a new login is now made
 
