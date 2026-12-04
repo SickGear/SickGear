@@ -1184,8 +1184,7 @@ class GenericMetadata(object):
 
         try:
             if tvdb_id:
-                request = fanartRequest(apikey=sickgear.FANART_API_KEY, tvdb_id=tvdb_id, types=types[image_type],
-                                        url_solver=sickgear.FLARESOLVERR_HOST)
+                request = fanartRequest(apikey=sickgear.FANART_API_KEY, tvdb_id=tvdb_id, types=types[image_type])
                 resp = request.response()
                 itemlist = []
                 dedupe = []
