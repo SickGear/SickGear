@@ -51,7 +51,7 @@ class TokyoToshokanProvider(generic.TorrentProvider):
 
                 search_url = f'{self.url}search.php?{params}'
 
-                html = self.get_url(search_url, proxy_browser=True)
+                html = self.get_url(search_url)
                 if self.should_skip():
                     return self._sort_seeding(mode, results)
 

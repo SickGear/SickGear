@@ -62,6 +62,7 @@
 * Fix a release name that ends in a bracketed quality, e.g. Show.S01E01.(1080p.WEB-DL.-.GRP), parsed as Unknown quality
 * Fix a newznab search sending a show name with a quote or non-ASCII letter encoded twice, e.g. %2522 for "
 * Fix the log of a newznab search of more than one page, the last page was not logged and each line came a page late
+* Change The Pirate Bay and TokyoToshokan to fetch direct, FlareSolverr only for a detected block
 * Add a setting to look for new fanart of each show weekly or monthly, a new image replaces the oldest unrated one
 * Change the show page episode status label to "Set selected to"
 * Change the show picker on the show page to keep each name on one line
