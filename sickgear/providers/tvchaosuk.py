@@ -129,7 +129,7 @@ class TVChaosUKProvider(generic.TorrentProvider):
                     time.sleep(s)
                     # the xhr headers are for this post only, a later page or download is not sent as an xhr
                     kept_headers = dict(self.session.headers)
-                    html = self.get_url(self.urls['search'], post_data=post_data, headers=headers)
+                    html = self.get_url(self.urls['search'], post_data=post_data, headers=headers, timeout=90)
                     self.session.headers.clear()
                     self.session.headers.update(kept_headers)
                     if self.should_skip():
