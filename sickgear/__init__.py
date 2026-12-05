@@ -1824,7 +1824,7 @@ def halt():
                     provider_ping_thread_pool[p].join(10)
                     # a join that timed out returns with no error, so ask the thread
                     logger.log(f'Thread {provider_ping_thread_pool[p].name} '
-                               + ('has exit', 'did not exit in 10 seconds')[provider_ping_thread_pool[p].is_alive()])
+                               + ('has exited', 'did not exit in 10 seconds')[provider_ping_thread_pool[p].is_alive()])
                 except RuntimeError:
                     logger.log(f'Fail, thread {provider_ping_thread_pool[p].name} did not exit')
                     pass
@@ -1843,7 +1843,7 @@ def halt():
                     # the keep alive thread was never started
                     pass
                 logger.log(f'Thread {ADBA_CONNECTION.name} '
-                           + ('has exit', 'did not exit in 10 seconds')[ADBA_CONNECTION.is_alive()])
+                           + ('has exited', 'did not exit in 10 seconds')[ADBA_CONNECTION.is_alive()])
 
             for thread in enabled_schedulers():  # type: scheduler.Scheduler
                 try:
@@ -1859,7 +1859,8 @@ def halt():
             for thread in enabled_schedulers():  # type: threading.Thread
                 try:
                     thread.join(10)
-                    logger.log(f'Thread {thread.name} ' + ('has exit', 'did not exit in 10 seconds')[thread.is_alive()])
+                    logger.log(f'Thread {thread.name} '
+                               + ('has exited', 'did not exit in 10 seconds')[thread.is_alive()])
                 except RuntimeError:
                     # this just means it's the current thread, can be ignored
                     logger.log(f'Thread {thread.name} is exiting')
