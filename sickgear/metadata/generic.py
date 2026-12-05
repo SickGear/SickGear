@@ -28,9 +28,10 @@ from six import string_types
 import sg_helpers
 import sickgear
 from . import helpers as metadata_helpers
-from .. import logger
+from .. import db, logger
 from ..indexers import indexer_config
 from ..indexers.indexer_config import TVINFO_TVDB, TVINFO_TMDB
+from ..sgdatetime import SGDatetime
 from tvinfo_base import TVInfoImage, TVInfoImageType, TVInfoImageSize
 from tvinfo_base.exceptions import *
 from exceptions_helper import ex
@@ -1019,6 +1020,11 @@ class GenericMetadata(object):
                          f' {sickgear.TVInfoAPI(show_obj.tvid).name} object')
             return
 
+        # a look for an image of the type, not for links or a numbered one, is done once a week while none is found
+        look_once = not return_links and None is which
+        if look_once and self.image_missed(show_obj, image_type):
+            return
+
         image_urls = self._retrieve_image_urls(show_obj, image_type, show_infos)
 
         if image_urls:
@@ -1032,6 +1038,8 @@ class GenericMetadata(object):
                         if isinstance(image_url, tuple):
                             image_url = image_url[0]
                     img_data = metadata_helpers.get_show_image(image_url, which, show_obj.name)
+                    # a failed download is not a miss, the next look can get it
+                    look_once = look_once and None is not img_data
                     if img_cache_type and img_cache_type != image_cache.which_type(img_data, is_binary=True):
                         img_data = None
                         continue
@@ -1040,6 +1048,43 @@ class GenericMetadata(object):
 
                 if None is not img_data:
                     return img_data
+
+        if look_once:
+            self.set_image_missed(show_obj, image_type)
+
+    @staticmethod
+    def _image_miss_key(show_obj, image_type):
+        # type: (sickgear.tv.TVShow, AnyStr) -> AnyStr
+        # a thumb is looked for in the same places as its image
+        return f'imsg_miss_{image_type.replace("_thumb", "").replace("_all", "")}_{show_obj.tvid_prodid}'
+
+    @classmethod
+    def image_missed(cls, show_obj, image_type):
+        # type: (sickgear.tv.TVShow, AnyStr) -> bool
+        """
+        :param show_obj: show to check
+        :param image_type: poster, banner, fanart or a thumb of one
+        :return: True if a look for an image of the type found none in the last week
+        """
+        with db.DBConnection('cache.db', row_type='dict') as sg_db:
+            sql_result = sg_db.select('SELECT time FROM lastUpdate WHERE provider = ?',
+                                      [cls._image_miss_key(show_obj, image_type)])
+        if sql_result and SGDatetime.timestamp_near() - int(sql_result[0]['time']) < 7 * 86400:
+            logger.debug(f'{show_obj.tvid_prodid}: Skipped looking for a {image_type} image,'
+                         f' a look in the last week found none')
+            return True
+        return False
+
+    @classmethod
+    def set_image_missed(cls, show_obj, image_type):
+        # type: (sickgear.tv.TVShow, AnyStr) -> None
+        """
+        :param show_obj: show with no image of the type found
+        :param image_type: poster, banner, fanart or a thumb of one
+        """
+        with db.DBConnection('cache.db') as sg_db:
+            sg_db.upsert('lastUpdate', {'time': SGDatetime.timestamp_near()},
+                         {'provider': cls._image_miss_key(show_obj, image_type)})
 
     def _season_image_dict(self, show_obj, season, image_type):
         # type: (sickgear.tv.TVShow, int, AnyStr) -> Dict[int, Dict[int, AnyStr]]

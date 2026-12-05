@@ -581,6 +581,9 @@ class ImageCache(object):
 
         # retrieve the image from TV info source using the generic metadata class
         metadata_generator = GenericMetadata()
+        if not force and metadata_generator.image_missed(show_obj, img_type_name):
+            return False
+
         if self.FANART == img_type:
             image_urls = metadata_generator.retrieve_show_image(img_type_name, show_obj, show_infos=show_infos)
             if None is image_urls:
@@ -593,13 +596,14 @@ class ImageCache(object):
                 if crc not in crcs:
                     crcs += [crc]
 
-            success = 0
+            success = failed = 0
             sources = []
             sickgear.MEMCACHE.setdefault('cookies', {})
             for image_url in image_urls or []:
                 img_data = sg_helpers.get_url(image_url, nocache=True, as_binary=True,
                                               url_solver=sickgear.FLARESOLVERR_HOST,
                                               memcache_cookies=sickgear.MEMCACHE['cookies'])
+                failed += None is img_data
                 if None is img_data or self.FANART != self.which_type(img_data, is_binary=True):
                     continue
 
@@ -630,6 +634,9 @@ class ImageCache(object):
             logger.log(f'Saved {success} fanart images'
                        f'{("", " from " + ", ".join([x for x in list(set(sources))]))[0 < len(sources)]}.'
                        f' Cached {total} of max {sickgear.FANART_LIMIT} fanart file{sg_helpers.maybe_plural(total)}')
+            # a failed download is not a miss, the next look can get it
+            if not success and not failed:
+                metadata_generator.set_image_missed(show_obj, img_type_name)
             return bool(success)
 
         image_urls = metadata_generator.retrieve_show_image(img_type_name, show_obj, return_links=True,
@@ -637,13 +644,14 @@ class ImageCache(object):
         if None is image_urls:
             return False
 
-        result = None
+        result = failed = None
         for image_url in image_urls or []:
             if isinstance(image_url, tuple) and img_type in (self.BANNER, self.POSTER):
                 img_url, thumb_url = image_url
             else:
                 img_url, thumb_url = image_url, None
             img_data = sg_helpers.get_url(img_url, nocache=True, as_binary=True)
+            failed = failed or None is img_data
             if None is img_data or img_type != self.which_type(img_data, is_binary=True):
                 continue
             result = metadata_generator.write_image(img_data, dest_path, force=force)
@@ -658,7 +666,10 @@ class ImageCache(object):
 
         if result:
             logger.log(f'Saved image type {img_type_name}')
+        elif not failed:
+            metadata_generator.set_image_missed(show_obj, img_type_name)
         return result
+
 
     def fill_cache(self, show_obj, force=False):
         # type: (TVShow, Optional[bool]) -> Optional[bool]
