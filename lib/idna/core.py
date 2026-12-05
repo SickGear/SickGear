@@ -16,6 +16,7 @@ _max_domain_length = 253  # RFC 1035 octets, excluding any trailing dot
 _STATUS_VALID, _STATUS_MAPPED, _STATUS_DEVIATION, _STATUS_IGNORED = b"VMDI"
 _unicode_dots_re = re.compile("[\u002e\u3002\uff0e\uff61]")
 _std3_disallowed_re = re.compile("[\x00-\x2c\x2f\x3a-\x40A-Z\x5b-\x60\x7b-\x7f]")
+_ldh_label_re = re.compile(r"(?!..--)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\Z")
 _bidi_rtl_first = frozenset({"R", "AL"})
 _bidi_rtl_categories = frozenset({"R", "AL", "AN"})
 _bidi_rtl_allowed = frozenset({"R", "AL", "AN", "EN", "ES", "CS", "ET", "ON", "BN", "NSM"})
@@ -75,9 +76,8 @@ class IDNAError(UnicodeError):
     need to parse the message:
 
     * ``code`` -- a short, stable identifier for the rule that failed, such
-      as ``"disallowed_codepoint"`` or ``"bidi_rule_2"``; the full list is
-      documented in the README. Message wording, by contrast, may change
-      between releases.
+      as ``"disallowed_codepoint"`` or ``"bidi_rule_2"``. Message wording,
+      by contrast, may change between releases.
     * ``text`` -- the label (or, for UTS #46 processing, the domain) that
       was being validated;
     * ``codepoint`` -- the offending codepoint, as an ``int``;
@@ -466,6 +466,8 @@ def check_label(label: str | bytes | bytearray) -> None:
             raise IDNAError("Invalid UTF-8 in label", code="invalid_utf8") from err
     if len(label) == 0:
         raise IDNAError("Empty Label", code="empty_label")
+    if _ldh_label_re.match(label):
+        return
 
     # Check against the domain length rather than the label length to
     # support some UTS #46 use cases, while still bounding the work done
@@ -762,10 +764,12 @@ def encode(
     if not isinstance(s, str):
         try:
             s = str(s, "ascii")
-        except (UnicodeDecodeError, TypeError) as err:
+        except UnicodeDecodeError as err:
             raise IDNAError(
                 "should pass a unicode string to the function rather than a byte string.", code="invalid_ascii"
             ) from err
+        except TypeError as err:
+            raise IDNAError(f"Expected str or bytes, not {type(s).__name__}", code="invalid_ascii") from err
     if len(s) > _max_input_length:
         raise IDNAError("Domain too long", code="input_too_long")
     if uts46:
@@ -830,8 +834,10 @@ def decode(
     if not isinstance(s, str):
         try:
             s = str(s, "ascii")
-        except (UnicodeDecodeError, TypeError) as err:
+        except UnicodeDecodeError as err:
             raise IDNAError("Invalid ASCII in A-label", code="invalid_ascii") from err
+        except TypeError as err:
+            raise IDNAError(f"Expected str or bytes, not {type(s).__name__}", code="invalid_ascii") from err
     if len(s) > _max_input_length:
         raise IDNAError("Domain too long", code="input_too_long")
     if uts46:
