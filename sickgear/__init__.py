@@ -520,6 +520,7 @@ ANIME_TREAT_AS_HDTV = False
 GUI_NAME = ''
 DEFAULT_HOME = None
 FANART_LIMIT = None
+FANART_REFRESH = None
 FANART_PANEL = None
 FANART_RATINGS = {}
 HOME_LAYOUT = None
@@ -680,7 +681,7 @@ def init_stage_1(console_logging):
         UPDATE_NOTIFY, UPDATE_AUTO, UPDATE_INTERVAL, NOTIFY_ON_UPDATE,\
         UPDATE_PACKAGES_NOTIFY, UPDATE_PACKAGES_AUTO, UPDATE_PACKAGES_MENU, UPDATE_PACKAGES_INTERVAL
     # Gen Config/Interface
-    global THEME_NAME, DEFAULT_HOME, FANART_LIMIT, SHOWLIST_TAGVIEW, SHOW_TAGS, \
+    global THEME_NAME, DEFAULT_HOME, FANART_LIMIT, FANART_REFRESH, SHOWLIST_TAGVIEW, SHOW_TAGS, \
         HOME_SEARCH_FOCUS, USE_IMDB_INFO, IMDB_ACCOUNTS, DISPLAY_FREESPACE, SORT_ARTICLE, FUZZY_DATING, TRIM_ZERO, \
         DATE_PRESET, TIME_PRESET, TIME_PRESET_W_SECONDS, TIMEZONE_DISPLAY, \
         WEB_USERNAME, WEB_PASSWORD, CALENDAR_UNPROTECTED, USE_API, API_KEYS, WEB_PORT, WEB_LOG, \
@@ -822,6 +823,7 @@ def init_stage_1(console_logging):
     GUI_NAME = check_setting_str(CFG, 'GUI', 'gui_name', 'slick')
     DEFAULT_HOME = check_setting_str(CFG, 'GUI', 'default_home', 'episodes')
     FANART_LIMIT = check_setting_int(CFG, 'GUI', 'fanart_limit', 3)
+    FANART_REFRESH = check_setting_int(CFG, 'GUI', 'fanart_refresh', 7)
     FANART_PANEL = check_setting_str(CFG, 'GUI', 'fanart_panel', 'highlight2')
     FANART_RATINGS = sg_helpers.ast_eval(check_setting_str(CFG, 'GUI', 'fanart_ratings', None), {})
     USE_IMDB_INFO = bool(check_setting_int(CFG, 'GUI', 'use_imdb_info', 1))
@@ -2398,6 +2400,7 @@ def _save_config(force=False, **kwargs):
     new_config['GUI']['theme_name'] = THEME_NAME
     new_config['GUI']['default_home'] = DEFAULT_HOME
     new_config['GUI']['fanart_limit'] = FANART_LIMIT
+    new_config['GUI']['fanart_refresh'] = FANART_REFRESH
     new_config['GUI']['fanart_panel'] = FANART_PANEL
     new_config['GUI']['fanart_ratings'] = '%s' % (FANART_RATINGS or {})
     new_config['GUI']['use_imdb_info'] = int(USE_IMDB_INFO)

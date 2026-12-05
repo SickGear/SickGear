@@ -366,6 +366,19 @@
 								</span>
 							</label>
 						</div>
+						<div class="field-pair">
+							<label for="fanart_refresh">
+								<span class="component-title">Look for new fanart</span>
+								<span class="component-desc">
+									<select id="fanart_refresh" name="fanart_refresh" class="form-control input-sm">
+										<option value="0"#echo ('', $selected)[0 == $sg_var('FANART_REFRESH', 7)]#>Off</option>
+										<option value="7"#echo ('', $selected)[7 == $sg_var('FANART_REFRESH', 7)]#>Weekly</option>
+										<option value="30"#echo ('', $selected)[30 == $sg_var('FANART_REFRESH', 7)]#>Monthly</option>
+									</select>
+									<span>per show, when full a new image replaces the oldest unrated one</span>
+								</span>
+							</label>
+						</div>
 #end if
 						<div class="field-pair adv">
 							<label for="showlist_tagview">

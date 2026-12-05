@@ -9622,7 +9622,8 @@ class ConfigGeneral(Config):
                      update_packages_notify=None, update_packages_auto=None, update_packages_menu=None,
                      update_packages_interval=None,
                      update_frequency=None,  # deprecated 2020.11.07
-                     theme_name=None, default_home=None, fanart_limit=None, showlist_tagview=None, show_tags=None,
+                     theme_name=None, default_home=None, fanart_limit=None, fanart_refresh=None, showlist_tagview=None,
+                     show_tags=None,
                      home_search_focus=None, use_imdb_info=None, display_freespace=None, sort_article=None,
                      fuzzy_dating=None, trim_zero=None, date_preset=None, time_preset=None,
                      timezone_display=None,
@@ -9681,6 +9682,7 @@ class ConfigGeneral(Config):
         sickgear.THEME_NAME = theme_name
         sickgear.DEFAULT_HOME = default_home
         sickgear.FANART_LIMIT = config.minimax(fanart_limit, 3, 0, 500)
+        sickgear.FANART_REFRESH = config.minimax(fanart_refresh, 7, 0, 30)
         sickgear.SHOWLIST_TAGVIEW = showlist_tagview
 
         # 'Show List' is the must-have default fallback. Tags in use that are removed from config ui are restored,
