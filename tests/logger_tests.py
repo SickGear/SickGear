@@ -56,6 +56,12 @@ class RedactingFilterTests(unittest.TestCase):
         self.assertEqual('Starting SickGear with sickgear.py, sh0r****',
                          logger.RedactingFilter.mask_text('Starting SickGear with sickgear.py, sh0rtkey'))
 
+    def test_app_name_not_masked(self):
+        with unittest.mock.patch.object(sickgear, 'metadata_provider_dict', {'Kodi': None}):
+            self.set_auths(['kodi', 'plex', 'sh0rtkey'])
+            self.assertEqual('Metadata for Kodi, Plex update, sh0r****',
+                             logger.RedactingFilter.mask_text('Metadata for Kodi, Plex update, sh0rtkey'))
+
     def test_no_secrets_loaded(self):
         self.set_auths([])
         self.assertEqual('startup line', logger.RedactingFilter.mask_text('startup line'))
