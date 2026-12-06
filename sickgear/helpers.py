@@ -127,8 +127,16 @@ def remove_non_release_groups(name, is_anime=False):
                 result = regex.findall(name)
                 if result:
                     for cur_match in isinstance(result[0], tuple) and result[0] or result:
-                        if not is_parsable_date(cur_match.strip(' ()')):
+                        if is_parsable_date(cur_match.strip(' ()')):
+                            continue
+                        if Quality.UNKNOWN == Quality.scene_quality(cur_match):
                             name = regex.sub('', name)
+                        else:
+                            # a bracketed quality is the rest of the release name, it loses the brackets to parse,
+                            # e.g. Show.S01E01.(1080p.WEB-DL.-.GRP) is Show.S01E01.1080p.WEB-DL-GRP
+                            inner = re.sub(r'^[\s.\-_]*[\[{(][\s.\-_]*|[\s.\-_]*[\]})][\s.\-_]*$', '', cur_match)
+                            inner = re.sub(r'[\s.]*-[\s.]*([^\s.\-]+)$', r'-\1', inner)
+                            name = regex.sub(lambda _m: f'.{inner}', name)
             rename = (name, False)[name == rename]
 
     return name

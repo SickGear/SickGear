@@ -697,6 +697,17 @@ class BasicTests(unittest.TestCase):
         np = parser.NameParser(False, testing=True)
         self._test_names(np, 'standard')
 
+    def test_bracketed_quality_name(self):
+        # the bracketed rest of a release name parses as the same name without brackets
+        np = parser.NameParser(False, testing=True, show_obj=TVShowTest(name='Bad Monkey', year=2024))
+        for cur_name in ('Bad.Monkey.(2024).S01E07.(2160p.ATVP.WEB-DL.H265.SDR.DDP.Atmos.5.1.English.-.HONE)',
+                         'Bad.Monkey.2024.S01E07.2160p.ATVP.WEB-DL.H265.SDR.DDP.Atmos.5.1.English-HONE'):
+            result = np.parse(cur_name, cache_result=False)
+            self.assertEqual((1, [7], 'HONE', '2160p.ATVP.WEB-DL.H265.SDR.DDP.Atmos.5.1.English',
+                              sickgear.common.Quality.UHD4KWEB),
+                             (result.season_number, result.episode_numbers, result.release_group,
+                              result.extra_info, result.quality), msg=cur_name)
+
     def test_standard_repeat_names(self):
         np = parser.NameParser(False, testing=True)
         self._test_names(np, 'standard_repeat')
