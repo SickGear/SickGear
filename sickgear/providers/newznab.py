@@ -157,7 +157,6 @@ class NewznabProvider(generic.NZBProvider):
         self._caps = {}
         self._caps_cats = {}
         self._caps_all_cats = []
-        self._caps_need_apikey = {'need': False, 'date': datetime.date.fromordinal(1)}
         self._no_maxage = False  # True once the provider gives an error about the maxage parameter
         self._limits = 100
         self._last_recent_search = None
@@ -249,20 +248,18 @@ class NewznabProvider(generic.NZBProvider):
     def _get_caps_data(self):
         xml_caps = None
         if self.enabled:
-            if datetime.date.today() - self._caps_need_apikey['date'] > datetime.timedelta(days=30) or \
-                    not self._caps_need_apikey['need']:
-                self._caps_need_apikey['need'] = False
+            # a set key goes with the first request, so a server that needs the key logs no wrong-key error for a
+            # request without it
+            api_key = self.maybe_apikey()
+            if isinstance(api_key, string_types) and api_key not in ('0', ''):
+                data = self.get_url(f'{self.url}api?t=caps&apikey={api_key}')
+                if data:
+                    xml_caps = helpers.parse_xml(data)
+            # without a key, or when the server refused the key, caps can be open to all
+            if 'caps' != getattr(xml_caps, 'tag', ''):
                 data = self.get_url(f'{self.url}api?t=caps', use_failure_counter=False)
                 if data:
                     xml_caps = helpers.parse_xml(data)
-            if None is xml_caps or not hasattr(xml_caps, 'tag') or 'error' == xml_caps.tag or 'caps' != xml_caps.tag:
-                api_key = self.maybe_apikey()
-                if isinstance(api_key, string_types) and api_key not in ('0', ''):
-                    data = self.get_url(f'{self.url}api?t=caps&apikey={api_key}')
-                    if data:
-                        xml_caps = helpers.parse_xml(data)
-                        if None is not xml_caps and 'caps' == getattr(xml_caps, 'tag', ''):
-                            self._caps_need_apikey = {'need': True, 'date': datetime.date.today()}
         return xml_caps
 
     def _check_excludes(self,

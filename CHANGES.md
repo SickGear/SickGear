@@ -79,6 +79,7 @@
 * Fix newznab fallback caps set episode instead of text search when a provider returns no caps
 * Fix map NZBHydra 2 TV category names of the form 'TV UHD' to SickGear search categories
 * Fix newznab categories to keep category numbers only, a name in them failed each NZBHydra 2 search
+* Change a newznab provider with an API key to send the key with its first caps request
 
 
 [develop]

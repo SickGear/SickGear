@@ -455,6 +455,27 @@ class FakeProviderTests(test.SickbeardTestDBCase):
         provider.cat_ids = 'NZBCat'
         self.assertEqual('', provider.cat_ids)
 
+    def test_caps_request_sends_key_first(self):
+        caps = '<?xml version="1.0" encoding="UTF-8"?><caps><server title="x"/></caps>'
+        refused = '<?xml version="1.0" encoding="UTF-8"?><error code="100" description="Wrong api key"/>'
+        urls = []
+
+        class Server(FakeNewznabProvider):
+            answer_keyed = caps
+
+            def get_url(self, url, *args, **kwargs):
+                urls.append(url)
+                return self.answer_keyed if 'apikey=' in url else caps
+
+        for key, answer_keyed, expected in (('k', caps, ['api?t=caps&apikey=k']),
+                                            ('k', refused, ['api?t=caps&apikey=k', 'api?t=caps']),
+                                            ('', caps, ['api?t=caps'])):
+            urls[:] = []
+            provider = Server('test', 'https://fake.fake/', key=key, data_files_dict={})
+            provider.enabled, provider.answer_keyed = True, answer_keyed
+            self.assertEqual('caps', getattr(provider._get_caps_data(), 'tag', None))
+            self.assertEqual(expected, [cur_url.replace('https://fake.fake/', '') for cur_url in urls], msg=key)
+
 
 if '__main__' == __name__:
     if 1 < len(sys.argv):
