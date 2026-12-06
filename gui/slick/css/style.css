@@ -939,10 +939,35 @@ inc_bottom.tmpl
 
 .footer{
 	width:100%;
-	padding:20px 0;
+	padding:6px 0 4px;
+	line-height:1.35;
 	text-align:center;
 	clear:both;
 	font-size:12px
+}
+
+/* the free space of each drive on one line, not a row each */
+.footer .stat-table,
+.footer .stat-table tbody{
+	display:inline
+}
+
+.footer .stat-table tr{
+	display:inline-flex;
+	gap:0;
+	margin:0 6px
+}
+
+.footer .stat-table td:nth-child(2){
+	order:2
+}
+
+.footer .stat-table td:nth-child(3){
+	order:1
+}
+
+.footer p{
+	margin:2px 0 0 !important
 }
 
 .footerhighlight{
@@ -5951,31 +5976,6 @@ pre{
 	font-size:14px
 }
 
-body:has(#log-pane) .footer{
-	padding:6px 0 4px;
-	line-height:1.35
-}
-
-/* the free space of each drive on one line, not a row each */
-body:has(#log-pane) .footer .stat-table,
-body:has(#log-pane) .footer .stat-table tbody{
-	display:inline
-}
-
-body:has(#log-pane) .footer .stat-table tr{
-	display:inline-flex;
-	gap:0;
-	margin:0 6px
-}
-
-body:has(#log-pane) .footer .stat-table td:nth-child(2){
-	order:2
-}
-
-body:has(#log-pane) .footer .stat-table td:nth-child(3){
-	order:1
-}
-
 /* a narrow window: the level and the events on one row, and the foot of the page its first line only */
 @media (max-width:600px){
 	#log-bar .log-bar-group.log-bar-filter{
@@ -6011,10 +6011,6 @@ body:has(#log-pane) .footer .stat-table td:nth-child(3){
 	body:has(#log-pane) .footer .icon-glyph{
 		display:none
 	}
-}
-
-body:has(#log-pane) .footer p{
-	margin:2px 0 0 !important
 }
 
 /* the join of older lines loaded and the lines before them */

@@ -226,6 +226,8 @@ class PageTemplate(Template):
         self.sg_handle_reverse_proxy = sickgear.HANDLE_REVERSE_PROXY
         self.sg_theme_name = sickgear.THEME_NAME
         self.sg_pid = str(sickgear.PID)
+        # seconds since the request came in, read by the page foot to show how long the page took to make
+        self.sg_request_time = web_handler.request.request_time
         # the stamp is read by the first page, so it is of the files the pages of this run were made from
         gui_stamp()
         # then switch off the `sb` variants later (should reduce the number of issues for users)
