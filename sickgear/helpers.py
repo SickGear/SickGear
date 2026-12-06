@@ -629,7 +629,7 @@ def sanitize_scene_name(name):
     :rtype: AnyStr
     """
     if name:
-        bad_chars = ',:()£\'!?\u2019'
+        bad_chars = ',:()£\'"!?\u2019'
 
         # strip out any bad chars
         name = re.sub(rf'[{bad_chars}]', '', name, flags=re.U)

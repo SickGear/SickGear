@@ -40,7 +40,7 @@ from ..scene_exceptions import ReleaseMap
 from ..tv import TVEpisode, TVShow
 from sg_helpers import md5_for_text, try_int
 from exceptions_helper import AuthException, ex, MultipleShowObjectsException
-from _23 import urlencode
+from _23 import unquote_plus, urlencode
 
 # noinspection PyUnreachableCode
 if False:
@@ -502,7 +502,8 @@ class NewznabProvider(generic.NZBProvider):
             spacer = search_spacer = 'nzbgeek.info' in self.url.lower() and ' ' or '.'
 
         # query search and exceptions
-        name_exceptions = get_show_names(ep_obj, spacer)
+        # get_show_names gives url encoded names, and urlencode encodes the whole request, so a name goes in plain
+        name_exceptions = [unquote_plus(cur_name) for cur_name in get_show_names(ep_obj, spacer)]
         if None is not self.support_or and 1 < len(name_exceptions):
             name_exceptions = [f'{self.support_or.join(name_exceptions)}']
 
@@ -563,7 +564,8 @@ class NewznabProvider(generic.NZBProvider):
 
         spacer = 'nzbgeek.info' in self.url.lower() and ' ' or '.'
         # query search and exceptions
-        name_exceptions = get_show_names(ep_obj, spacer)
+        # get_show_names gives url encoded names, and urlencode encodes the whole request, so a name goes in plain
+        name_exceptions = [unquote_plus(cur_name) for cur_name in get_show_names(ep_obj, spacer)]
         if sickgear.scene_exceptions.has_abs_episodes(ep_obj):
             search_params.append({'q': f'{ep_obj.show_obj.name}{spacer}{base_params["ep"]}'})
         for cur_exception in name_exceptions:
