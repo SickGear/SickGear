@@ -59,6 +59,7 @@
 * Fix the log saying a thread "has exit" at shutdown, and name the database in each "Checking database structure" line
 * Fix the update of a branch that tracks another remote, fetch and pull from it, not only the git remote setting
 * Change usenet retention to 5000 days, not 500, for a new install and a config still on the old 500 default
+* Fix a release name that ends in a bracketed quality, e.g. Show.S01E01.(1080p.WEB-DL.-.GRP), parsed as Unknown quality
 
 
 [develop]

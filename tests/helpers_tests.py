@@ -56,9 +56,16 @@ class HelpersTests(unittest.TestCase):
             ('[HorribleSubs] Hidan no Aria AA - 08 [1080p]', True): '[HorribleSubs] Hidan no Aria AA - 08 [1080p]',
             ('The.Last.Man.On.Earth.S02E08.No.Bull.1080p.WEB-DL.DD5.1.H264-BTN[rartv]', False):
                 'The.Last.Man.On.Earth.S02E08.No.Bull.1080p.WEB-DL.DD5.1.H264-BTN',
+            # a bracketed quality loses its brackets, a bracketed tag goes
+            ('Bad.Monkey.(2024).S01E07.(2160p.ATVP.WEB-DL.H265.SDR.DDP.Atmos.5.1.English.-.HONE)', False):
+                'Bad.Monkey.(2024).S01E07.2160p.ATVP.WEB-DL.H265.SDR.DDP.Atmos.5.1.English-HONE',
+            ('Show.Name.S01E01.(720p.HDTV.x264-GRP)', False): 'Show.Name.S01E01.720p.HDTV.x264-GRP',
+            ('Show.Name.S01E01.1080p.WEB-DL.H264-GRP(SomeTag)', False): 'Show.Name.S01E01.1080p.WEB-DL.H264-GRP',
         }
         for test_name, test_result in test_names.items():
             self.assertEqual(test_result, helpers.remove_non_release_groups(test_name[0], test_name[1]))
+        self.assertEqual(Quality.UHD4KWEB, Quality.name_quality(helpers.remove_non_release_groups(
+            'Bad.Monkey.(2024).S01E07.(2160p.ATVP.WEB-DL.H265.SDR.DDP.Atmos.5.1.English.-.HONE)')))
 
     def test_should_delete_episode(self):
         test_cases = [
