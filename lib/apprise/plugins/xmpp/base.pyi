@@ -1,6 +1,7 @@
 from ...common import NotifyType as NotifyType
+from ...exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ...url import PrivacyMode as PrivacyMode
-from ...utils.parse import parse_bool as parse_bool, parse_list as parse_list, validate_regex as validate_regex
+from ...utils.parse import parse_bool as parse_bool, parse_choice as parse_choice, parse_list as parse_list, validate_regex as validate_regex
 from ..base import NotifyBase as NotifyBase
 from .adapter import SLIXMPP_SUPPORT_AVAILABLE as SLIXMPP_SUPPORT_AVAILABLE, SlixmppAdapter as SlixmppAdapter, XMPPChannelBindingError as XMPPChannelBindingError, XMPPConfig as XMPPConfig
 from .common import SECURE_MODES as SECURE_MODES, SecureXMPPMode as SecureXMPPMode

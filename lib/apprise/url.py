@@ -29,7 +29,9 @@ from datetime import datetime
 import hashlib
 import re
 import sys
+import threading
 import time
+from typing import Optional
 from urllib.parse import quote as _quote, unquote as _unquote
 from xml.sax.saxutils import escape as sax_escape
 
@@ -289,10 +291,17 @@ class URLBase:
         if not isinstance(self.fullpath, str) or not self.fullpath:
             self.fullpath = "/"
 
-        # Store our Timeout Variables
+        # Store our Timeout Variables; each must be a number of seconds
+        # above zero that this platform can wait for, otherwise the default
+        # is kept
         if "rto" in kwargs:
             try:
-                self.socket_read_timeout = float(kwargs.get("rto"))
+                rto = float(kwargs.get("rto"))
+                if not 0 < rto <= threading.TIMEOUT_MAX:
+                    raise ValueError()
+
+                self.socket_read_timeout = rto
+
             except (TypeError, ValueError):
                 self.logger.warning(
                     "Invalid socket read timeout (rto)"
@@ -301,7 +310,11 @@ class URLBase:
 
         if "cto" in kwargs:
             try:
-                self.socket_connect_timeout = float(kwargs.get("cto"))
+                cto = float(kwargs.get("cto"))
+                if not 0 < cto <= threading.TIMEOUT_MAX:
+                    raise ValueError()
+
+                self.socket_connect_timeout = cto
 
             except (TypeError, ValueError):
                 self.logger.warning(
@@ -377,18 +390,7 @@ class URLBase:
         params = self.url_parameters(privacy=privacy, *args, **kwargs)
 
         # Determine Authentication
-        auth = ""
-        if self.user and self.password:
-            auth = "{user}:{password}@".format(
-                user=URLBase.quote(self.user, safe=""),
-                password=self.pprint(
-                    self.password, privacy, mode=PrivacyMode.Secret, safe=""
-                ),
-            )
-        elif self.user:
-            auth = "{user}@".format(
-                user=URLBase.quote(self.user, safe=""),
-            )
+        auth = self.url_auth(privacy)
 
         default_port = 443 if self.secure else 80
         return "{schema}://{auth}{hostname}{port}{fullpath}{params}".format(
@@ -557,10 +559,10 @@ class URLBase:
         tag can also be a tuple, set, and/or list
         """
         if isinstance(tags, (tuple, set, list)):
-            return bool(set(tags) & self.tags)
+            return bool({AppriseTag.parse(t) for t in tags} & self.tags)
 
         # return any match
-        return tags in self.tags
+        return AppriseTag.parse(tags) in self.tags
 
     def __str__(self):
         """Returns the url path."""
@@ -826,10 +828,30 @@ class URLBase:
         return (self.socket_connect_timeout, self.socket_read_timeout)
 
     @property
-    def request_auth(self):
+    def request_auth(self) -> Optional[tuple[str, str]]:
         """This is primarily used to fullfill the `auth` keyword argument that
         is used by requests.get() and requests.put() calls."""
-        return (self.user, self.password) if self.user else None
+        if not (self.user or self.password):
+            # No credentials were given, so no Basic auth is sent
+            return None
+
+        # Basic auth (RFC 7617) allows an empty user or an empty password.
+        # A missing one is sent empty so requests never sends "None".
+        return (self.user or "", self.password or "")
+
+    def url_auth(self, privacy: bool = False) -> str:
+        """Return the ``user:password@`` part of a URL, or ``""``."""
+        if self.password:
+            # A password keeps its colon so an empty user reads back
+            return "{user}:{password}@".format(
+                user=URLBase.quote(self.user or "", safe=""),
+                password=self.pprint(
+                    self.password, privacy, mode=PrivacyMode.Secret, safe=""
+                ),
+            )
+
+        # A user on its own, or no credentials at all
+        return f"{URLBase.quote(self.user, safe='')}@" if self.user else ""
 
     @property
     def request_url(self):
@@ -964,8 +986,9 @@ class URLBase:
 
             # parse_url() always creates a 'password' and 'user' entry in the
             # results returned.  Entries are set to None if they weren't
-            # specified
-            if results["password"] is None and "user" in results["qsd"]:
+            # specified.  A simple parse (used by @notify) leaves them out
+            # entirely, so a missing entry is treated the same as None.
+            if results.get("password") is None and "user" in results["qsd"]:
                 # Handle cases where the user= provided in 2 locations, we want
                 # the original to fall back as a being a password (if one
                 # wasn't otherwise defined) e.g.
@@ -1040,9 +1063,9 @@ class URLBase:
         response_mask that contains a dictionary of integer -> string mapped
         variables
         """
-        if isinstance(response_mask, dict):
-            # Apply any/all header over-rides defined
-            HTML_LOOKUP.update(response_mask)
+        if isinstance(response_mask, dict) and code in response_mask:
+            # A plugin override wins without changing the shared table.
+            return response_mask[code]
 
         # Look up our response
         try:

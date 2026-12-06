@@ -1,0 +1,2567 @@
+# Indonesian translations for apprise.
+# Copyright (C) 2026 Chris Caron
+# This file is distributed under the same license as the apprise project.
+# Chris Caron <lead2gold@gmail.com>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: apprise 2.4.0\n"
+"Report-Msgid-Bugs-To: lead2gold@gmail.com\n"
+"POT-Creation-Date: 2026-12-05 23:13-0500\n"
+"PO-Revision-Date: 2026-09-25 12:00-0400\n"
+"Last-Translator: Chris Caron <lead2gold@gmail.com>\n"
+"Language: id\n"
+"Language-Team: id <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: apprise/attachment/base.py:98 apprise/url.py:160
+msgid "Verify SSL"
+msgstr "Verifikasi SSL"
+
+#: apprise/url.py:170
+msgid "Follow Redirects"
+msgstr "Ikuti pengalihan"
+
+#: apprise/url.py:180
+msgid "Socket Read Timeout"
+msgstr "Batas waktu baca soket"
+
+#: apprise/url.py:194
+msgid "Socket Connect Timeout"
+msgstr "Batas waktu sambung soket"
+
+#: apprise/attachment/base.py:84
+msgid "Cache Age"
+msgstr "Umur tembolok"
+
+#: apprise/attachment/base.py:90
+msgid "Forced Mime Type"
+msgstr "Jenis MIME yang dipaksakan"
+
+#: apprise/attachment/base.py:94
+msgid "Forced File Name"
+msgstr "Nama berkas yang dipaksakan"
+
+#: apprise/attachment/file.py:41 apprise/config/file.py:41
+msgid "Local File"
+msgstr "Berkas lokal"
+
+#: apprise/attachment/http.py:56 apprise/config/http.py:56
+msgid "Web Based"
+msgstr "Berbasis web"
+
+#: apprise/attachment/memory.py:46 apprise/config/memory.py:37
+msgid "Memory"
+msgstr "Memori"
+
+#: apprise/plugins/__init__.py:282
+msgid "Schema"
+msgstr "Skema"
+
+#: apprise/plugins/__init__.py:421
+msgid "No dependencies."
+msgstr "Tidak ada dependensi."
+
+#: apprise/plugins/__init__.py:424
+msgid "Packages are required to function."
+msgstr "Paket diperlukan agar dapat berfungsi."
+
+#: apprise/plugins/__init__.py:428
+msgid "Packages are recommended to improve functionality."
+msgstr "Paket disarankan untuk meningkatkan fungsi."
+
+#: apprise/plugins/acs.py:129 apprise/plugins/brevo.py:166
+#: apprise/plugins/groundmail.py:151 apprise/plugins/mailersend.py:135
+#: apprise/plugins/postmark.py:124 apprise/plugins/resend.py:114
+#: apprise/plugins/sendgrid.py:124
+msgid "Source Email"
+msgstr "Surel sumber"
+
+#: apprise/plugins/acs.py:134 apprise/plugins/flock.py:100
+#: apprise/plugins/twitter.py:176
+msgid "Access Key"
+msgstr "Kunci akses"
+
+#: apprise/plugins/acs.py:141 apprise/plugins/amqp/base.py:163
+#: apprise/plugins/apprise_api.py:125 apprise/plugins/bark.py:174
+#: apprise/plugins/betterstack.py:152 apprise/plugins/cups.py:132
+#: apprise/plugins/custom_form.py:140 apprise/plugins/custom_json.py:122
+#: apprise/plugins/custom_xml.py:122 apprise/plugins/emby.py:86
+#: apprise/plugins/enigma2.py:110 apprise/plugins/evolution.py:128
+#: apprise/plugins/flowtriq.py:119 apprise/plugins/fluxer.py:187
+#: apprise/plugins/goalert.py:151 apprise/plugins/gorush.py:154
+#: apprise/plugins/gotify.py:130 apprise/plugins/growl.py:142
+#: apprise/plugins/home_assistant.py:123 apprise/plugins/humhub.py:139
+#: apprise/plugins/infobip.py:122 apprise/plugins/ipp.py:170
+#: apprise/plugins/irc/base.py:118 apprise/plugins/kodi.py:95
+#: apprise/plugins/lametric.py:461 apprise/plugins/mastodon.py:189
+#: apprise/plugins/matrix/base.py:295 apprise/plugins/mattermost.py:162
+#: apprise/plugins/misskey.py:118 apprise/plugins/mqtt.py:154
+#: apprise/plugins/nextcloud.py:116 apprise/plugins/nextcloudtalk.py:102
+#: apprise/plugins/notica.py:126 apprise/plugins/notifico.py:167
+#: apprise/plugins/ntfy.py:210 apprise/plugins/onebot.py:137
+#: apprise/plugins/opsimate.py:189 apprise/plugins/parseplatform.py:95
+#: apprise/plugins/pinglet.py:144 apprise/plugins/pushdeer.py:76
+#: apprise/plugins/pushjet.py:72 apprise/plugins/revolt.py:145
+#: apprise/plugins/rocketchat.py:121 apprise/plugins/rsyslog.py:181
+#: apprise/plugins/signal_api.py:124 apprise/plugins/smseagle.py:137
+#: apprise/plugins/sogs.py:209 apprise/plugins/sparetext.py:204
+#: apprise/plugins/synology.py:89 apprise/plugins/teltonika.py:124
+#: apprise/plugins/vikunja.py:255 apprise/plugins/waha.py:160
+#: apprise/plugins/workflows.py:139 apprise/plugins/xmatters.py:130
+#: apprise/plugins/xmpp/base.py:102
+msgid "Hostname"
+msgstr "Nama host"
+
+#: apprise/plugins/acs.py:146 apprise/plugins/brevo.py:171
+#: apprise/plugins/email/base.py:170 apprise/plugins/groundmail.py:156
+#: apprise/plugins/mailersend.py:140 apprise/plugins/mailgun.py:151
+#: apprise/plugins/office365.py:283 apprise/plugins/one_signal.py:126
+#: apprise/plugins/pingram.py:190 apprise/plugins/postmark.py:129
+#: apprise/plugins/pushbullet.py:101 apprise/plugins/pushsafer.py:375
+#: apprise/plugins/resend.py:119 apprise/plugins/sendgrid.py:129
+#: apprise/plugins/sendpulse.py:136 apprise/plugins/slack.py:290
+#: apprise/plugins/threema.py:106
+msgid "Target Email"
+msgstr "Surel tujuan"
+
+#: apprise/plugins/acs.py:151 apprise/plugins/africas_talking.py:161
+#: apprise/plugins/amqp/base.py:183 apprise/plugins/aprs.py:191
+#: apprise/plugins/awswhatsapp.py:170 apprise/plugins/bale.py:117
+#: apprise/plugins/bark.py:200 apprise/plugins/brevo.py:176
+#: apprise/plugins/bulksms.py:148 apprise/plugins/bulkvs.py:111
+#: apprise/plugins/burstsms.py:138 apprise/plugins/callmebot.py:229
+#: apprise/plugins/clickatell.py:94 apprise/plugins/clicksend.py:113
+#: apprise/plugins/cliq.py:191 apprise/plugins/cm.py:158
+#: apprise/plugins/d7networks.py:111 apprise/plugins/dapnet.py:139
+#: apprise/plugins/dingtalk.py:123 apprise/plugins/eight00com.py:129
+#: apprise/plugins/email/base.py:175 apprise/plugins/evolution.py:151
+#: apprise/plugins/exotel.py:192 apprise/plugins/fcm/__init__.py:169
+#: apprise/plugins/flock.py:126 apprise/plugins/fortysixelks.py:112
+#: apprise/plugins/gorush.py:179 apprise/plugins/groundmail.py:161
+#: apprise/plugins/gupshup.py:144 apprise/plugins/home_assistant.py:154
+#: apprise/plugins/httpsms.py:98 apprise/plugins/humhub.py:150
+#: apprise/plugins/infobip.py:134 apprise/plugins/instagram.py:152
+#: apprise/plugins/irc/base.py:150 apprise/plugins/join.py:173
+#: apprise/plugins/kakaotalk.py:185 apprise/plugins/kaleyra.py:196
+#: apprise/plugins/kavenegar.py:136 apprise/plugins/kook.py:179
+#: apprise/plugins/line.py:94 apprise/plugins/mailersend.py:145
+#: apprise/plugins/mailgun.py:156 apprise/plugins/mastodon.py:211
+#: apprise/plugins/matrix/base.py:340 apprise/plugins/mattermost.py:196
+#: apprise/plugins/max.py:194 apprise/plugins/messagebird.py:100
+#: apprise/plugins/mobilemessage.py:145 apprise/plugins/mqtt.py:180
+#: apprise/plugins/msg91.py:124 apprise/plugins/nextcloud.py:148
+#: apprise/plugins/nextcloudtalk.py:135 apprise/plugins/nextmsg.py:145
+#: apprise/plugins/nostr/base.py:247 apprise/plugins/notifiarr.py:108
+#: apprise/plugins/notifyre.py:144 apprise/plugins/ntfy.py:240
+#: apprise/plugins/octopush.py:154 apprise/plugins/office365.py:288
+#: apprise/plugins/one_signal.py:143 apprise/plugins/onebot.py:167
+#: apprise/plugins/opush.py:157 apprise/plugins/pingram.py:206
+#: apprise/plugins/plivo.py:118 apprise/plugins/postmark.py:134
+#: apprise/plugins/pushbullet.py:106 apprise/plugins/pushed.py:108
+#: apprise/plugins/pushover.py:399 apprise/plugins/pushplus.py:312
+#: apprise/plugins/pushsafer.py:380 apprise/plugins/pushy.py:98
+#: apprise/plugins/reddit.py:173 apprise/plugins/resend.py:124
+#: apprise/plugins/revolt.py:169 apprise/plugins/ringcentral.py:225
+#: apprise/plugins/rocketchat.py:168 apprise/plugins/sendgrid.py:134
+#: apprise/plugins/sendpulse.py:141 apprise/plugins/serwersms.py:162
+#: apprise/plugins/seven.py:89 apprise/plugins/sfr.py:114
+#: apprise/plugins/signal_api.py:165 apprise/plugins/simplepush.py:195
+#: apprise/plugins/sinch.py:141 apprise/plugins/slack.py:307
+#: apprise/plugins/smpp.py:133 apprise/plugins/smsc.py:157
+#: apprise/plugins/smseagle.py:174 apprise/plugins/smsmanager.py:120
+#: apprise/plugins/smstunnel.py:136 apprise/plugins/sns.py:172
+#: apprise/plugins/sparetext.py:237 apprise/plugins/taskade.py:129
+#: apprise/plugins/telegram.py:609 apprise/plugins/telesign.py:150
+#: apprise/plugins/telnyx.py:108 apprise/plugins/teltonika.py:153
+#: apprise/plugins/textbee.py:200 apprise/plugins/threema.py:116
+#: apprise/plugins/trigv.py:162 apprise/plugins/twilio.py:182
+#: apprise/plugins/twist.py:124 apprise/plugins/twitter.py:194
+#: apprise/plugins/vapid/__init__.py:168 apprise/plugins/vikunja.py:284
+#: apprise/plugins/vk.py:145 apprise/plugins/voipms.py:109
+#: apprise/plugins/vonage.py:109 apprise/plugins/waha.py:195
+#: apprise/plugins/wechat.py:219 apprise/plugins/whapi.py:181
+#: apprise/plugins/whatsapp.py:167 apprise/plugins/wirepusher.py:138
+#: apprise/plugins/wxpusher.py:140 apprise/plugins/xmatters.py:155
+#: apprise/plugins/xmpp/base.py:135 apprise/plugins/zalo.py:125
+#: apprise/plugins/zulip.py:157
+msgid "Targets"
+msgstr "Tujuan"
+
+#: apprise/plugins/acs.py:174 apprise/plugins/brevo.py:195
+#: apprise/plugins/callmebot.py:264 apprise/plugins/email/base.py:246
+#: apprise/plugins/groundmail.py:195 apprise/plugins/mailersend.py:159
+#: apprise/plugins/mailgun.py:185 apprise/plugins/office365.py:308
+#: apprise/plugins/pingram.py:253 apprise/plugins/postmark.py:158
+#: apprise/plugins/resend.py:158 apprise/plugins/sendgrid.py:154
+#: apprise/plugins/sendpulse.py:171 apprise/plugins/ses.py:233
+#: apprise/plugins/smtp2go.py:144 apprise/plugins/sparkpost.py:202
+msgid "Carbon Copy"
+msgstr "Salinan"
+
+#: apprise/plugins/acs.py:178 apprise/plugins/brevo.py:199
+#: apprise/plugins/email/base.py:250 apprise/plugins/groundmail.py:199
+#: apprise/plugins/mailersend.py:163 apprise/plugins/mailgun.py:189
+#: apprise/plugins/office365.py:312 apprise/plugins/pingram.py:257
+#: apprise/plugins/postmark.py:162 apprise/plugins/resend.py:162
+#: apprise/plugins/sendgrid.py:158 apprise/plugins/sendpulse.py:175
+#: apprise/plugins/ses.py:237 apprise/plugins/smtp2go.py:148
+#: apprise/plugins/sparkpost.py:206
+msgid "Blind Carbon Copy"
+msgstr "Salinan tersembunyi"
+
+#: apprise/plugins/acs.py:182 apprise/plugins/email/base.py:202
+#: apprise/plugins/groundmail.py:187 apprise/plugins/mailersend.py:167
+#: apprise/plugins/office365.py:316 apprise/plugins/pingram.py:239
+#: apprise/plugins/resend.py:150
+msgid "Reply To"
+msgstr "Balas ke"
+
+#: apprise/plugins/africas_talking.py:143
+msgid "App User Name"
+msgstr "Nama pengguna aplikasi"
+
+#: apprise/plugins/africas_talking.py:149 apprise/plugins/brevo.py:159
+#: apprise/plugins/burstsms.py:111 apprise/plugins/callmebot.py:198
+#: apprise/plugins/clicksend.py:99 apprise/plugins/dot.py:136
+#: apprise/plugins/evolution.py:122 apprise/plugins/exotel.py:215
+#: apprise/plugins/fcm/__init__.py:144 apprise/plugins/flowtriq.py:113
+#: apprise/plugins/groundmail.py:144 apprise/plugins/groundmail.py:182
+#: apprise/plugins/gupshup.py:124 apprise/plugins/httpsms.py:78
+#: apprise/plugins/infobip.py:116 apprise/plugins/jira.py:237
+#: apprise/plugins/join.py:141 apprise/plugins/kaleyra.py:178
+#: apprise/plugins/kavenegar.py:116 apprise/plugins/kumulos.py:88
+#: apprise/plugins/mailersend.py:128 apprise/plugins/mailgun.py:145
+#: apprise/plugins/messagebird.py:79 apprise/plugins/nextmsg.py:132
+#: apprise/plugins/notifly.py:121 apprise/plugins/notifyre.py:131
+#: apprise/plugins/octopush.py:137 apprise/plugins/one_signal.py:115
+#: apprise/plugins/opsgenie.py:235 apprise/plugins/pagerduty.py:158
+#: apprise/plugins/pinglet.py:138 apprise/plugins/pingram.py:183
+#: apprise/plugins/postmark.py:118 apprise/plugins/prowl.py:122
+#: apprise/plugins/resend.py:107 apprise/plugins/resend.py:145
+#: apprise/plugins/sendgrid.py:117 apprise/plugins/seven.py:76
+#: apprise/plugins/smsmanager.py:107 apprise/plugins/smstunnel.py:122
+#: apprise/plugins/smtp2go.py:119 apprise/plugins/sparetext.py:223
+#: apprise/plugins/sparkpost.py:170 apprise/plugins/splunk.py:166
+#: apprise/plugins/techuluspush.py:98 apprise/plugins/telesign.py:136
+#: apprise/plugins/telnyx.py:88 apprise/plugins/textbee.py:186
+#: apprise/plugins/trigv.py:149 apprise/plugins/twilio.py:202
+#: apprise/plugins/vapid/__init__.py:162 apprise/plugins/vonage.py:81
+#: apprise/plugins/waha.py:171 apprise/plugins/wpush.py:158
+#: apprise/plugins/xmatters.py:135
+msgid "API Key"
+msgstr "Kunci API"
+
+#: apprise/plugins/africas_talking.py:156 apprise/plugins/fortysixelks.py:107
+msgid "Target Phone"
+msgstr "Telepon tujuan"
+
+#: apprise/plugins/africas_talking.py:177
+msgid "From"
+msgstr "Pengirim"
+
+#: apprise/plugins/africas_talking.py:183
+msgid "SMS Mode"
+msgstr "Mode SMS"
+
+#: apprise/plugins/africas_talking.py:192 apprise/plugins/bulksms.py:181
+#: apprise/plugins/bulkvs.py:132 apprise/plugins/burstsms.py:173
+#: apprise/plugins/clicksend.py:131 apprise/plugins/cm.py:183
+#: apprise/plugins/d7networks.py:145 apprise/plugins/dapnet.py:168
+#: apprise/plugins/exotel.py:224 apprise/plugins/home_assistant.py:171
+#: apprise/plugins/jira.py:289 apprise/plugins/kaleyra.py:241
+#: apprise/plugins/mailgun.py:193 apprise/plugins/mastodon.py:256
+#: apprise/plugins/mobilemessage.py:182 apprise/plugins/octopush.py:174
+#: apprise/plugins/one_signal.py:190 apprise/plugins/opsgenie.py:314
+#: apprise/plugins/plivo.py:141 apprise/plugins/signal_api.py:187
+#: apprise/plugins/smseagle.py:213 apprise/plugins/smsmanager.py:153
+#: apprise/plugins/smtp2go.py:152 apprise/plugins/sparetext.py:266
+#: apprise/plugins/sparkpost.py:210 apprise/plugins/textbee.py:236
+#: apprise/plugins/twitter.py:219
+msgid "Batch Mode"
+msgstr "Mode gabungan"
+
+#: apprise/plugins/anypush.py:140 apprise/plugins/apprise_api.py:151
+#: apprise/plugins/betterstack.py:146 apprise/plugins/bulksms.py:121
+#: apprise/plugins/chanify.py:75 apprise/plugins/dingtalk.py:105
+#: apprise/plugins/exotel.py:168 apprise/plugins/feishu.py:95
+#: apprise/plugins/firehydrant.py:147 apprise/plugins/gotify.py:124
+#: apprise/plugins/incidentio.py:127 apprise/plugins/kook.py:173
+#: apprise/plugins/lauther.py:116 apprise/plugins/lfgalarm.py:99
+#: apprise/plugins/mattermost.py:168 apprise/plugins/notica.py:119
+#: apprise/plugins/notifiarr.py:96 apprise/plugins/notifyapp.py:111
+#: apprise/plugins/ntfy.py:229 apprise/plugins/pushme.py:63
+#: apprise/plugins/ryver.py:100 apprise/plugins/serverchan.py:86
+#: apprise/plugins/slack.py:357 apprise/plugins/synology.py:115
+#: apprise/plugins/zulip.py:140
+msgid "Token"
+msgstr "Token"
+
+#: apprise/plugins/amqp/base.py:222 apprise/plugins/anypush.py:157
+#: apprise/plugins/dapnet.py:151 apprise/plugins/exotel.py:242
+#: apprise/plugins/firehydrant.py:177 apprise/plugins/gorush.py:200
+#: apprise/plugins/gotify.py:154 apprise/plugins/growl.py:165
+#: apprise/plugins/ilert.py:163 apprise/plugins/jira.py:294
+#: apprise/plugins/join.py:190 apprise/plugins/lametric.py:495
+#: apprise/plugins/lauther.py:133 apprise/plugins/ntfy.py:282
+#: apprise/plugins/opsgenie.py:287 apprise/plugins/pinglet.py:178
+#: apprise/plugins/prowl.py:142 apprise/plugins/pushover.py:410
+#: apprise/plugins/pushsafer.py:391 apprise/plugins/simplepush.py:216
+#: apprise/plugins/smseagle.py:189 apprise/plugins/squadcast.py:184
+#: apprise/plugins/vikunja.py:314 apprise/plugins/wirepusher.py:158
+#: apprise/plugins/youlmk.py:167
+msgid "Priority"
+msgstr "Prioritas"
+
+#: apprise/plugins/anypush.py:163 apprise/plugins/discord.py:204
+#: apprise/plugins/fluxer.py:252 apprise/plugins/pushover.py:422
+#: apprise/plugins/pushward.py:248 apprise/plugins/trigv.py:187
+msgid "URL"
+msgstr "URL"
+
+#: apprise/plugins/amqp/base.py:168 apprise/plugins/apprise_api.py:130
+#: apprise/plugins/bark.py:179 apprise/plugins/betterstack.py:156
+#: apprise/plugins/cups.py:136 apprise/plugins/custom_form.py:145
+#: apprise/plugins/custom_json.py:127 apprise/plugins/custom_xml.py:127
+#: apprise/plugins/email/base.py:164 apprise/plugins/emby.py:91
+#: apprise/plugins/enigma2.py:115 apprise/plugins/evolution.py:133
+#: apprise/plugins/flowtriq.py:124 apprise/plugins/fluxer.py:191
+#: apprise/plugins/goalert.py:156 apprise/plugins/gorush.py:159
+#: apprise/plugins/gotify.py:141 apprise/plugins/growl.py:147
+#: apprise/plugins/home_assistant.py:128 apprise/plugins/humhub.py:144
+#: apprise/plugins/ipp.py:175 apprise/plugins/irc/base.py:123
+#: apprise/plugins/kodi.py:100 apprise/plugins/lametric.py:465
+#: apprise/plugins/mastodon.py:199 apprise/plugins/matrix/base.py:300
+#: apprise/plugins/mattermost.py:178 apprise/plugins/misskey.py:128
+#: apprise/plugins/mqtt.py:159 apprise/plugins/nextcloud.py:121
+#: apprise/plugins/nextcloudtalk.py:107 apprise/plugins/notica.py:130
+#: apprise/plugins/notifico.py:171 apprise/plugins/ntfy.py:214
+#: apprise/plugins/onebot.py:142 apprise/plugins/opsimate.py:194
+#: apprise/plugins/parseplatform.py:100 apprise/plugins/pinglet.py:149
+#: apprise/plugins/pushdeer.py:80 apprise/plugins/pushjet.py:77
+#: apprise/plugins/revolt.py:149 apprise/plugins/rocketchat.py:126
+#: apprise/plugins/rsyslog.py:186 apprise/plugins/signal_api.py:129
+#: apprise/plugins/smpp.py:113 apprise/plugins/smseagle.py:142
+#: apprise/plugins/sogs.py:214 apprise/plugins/sparetext.py:208
+#: apprise/plugins/synology.py:94 apprise/plugins/teltonika.py:129
+#: apprise/plugins/trigv.py:170 apprise/plugins/vikunja.py:259
+#: apprise/plugins/waha.py:165 apprise/plugins/workflows.py:144
+#: apprise/plugins/xmpp/base.py:107
+msgid "Port"
+msgstr "Porta"
+
+#: apprise/plugins/apprise_api.py:136 apprise/plugins/bark.py:185
+#: apprise/plugins/bluesky.py:126 apprise/plugins/cups.py:142
+#: apprise/plugins/custom_form.py:151 apprise/plugins/custom_json.py:133
+#: apprise/plugins/custom_xml.py:133 apprise/plugins/emby.py:98
+#: apprise/plugins/enigma2.py:121 apprise/plugins/freemobile.py:79
+#: apprise/plugins/gorush.py:165 apprise/plugins/home_assistant.py:134
+#: apprise/plugins/ipp.py:181 apprise/plugins/jira.py:243
+#: apprise/plugins/kodi.py:106 apprise/plugins/lametric.py:472
+#: apprise/plugins/matrix/base.py:306 apprise/plugins/nextcloud.py:127
+#: apprise/plugins/nextcloudtalk.py:113 apprise/plugins/notica.py:136
+#: apprise/plugins/notifico.py:177 apprise/plugins/ntfy.py:220
+#: apprise/plugins/opsgenie.py:241 apprise/plugins/pushjet.py:89
+#: apprise/plugins/rocketchat.py:132 apprise/plugins/serwersms.py:132
+#: apprise/plugins/signal_api.py:135 apprise/plugins/smpp.py:97
+#: apprise/plugins/sparetext.py:214 apprise/plugins/synology.py:100
+#: apprise/plugins/teltonika.py:135 apprise/plugins/xmatters.py:140
+msgid "Username"
+msgstr "Nama pengguna"
+
+#: apprise/plugins/amqp/base.py:178 apprise/plugins/apprise_api.py:140
+#: apprise/plugins/aprs.py:176 apprise/plugins/bark.py:189
+#: apprise/plugins/bluesky.py:131 apprise/plugins/bulkvs.py:91
+#: apprise/plugins/cups.py:146 apprise/plugins/custom_form.py:155
+#: apprise/plugins/custom_json.py:137 apprise/plugins/custom_xml.py:137
+#: apprise/plugins/dapnet.py:124 apprise/plugins/email/base.py:154
+#: apprise/plugins/emby.py:102 apprise/plugins/enigma2.py:125
+#: apprise/plugins/freemobile.py:84 apprise/plugins/gorush.py:169
+#: apprise/plugins/growl.py:153 apprise/plugins/home_assistant.py:138
+#: apprise/plugins/humhub.py:134 apprise/plugins/ipp.py:185
+#: apprise/plugins/irc/base.py:133 apprise/plugins/kodi.py:110
+#: apprise/plugins/matrix/base.py:310 apprise/plugins/mqtt.py:169
+#: apprise/plugins/nextcloud.py:131 apprise/plugins/nextcloudtalk.py:118
+#: apprise/plugins/notica.py:140 apprise/plugins/notifico.py:181
+#: apprise/plugins/ntfy.py:224 apprise/plugins/pushjet.py:93
+#: apprise/plugins/reddit.py:148 apprise/plugins/rocketchat.py:136
+#: apprise/plugins/serwersms.py:137 apprise/plugins/signal_api.py:139
+#: apprise/plugins/simplepush.py:179 apprise/plugins/smpp.py:102
+#: apprise/plugins/smsc.py:144 apprise/plugins/sparetext.py:218
+#: apprise/plugins/synology.py:104 apprise/plugins/teltonika.py:140
+#: apprise/plugins/twist.py:102 apprise/plugins/voipms.py:89
+#: apprise/plugins/wirepusher.py:180 apprise/plugins/xmatters.py:144
+#: apprise/plugins/xmpp/base.py:118
+msgid "Password"
+msgstr "Kata sandi"
+
+#: apprise/plugins/apprise_api.py:145 apprise/plugins/custom_form.py:160
+#: apprise/plugins/custom_json.py:142 apprise/plugins/custom_xml.py:142
+#: apprise/plugins/enigma2.py:130 apprise/plugins/fluxer.py:197
+#: apprise/plugins/goalert.py:162 apprise/plugins/gotify.py:135
+#: apprise/plugins/ipp.py:190 apprise/plugins/mattermost.py:174
+#: apprise/plugins/notica.py:145 apprise/plugins/opsimate.py:200
+#: apprise/plugins/pinglet.py:155 apprise/plugins/revolt.py:202
+#: apprise/plugins/synology.py:109
+msgid "Path"
+msgstr "Jalur"
+
+#: apprise/plugins/apprise_api.py:165 apprise/plugins/firehydrant.py:190
+#: apprise/plugins/jira.py:308 apprise/plugins/ntfy.py:288
+#: apprise/plugins/opsgenie.py:301 apprise/plugins/opsimate.py:246
+#: apprise/plugins/pagertree.py:148 apprise/plugins/squadcast.py:194
+msgid "Tags"
+msgstr "Tanda"
+
+#: apprise/plugins/apprise_api.py:169
+msgid "Query Method"
+msgstr "Metode kueri"
+
+#: apprise/plugins/apprise_api.py:175
+msgid "Apprise API Version"
+msgstr "Versi API Apprise"
+
+#: apprise/plugins/apprise_api.py:189 apprise/plugins/custom_form.py:190
+#: apprise/plugins/custom_json.py:166 apprise/plugins/custom_xml.py:166
+#: apprise/plugins/enigma2.py:153 apprise/plugins/nextcloud.py:181
+#: apprise/plugins/nextcloudtalk.py:162 apprise/plugins/notica.py:156
+#: apprise/plugins/pagertree.py:157 apprise/plugins/synology.py:140
+msgid "HTTP Header"
+msgstr "Tajuk HTTP"
+
+#: apprise/plugins/amqp/base.py:174 apprise/plugins/aprs.py:171
+#: apprise/plugins/bulkvs.py:86 apprise/plugins/clicksend.py:94
+#: apprise/plugins/dapnet.py:119 apprise/plugins/email/base.py:150
+#: apprise/plugins/mailgun.py:135 apprise/plugins/mqtt.py:165
+#: apprise/plugins/reddit.py:143 apprise/plugins/sendpulse.py:112
+#: apprise/plugins/smtp2go.py:109 apprise/plugins/sparkpost.py:160
+msgid "User Name"
+msgstr "Nama pengguna"
+
+#: apprise/plugins/aprs.py:182 apprise/plugins/aprs.py:203
+#: apprise/plugins/dapnet.py:130 apprise/plugins/dapnet.py:163
+msgid "Target Callsign"
+msgstr "Tanda panggil tujuan"
+
+#: apprise/plugins/aprs.py:208
+msgid "Resend Delay"
+msgstr "Tunda pengiriman ulang"
+
+#: apprise/plugins/aprs.py:215
+msgid "Locale"
+msgstr "Pengaturan lokal"
+
+#: apprise/plugins/awswhatsapp.py:132 apprise/plugins/ses.py:158
+#: apprise/plugins/sns.py:134
+msgid "Session Token"
+msgstr "Token sesi"
+
+#: apprise/plugins/awswhatsapp.py:138 apprise/plugins/ses.py:170
+#: apprise/plugins/sns.py:140
+msgid "Access Key ID"
+msgstr "ID kunci akses"
+
+#: apprise/plugins/awswhatsapp.py:144 apprise/plugins/ses.py:176
+#: apprise/plugins/sns.py:146
+msgid "Secret Access Key"
+msgstr "Kunci akses rahasia"
+
+#: apprise/plugins/awswhatsapp.py:150 apprise/plugins/cliq.py:212
+#: apprise/plugins/kaleyra.py:220 apprise/plugins/ses.py:182
+#: apprise/plugins/sinch.py:158 apprise/plugins/sns.py:152
+msgid "Region"
+msgstr "Wilayah"
+
+#: apprise/plugins/awswhatsapp.py:157 apprise/plugins/whatsapp.py:135
+msgid "From Phone ID"
+msgstr "ID telepon pengirim"
+
+#: apprise/plugins/awswhatsapp.py:163 apprise/plugins/bulksms.py:134
+#: apprise/plugins/bulkvs.py:104 apprise/plugins/burstsms.py:131
+#: apprise/plugins/callmebot.py:205 apprise/plugins/clickatell.py:87
+#: apprise/plugins/clicksend.py:106 apprise/plugins/cm.py:151
+#: apprise/plugins/d7networks.py:104 apprise/plugins/dingtalk.py:118
+#: apprise/plugins/eight00com.py:122 apprise/plugins/evolution.py:144
+#: apprise/plugins/exotel.py:185 apprise/plugins/gupshup.py:137
+#: apprise/plugins/httpsms.py:91 apprise/plugins/infobip.py:127
+#: apprise/plugins/kaleyra.py:189 apprise/plugins/kavenegar.py:129
+#: apprise/plugins/messagebird.py:93 apprise/plugins/mobilemessage.py:138
+#: apprise/plugins/msg91.py:117 apprise/plugins/notifyre.py:137
+#: apprise/plugins/octopush.py:147 apprise/plugins/plivo.py:111
+#: apprise/plugins/ringcentral.py:219 apprise/plugins/serwersms.py:149
+#: apprise/plugins/seven.py:82 apprise/plugins/signal_api.py:151
+#: apprise/plugins/sinch.py:128 apprise/plugins/smpp.py:126
+#: apprise/plugins/smsc.py:150 apprise/plugins/smseagle.py:153
+#: apprise/plugins/smsmanager.py:113 apprise/plugins/smstunnel.py:129
+#: apprise/plugins/sns.py:159 apprise/plugins/sparetext.py:230
+#: apprise/plugins/telesign.py:143 apprise/plugins/telnyx.py:101
+#: apprise/plugins/teltonika.py:146 apprise/plugins/textbee.py:193
+#: apprise/plugins/threema.py:99 apprise/plugins/twilio.py:169
+#: apprise/plugins/voipms.py:102 apprise/plugins/vonage.py:102
+#: apprise/plugins/waha.py:176 apprise/plugins/whapi.py:162
+#: apprise/plugins/whatsapp.py:148
+msgid "Target Phone No"
+msgstr "Nomor telepon tujuan"
+
+#: apprise/plugins/awswhatsapp.py:202 apprise/plugins/notifyre.py:173
+#: apprise/plugins/whatsapp.py:129
+msgid "Template Name"
+msgstr "Nama templat"
+
+#: apprise/plugins/awswhatsapp.py:207 apprise/plugins/callmebot.py:253
+#: apprise/plugins/one_signal.py:161 apprise/plugins/sfr.py:126
+#: apprise/plugins/whatsapp.py:142
+msgid "Language"
+msgstr "Bahasa"
+
+#: apprise/plugins/awswhatsapp.py:214
+msgid "S3 Bucket"
+msgstr "Bucket S3"
+
+#: apprise/plugins/awswhatsapp.py:227 apprise/plugins/gupshup.py:180
+#: apprise/plugins/msg91.py:149 apprise/plugins/whatsapp.py:204
+msgid "Template Mapping"
+msgstr "Pemetaan templat"
+
+#: apprise/plugins/bale.py:105 apprise/plugins/lark.py:89
+#: apprise/plugins/max.py:174 apprise/plugins/revolt.py:155
+#: apprise/plugins/telegram.py:594 apprise/plugins/zalo.py:113
+msgid "Bot Token"
+msgstr "Token bot"
+
+#: apprise/plugins/bale.py:112 apprise/plugins/max.py:181
+#: apprise/plugins/telegram.py:603 apprise/plugins/waha.py:189
+#: apprise/plugins/whapi.py:175 apprise/plugins/zalo.py:120
+msgid "Target Chat ID"
+msgstr "ID obrolan tujuan"
+
+#: apprise/plugins/bark.py:194 apprise/plugins/fcm/__init__.py:158
+#: apprise/plugins/gorush.py:174 apprise/plugins/home_assistant.py:149
+#: apprise/plugins/opush.py:142 apprise/plugins/pushbullet.py:90
+#: apprise/plugins/pushover.py:387 apprise/plugins/pushsafer.py:370
+#: apprise/plugins/pushy.py:86
+msgid "Target Device"
+msgstr "Perangkat tujuan"
+
+#: apprise/plugins/bark.py:213 apprise/plugins/gorush.py:209
+#: apprise/plugins/lametric.py:517 apprise/plugins/lauther.py:139
+#: apprise/plugins/macosx.py:166 apprise/plugins/opush.py:187
+#: apprise/plugins/pushover.py:416 apprise/plugins/pushsafer.py:396
+#: apprise/plugins/pushy.py:111
+msgid "Sound"
+msgstr "Suara"
+
+#: apprise/plugins/bark.py:218 apprise/plugins/firehydrant.py:172
+#: apprise/plugins/opush.py:178 apprise/plugins/pushward.py:191
+msgid "Level"
+msgstr "Tingkat"
+
+#: apprise/plugins/bark.py:223 apprise/plugins/pushward.py:221
+#: apprise/plugins/simplepush.py:221
+msgid "Volume"
+msgstr "Volume"
+
+#: apprise/plugins/bark.py:229 apprise/plugins/firehydrant.py:186
+#: apprise/plugins/ilert.py:173 apprise/plugins/incidentio.py:156
+#: apprise/plugins/ntfy.py:270 apprise/plugins/opsimate.py:229
+#: apprise/plugins/opush.py:191 apprise/plugins/pagerduty.py:199
+msgid "Click"
+msgstr "Klik"
+
+#: apprise/plugins/bark.py:233 apprise/plugins/gorush.py:213
+#: apprise/plugins/pushy.py:115
+msgid "Badge"
+msgstr "Lencana"
+
+#: apprise/plugins/bark.py:238 apprise/plugins/github.py:245
+msgid "Category"
+msgstr "Kategori"
+
+#: apprise/plugins/bark.py:242 apprise/plugins/join.py:159
+#: apprise/plugins/lauther.py:158 apprise/plugins/opush.py:183
+#: apprise/plugins/pagerduty.py:190 apprise/plugins/youlmk.py:212
+msgid "Group"
+msgstr "Grup"
+
+#: apprise/plugins/bark.py:246 apprise/plugins/cliq.py:222
+#: apprise/plugins/dbus.py:229 apprise/plugins/discord.py:237
+#: apprise/plugins/fcm/__init__.py:198 apprise/plugins/firehydrant.py:194
+#: apprise/plugins/flock.py:137 apprise/plugins/fluxer.py:287
+#: apprise/plugins/glib.py:189 apprise/plugins/gnome.py:154
+#: apprise/plugins/growl.py:177 apprise/plugins/ilert.py:177
+#: apprise/plugins/join.py:184 apprise/plugins/kodi.py:128
+#: apprise/plugins/line.py:109 apprise/plugins/macosx.py:157
+#: apprise/plugins/matrix/base.py:351 apprise/plugins/mattermost.py:219
+#: apprise/plugins/notifiarr.py:130 apprise/plugins/notifyapp.py:127
+#: apprise/plugins/ntfy.py:256 apprise/plugins/one_signal.py:169
+#: apprise/plugins/opush.py:172 apprise/plugins/pagerduty.py:218
+#: apprise/plugins/ryver.py:125 apprise/plugins/slack.py:325
+#: apprise/plugins/telegram.py:620 apprise/plugins/vapid/__init__.py:214
+#: apprise/plugins/windows.py:106 apprise/plugins/workflows.py:176
+#: apprise/plugins/youlmk.py:219
+msgid "Include Image"
+msgstr "Sertakan gambar"
+
+#: apprise/plugins/bark.py:252 apprise/plugins/lauther.py:147
+#: apprise/plugins/mattermost.py:215 apprise/plugins/revolt.py:186
+msgid "Icon URL"
+msgstr "URL ikon"
+
+#: apprise/plugins/bark.py:256 apprise/plugins/streamlabs.py:122
+msgid "Call"
+msgstr "Panggilan"
+
+#: apprise/plugins/bark.py:261 apprise/plugins/one_signal.py:157
+#: apprise/plugins/pushward.py:253
+msgid "Subtitle"
+msgstr "Subjudul"
+
+#: apprise/plugins/bark.py:265
+msgid "Copy Content"
+msgstr "Konten yang akan disalin"
+
+#: apprise/plugins/bark.py:269 apprise/plugins/firehydrant.py:164
+#: apprise/plugins/goalert.py:187 apprise/plugins/ilert.py:153
+#: apprise/plugins/incidentio.py:146 apprise/plugins/jira.py:315
+#: apprise/plugins/opsgenie.py:305 apprise/plugins/opsimate.py:219
+#: apprise/plugins/pagerduty.py:224 apprise/plugins/pagertree.py:127
+#: apprise/plugins/signl4.py:137 apprise/plugins/splunk.py:203
+#: apprise/plugins/squadcast.py:174
+msgid "Action"
+msgstr "Tindakan"
+
+#: apprise/plugins/bark.py:274
+msgid "Archive"
+msgstr "Arsipkan"
+
+#: apprise/plugins/amqp/base.py:228 apprise/plugins/bark.py:281
+msgid "Time To Live"
+msgstr "Waktu Hidup (TTL)"
+
+#: apprise/plugins/bark.py:286 apprise/plugins/home_assistant.py:166
+msgid "Notification ID"
+msgstr "ID pemberitahuan"
+
+#: apprise/plugins/bark.py:291
+msgid "Delete Notification"
+msgstr "Hapus pemberitahuan"
+
+#: apprise/plugins/bark.py:296 apprise/plugins/pushover.py:448
+#: apprise/plugins/pushward.py:273
+msgid "Encryption Key"
+msgstr "Kunci enkripsi"
+
+#: apprise/plugins/base.py:351
+msgid "Overflow Mode"
+msgstr "Mode luapan"
+
+#: apprise/plugins/base.py:366
+msgid "Notify Format"
+msgstr "Format pemberitahuan"
+
+#: apprise/plugins/base.py:382
+msgid "Interpret Emojis"
+msgstr "Tafsirkan emoji"
+
+#: apprise/plugins/base.py:392
+msgid "Persistent Storage"
+msgstr "Penyimpanan permanen"
+
+#: apprise/plugins/base.py:402
+msgid "Timezone"
+msgstr "Zona waktu"
+
+#: apprise/plugins/base.py:411
+msgid "Service Retry"
+msgstr "Percobaan ulang layanan"
+
+#: apprise/plugins/base.py:419
+msgid "Inter-Retry Wait"
+msgstr "Tunggu antar percobaan"
+
+#: apprise/plugins/base.py:427
+msgid "Optional Service"
+msgstr "Layanan opsional"
+
+#: apprise/plugins/betterstack.py:162 apprise/plugins/email/base.py:185
+#: apprise/plugins/pingram.py:244 apprise/plugins/sendpulse.py:152
+#: apprise/plugins/ses.py:164
+msgid "From Email"
+msgstr "Surel pengirim"
+
+#: apprise/plugins/betterstack.py:166 apprise/plugins/jira.py:265
+#: apprise/plugins/opsgenie.py:263
+msgid "Target Team"
+msgstr "Tim tujuan"
+
+#: apprise/plugins/betterstack.py:186
+msgid "Escalation Policy"
+msgstr "Kebijakan Eskalasi"
+
+#: apprise/plugins/betterstack.py:190
+msgid "Alert Methods"
+msgstr "Metode Peringatan"
+
+#: apprise/plugins/betterstack.py:194
+msgid "Team Wait"
+msgstr "Waktu Tunggu Tim"
+
+#: apprise/plugins/blink1.py:152
+msgid "blink(1)"
+msgstr "blink(1)"
+
+#: apprise/plugins/blink1.py:179
+msgid "Serial Number"
+msgstr "Nomor seri"
+
+#: apprise/plugins/blink1.py:189
+msgid "Duration (ms)"
+msgstr "Durasi (ms)"
+
+#: apprise/plugins/blink1.py:196
+msgid "Fade Time (ms)"
+msgstr "Waktu peredupan (ms)"
+
+#: apprise/plugins/blink1.py:203
+msgid "LED Number"
+msgstr "Nomor LED"
+
+#: apprise/plugins/brevo.py:187 apprise/plugins/postmark.py:150
+#: apprise/plugins/ses.py:206
+msgid "Reply To Email"
+msgstr "Surel untuk balasan"
+
+#: apprise/plugins/bulksms.py:127 apprise/plugins/dingtalk.py:112
+#: apprise/plugins/nextcloudtalk.py:124 apprise/plugins/signl4.py:100
+msgid "Secret"
+msgstr "Rahasia"
+
+#: apprise/plugins/bulksms.py:141 apprise/plugins/nextcloud.py:142
+#: apprise/plugins/pushover.py:393
+msgid "Target Group"
+msgstr "Grup tujuan"
+
+#: apprise/plugins/bulksms.py:160 apprise/plugins/bulkvs.py:97
+#: apprise/plugins/bulkvs.py:123 apprise/plugins/clickatell.py:82
+#: apprise/plugins/eight00com.py:115 apprise/plugins/eight00com.py:143
+#: apprise/plugins/fortysixelks.py:101 apprise/plugins/httpsms.py:84
+#: apprise/plugins/httpsms.py:116 apprise/plugins/ringcentral.py:213
+#: apprise/plugins/signal_api.py:144 apprise/plugins/sinch.py:121
+#: apprise/plugins/smpp.py:119 apprise/plugins/smsmanager.py:135
+#: apprise/plugins/telnyx.py:94 apprise/plugins/telnyx.py:126
+#: apprise/plugins/twilio.py:162 apprise/plugins/voipms.py:95
+#: apprise/plugins/vonage.py:95
+msgid "From Phone No"
+msgstr "Nomor telepon pengirim"
+
+#: apprise/plugins/bulksms.py:166
+msgid "Route Group"
+msgstr "Grup perutean"
+
+#: apprise/plugins/bulksms.py:173 apprise/plugins/d7networks.py:137
+#: apprise/plugins/exotel.py:230 apprise/plugins/mobilemessage.py:164
+msgid "Unicode Characters"
+msgstr "Karakter Unicode"
+
+#: apprise/plugins/burstsms.py:118 apprise/plugins/threema.py:93
+#: apprise/plugins/vonage.py:88
+msgid "API Secret"
+msgstr "Rahasia API"
+
+#: apprise/plugins/burstsms.py:125 apprise/plugins/cm.py:147
+#: apprise/plugins/infobip.py:149 apprise/plugins/kaleyra.py:184
+#: apprise/plugins/mobilemessage.py:131 apprise/plugins/smsc.py:172
+#: apprise/plugins/telesign.py:165
+msgid "Sender ID"
+msgstr "ID pengirim"
+
+#: apprise/plugins/burstsms.py:159 apprise/plugins/smstunnel.py:159
+msgid "Country"
+msgstr "Negara"
+
+#: apprise/plugins/burstsms.py:168
+msgid "validity"
+msgstr "masa berlaku"
+
+#: apprise/plugins/callmebot.py:212 apprise/plugins/instagram.py:146
+#: apprise/plugins/max.py:187 apprise/plugins/onebot.py:153
+#: apprise/plugins/wxpusher.py:134
+msgid "Target User ID"
+msgstr "ID pengguna tujuan"
+
+#: apprise/plugins/callmebot.py:222 apprise/plugins/irc/base.py:138
+#: apprise/plugins/jira.py:259 apprise/plugins/line.py:89
+#: apprise/plugins/mastodon.py:205 apprise/plugins/matrix/base.py:322
+#: apprise/plugins/nextcloud.py:136 apprise/plugins/nostr/base.py:242
+#: apprise/plugins/one_signal.py:131 apprise/plugins/opsgenie.py:257
+#: apprise/plugins/pushed.py:96 apprise/plugins/pushplus.py:305
+#: apprise/plugins/rocketchat.py:157 apprise/plugins/slack.py:295
+#: apprise/plugins/twitter.py:188 apprise/plugins/wechat.py:199
+#: apprise/plugins/xmpp/base.py:124 apprise/plugins/zulip.py:147
+msgid "Target User"
+msgstr "Pengguna tujuan"
+
+#: apprise/plugins/callmebot.py:243 apprise/plugins/cups.py:163
+#: apprise/plugins/fcm/__init__.py:183 apprise/plugins/fcm/__init__.py:189
+#: apprise/plugins/fluxer.py:229 apprise/plugins/kook.py:199
+#: apprise/plugins/lametric.py:511 apprise/plugins/mattermost.py:231
+#: apprise/plugins/nostr/base.py:264 apprise/plugins/notifyre.py:158
+#: apprise/plugins/ntfy.py:296 apprise/plugins/office365.py:320
+#: apprise/plugins/pingram.py:234 apprise/plugins/revolt.py:196
+#: apprise/plugins/sns.py:204 apprise/plugins/sparetext.py:255
+#: apprise/plugins/vapid/__init__.py:179 apprise/plugins/vikunja.py:302
+#: apprise/plugins/webexteams.py:198 apprise/plugins/zoom.py:159
+msgid "Mode"
+msgstr "Mode"
+
+#: apprise/plugins/callmebot.py:248 apprise/plugins/max.py:223
+#: apprise/plugins/telegram.py:637 apprise/plugins/vk.py:160
+#: apprise/plugins/waha.py:215 apprise/plugins/whapi.py:196
+msgid "Web Page Preview"
+msgstr "Pratinjau halaman web"
+
+#: apprise/plugins/callmebot.py:257
+msgid "Repeat"
+msgstr "Pengulangan"
+
+#: apprise/plugins/callmebot.py:269 apprise/plugins/sfr.py:146
+msgid "Timeout"
+msgstr "Batas waktu"
+
+#: apprise/plugins/callmemcp.py:112 apprise/plugins/github.py:222
+msgid "Number"
+msgstr "Nomor"
+
+#: apprise/plugins/chanify.py:48
+msgid "Chanify"
+msgstr "Chanify"
+
+#: apprise/plugins/clickatell.py:46
+msgid "Clickatell"
+msgstr "Clickatell"
+
+#: apprise/plugins/clickatell.py:76 apprise/plugins/eight00com.py:109
+#: apprise/plugins/opsimate.py:183 apprise/plugins/rocketchat.py:141
+#: apprise/plugins/simplepush.py:173 apprise/plugins/vikunja.py:265
+msgid "API Token"
+msgstr "Token API"
+
+#: apprise/plugins/cliq.py:168 apprise/plugins/discord.py:177
+#: apprise/plugins/fluxer.py:215 apprise/plugins/google_chat.py:134
+#: apprise/plugins/stackfield.py:93 apprise/plugins/webexteams.py:172
+msgid "Webhook Token"
+msgstr "Token webhook"
+
+#: apprise/plugins/cliq.py:175 apprise/plugins/discord.py:166
+#: apprise/plugins/flock.py:107 apprise/plugins/fluxer.py:203
+#: apprise/plugins/ryver.py:107 apprise/plugins/slack.py:242
+#: apprise/plugins/viber.py:100 apprise/plugins/zulip.py:128
+msgid "Bot Name"
+msgstr "Nama bot"
+
+#: apprise/plugins/cliq.py:179 apprise/plugins/irc/base.py:144
+#: apprise/plugins/mattermost.py:184 apprise/plugins/notifiarr.py:102
+#: apprise/plugins/opush.py:149 apprise/plugins/pushbullet.py:95
+#: apprise/plugins/pushed.py:102 apprise/plugins/rocketchat.py:151
+#: apprise/plugins/slack.py:301 apprise/plugins/trigv.py:157
+#: apprise/plugins/twist.py:113 apprise/plugins/xmpp/base.py:129
+msgid "Target Channel"
+msgstr "Saluran tujuan"
+
+#: apprise/plugins/cliq.py:185
+msgid "Target Bot"
+msgstr "Bot tujuan"
+
+#: apprise/plugins/cliq.py:218
+msgid "Company ID"
+msgstr "ID perusahaan"
+
+#: apprise/plugins/cliq.py:228 apprise/plugins/simplepush.py:206
+msgid "Broadcast"
+msgstr "Siaran"
+
+#: apprise/plugins/cm.py:136
+msgid "Product Token"
+msgstr "Token Produk"
+
+#: apprise/plugins/cm.py:179 apprise/plugins/pingram.py:223
+#: apprise/plugins/signalgrid.py:102
+msgid "Channels"
+msgstr "Saluran"
+
+#: apprise/plugins/cups.py:90
+msgid "CUPS Printer"
+msgstr "Printer CUPS"
+
+#: apprise/plugins/cups.py:151
+msgid "Printers"
+msgstr "Printer"
+
+#: apprise/plugins/custom_form.py:173 apprise/plugins/custom_json.py:155
+#: apprise/plugins/custom_xml.py:155
+msgid "Fetch Method"
+msgstr "Metode pengambilan"
+
+#: apprise/plugins/custom_form.py:179
+msgid "Attach File As"
+msgstr "Lampirkan berkas sebagai"
+
+#: apprise/plugins/custom_form.py:194 apprise/plugins/custom_json.py:170
+#: apprise/plugins/custom_xml.py:170 apprise/plugins/notifly.py:157
+#: apprise/plugins/pagertree.py:161
+msgid "Payload Extras"
+msgstr "Tambahan muatan"
+
+#: apprise/plugins/custom_form.py:198 apprise/plugins/custom_json.py:174
+#: apprise/plugins/custom_xml.py:174
+msgid "GET Params"
+msgstr "Parameter GET"
+
+#: apprise/plugins/d7networks.py:98
+msgid "API Access Token"
+msgstr "Token akses API"
+
+#: apprise/plugins/d7networks.py:128 apprise/plugins/seven.py:106
+msgid "Originating Address"
+msgstr "Alamat asal"
+
+#: apprise/plugins/dapnet.py:157
+msgid "Transmitter Groups"
+msgstr "Grup pemancar"
+
+#: apprise/plugins/dbus.py:157
+msgid "libdbus-1.so.x must be installed."
+msgstr "libdbus-1.so.x harus dipasang."
+
+#: apprise/plugins/dbus.py:161
+msgid "DBus Notification"
+msgstr "Pemberitahuan DBus"
+
+#: apprise/plugins/dbus.py:205 apprise/plugins/glib.py:166
+#: apprise/plugins/gnome.py:142 apprise/plugins/pagertree.py:143
+#: apprise/plugins/trigv.py:196
+msgid "Urgency"
+msgstr "Tingkat urgensi"
+
+#: apprise/plugins/dbus.py:217 apprise/plugins/glib.py:177
+msgid "X-Axis"
+msgstr "Sumbu X"
+
+#: apprise/plugins/dbus.py:223 apprise/plugins/glib.py:183
+msgid "Y-Axis"
+msgstr "Sumbu Y"
+
+#: apprise/plugins/discord.py:171 apprise/plugins/fluxer.py:208
+#: apprise/plugins/ifttt.py:104 apprise/plugins/zoom.py:140
+msgid "Webhook ID"
+msgstr "ID webhook"
+
+#: apprise/plugins/discord.py:190 apprise/plugins/fluxer.py:238
+msgid "Text To Speech"
+msgstr "Pengubah teks ke suara"
+
+#: apprise/plugins/discord.py:195 apprise/plugins/fluxer.py:243
+msgid "Avatar Image"
+msgstr "Gambar avatar"
+
+#: apprise/plugins/discord.py:200 apprise/plugins/fluxer.py:248
+#: apprise/plugins/ntfy.py:262
+msgid "Avatar URL"
+msgstr "URL avatar"
+
+#: apprise/plugins/discord.py:213 apprise/plugins/fluxer.py:259
+#: apprise/plugins/notifyapp.py:133 apprise/plugins/pushward.py:257
+msgid "Thread ID"
+msgstr "ID utas"
+
+#: apprise/plugins/discord.py:217 apprise/plugins/fluxer.py:267
+msgid "Display Footer"
+msgstr "Tampilkan catatan kaki"
+
+#: apprise/plugins/discord.py:222 apprise/plugins/fluxer.py:272
+msgid "Footer Logo"
+msgstr "Logo catatan kaki"
+
+#: apprise/plugins/discord.py:227 apprise/plugins/fluxer.py:277
+msgid "Use Fields"
+msgstr "Gunakan bidang"
+
+#: apprise/plugins/discord.py:232 apprise/plugins/fluxer.py:282
+msgid "Discord Flags"
+msgstr "Tanda Discord"
+
+#: apprise/plugins/discord.py:246 apprise/plugins/fluxer.py:293
+msgid "Ping Users/Roles"
+msgstr "Sebut pengguna atau peran"
+
+#: apprise/plugins/discord.py:250 apprise/plugins/slack.py:364
+#: apprise/plugins/workflows.py:201
+msgid "Template Path"
+msgstr "Jalur templat"
+
+#: apprise/plugins/discord.py:258
+msgid "Batch Attachments"
+msgstr "Gabungkan lampiran"
+
+#: apprise/plugins/discord.py:268 apprise/plugins/mailgun.py:207
+#: apprise/plugins/pingram.py:266 apprise/plugins/slack.py:374
+#: apprise/plugins/sparkpost.py:224 apprise/plugins/telegram.py:679
+#: apprise/plugins/workflows.py:222
+msgid "Template Tokens"
+msgstr "Token templat"
+
+#: apprise/plugins/dot.py:142
+msgid "Device Serial Number"
+msgstr "Nomor seri perangkat"
+
+#: apprise/plugins/dot.py:155
+msgid "API Mode"
+msgstr "Mode API"
+
+#: apprise/plugins/dot.py:161
+msgid "Refresh Now"
+msgstr "Segarkan sekarang"
+
+#: apprise/plugins/dot.py:167
+msgid "Text Signature"
+msgstr "Tanda tangan teks"
+
+#: apprise/plugins/dot.py:171
+msgid "Icon Base64 (Text API)"
+msgstr "Ikon dalam Base64 (API teks)"
+
+#: apprise/plugins/dot.py:175
+msgid "Image Base64 (Image API)"
+msgstr "Gambar dalam Base64 (API gambar)"
+
+#: apprise/plugins/dot.py:180 apprise/plugins/kakaotalk.py:199
+#: apprise/plugins/simplepush.py:231 apprise/plugins/youlmk.py:200
+msgid "Link"
+msgstr "Tautan"
+
+#: apprise/plugins/dot.py:184
+msgid "Border"
+msgstr "Bingkai"
+
+#: apprise/plugins/dot.py:191
+msgid "Dither Type"
+msgstr "Jenis dithering"
+
+#: apprise/plugins/dot.py:197
+msgid "Dither Kernel"
+msgstr "Kernel dithering"
+
+#: apprise/plugins/dot.py:203
+msgid "Task Key"
+msgstr "Kunci tugas"
+
+#: apprise/plugins/emby.py:113
+msgid "Modal"
+msgstr "Modal"
+
+#: apprise/plugins/enigma2.py:140
+msgid "Server Timeout"
+msgstr "Batas waktu server"
+
+#: apprise/plugins/evolution.py:139
+msgid "Instance Name"
+msgstr "Nama instansi"
+
+#: apprise/plugins/exotel.py:162 apprise/plugins/kaleyra.py:173
+#: apprise/plugins/sinch.py:107 apprise/plugins/twilio.py:148
+msgid "Account SID"
+msgstr "SID akun"
+
+#: apprise/plugins/exotel.py:174
+msgid "From Phone No / Sender ID"
+msgstr "Nomor telepon pengirim atau ID pengirim"
+
+#: apprise/plugins/exotel.py:235 apprise/plugins/jira.py:282
+#: apprise/plugins/mailgun.py:175 apprise/plugins/opsgenie.py:280
+#: apprise/plugins/pagerduty.py:203 apprise/plugins/pingram.py:228
+#: apprise/plugins/sparkpost.py:192 apprise/plugins/squadcast.py:167
+msgid "Region Name"
+msgstr "Nama wilayah"
+
+#: apprise/plugins/feishu.py:51
+msgid "Feishu"
+msgstr "Feishu"
+
+#: apprise/plugins/firehydrant.py:182 apprise/plugins/goalert.py:193
+#: apprise/plugins/ilert.py:159 apprise/plugins/incidentio.py:152
+#: apprise/plugins/opsimate.py:225 apprise/plugins/pagerduty.py:230
+#: apprise/plugins/squadcast.py:180
+msgid "Deduplication Key"
+msgstr "Kunci deduplikasi"
+
+#: apprise/plugins/firehydrant.py:205
+msgid "Annotations"
+msgstr "Anotasi"
+
+#: apprise/plugins/flock.py:112
+msgid "To User ID"
+msgstr "Ke ID pengguna"
+
+#: apprise/plugins/flock.py:119
+msgid "To Channel ID"
+msgstr "Ke ID saluran"
+
+#: apprise/plugins/flowtriq.py:130 apprise/plugins/matrix/base.py:373
+msgid "Webhook Path"
+msgstr "Jalur webhook"
+
+#: apprise/plugins/fluxer.py:263
+msgid "Thread Name"
+msgstr "Nama utas"
+
+#: apprise/plugins/fortysixelks.py:59
+msgid "46elks"
+msgstr "46elks"
+
+#: apprise/plugins/fortysixelks.py:90 apprise/plugins/mobilemessage.py:120
+msgid "API Username"
+msgstr "Nama pengguna API"
+
+#: apprise/plugins/fortysixelks.py:95 apprise/plugins/mobilemessage.py:125
+msgid "API Password"
+msgstr "Kata sandi API"
+
+#: apprise/plugins/freemobile.py:49
+msgid "Free-Mobile"
+msgstr "Free-Mobile"
+
+#: apprise/plugins/github.py:197 apprise/plugins/groupme.py:131
+#: apprise/plugins/instagram.py:139 apprise/plugins/line.py:83
+#: apprise/plugins/mastodon.py:194 apprise/plugins/matrix/base.py:315
+#: apprise/plugins/misskey.py:123 apprise/plugins/onebot.py:148
+#: apprise/plugins/pushbullet.py:84 apprise/plugins/pushover.py:381
+#: apprise/plugins/smseagle.py:148 apprise/plugins/spugpush.py:69
+#: apprise/plugins/streamlabs.py:108 apprise/plugins/taskade.py:117
+#: apprise/plugins/vk.py:132 apprise/plugins/whapi.py:155
+#: apprise/plugins/whatsapp.py:122
+msgid "Access Token"
+msgstr "Token akses"
+
+#: apprise/plugins/github.py:204
+msgid "Owner"
+msgstr "Pemilik"
+
+#: apprise/plugins/github.py:210
+msgid "Repository"
+msgstr "Repositori"
+
+#: apprise/plugins/github.py:216 apprise/plugins/octopush.py:190
+msgid "Type"
+msgstr "Jenis"
+
+#: apprise/plugins/github.py:237 apprise/plugins/ilert.py:188
+#: apprise/plugins/vikunja.py:327
+msgid "Labels"
+msgstr "Label"
+
+#: apprise/plugins/github.py:241 apprise/plugins/vikunja.py:331
+msgid "Assignees"
+msgstr "Penerima tugas"
+
+#: apprise/plugins/glib.py:124
+msgid "libdbus-1.so.x or libdbus-2.so.x must be installed."
+msgstr "libdbus-1.so.x atau libdbus-2.so.x harus dipasang."
+
+#: apprise/plugins/glib.py:128
+msgid "GLib Notification"
+msgstr "Pemberitahuan GLib"
+
+#: apprise/plugins/gnome.py:100
+msgid "A local Gnome environment is required."
+msgstr "Diperlukan lingkungan Gnome lokal."
+
+#: apprise/plugins/gnome.py:104
+msgid "Gnome Notification"
+msgstr "Pemberitahuan Gnome"
+
+#: apprise/plugins/goalert.py:168
+msgid "Integration Keys"
+msgstr "Kunci integrasi"
+
+#: apprise/plugins/goalert.py:202 apprise/plugins/incidentio.py:165
+#: apprise/plugins/pinglet.py:196
+msgid "Metadata"
+msgstr "Metadata"
+
+#: apprise/plugins/google_chat.py:122
+msgid "Workspace"
+msgstr "Ruang kerja"
+
+#: apprise/plugins/google_chat.py:128 apprise/plugins/squadcast.py:150
+msgid "Webhook Key"
+msgstr "Kunci webhook"
+
+#: apprise/plugins/google_chat.py:140
+msgid "Thread Key"
+msgstr "Kunci utas"
+
+#: apprise/plugins/gorush.py:191
+msgid "Platform"
+msgstr "Platform"
+
+#: apprise/plugins/gorush.py:205 apprise/plugins/ntfy.py:234
+#: apprise/plugins/pinglet.py:166
+msgid "Topic"
+msgstr "Topik"
+
+#: apprise/plugins/fcm/__init__.py:216 apprise/plugins/gorush.py:226
+msgid "Data Entries"
+msgstr "Entri data"
+
+#: apprise/plugins/groundmail.py:172 apprise/plugins/resend.py:135
+msgid "From Address"
+msgstr "Alamat pengirim"
+
+#: apprise/plugins/groundmail.py:177 apprise/plugins/mailgun.py:167
+#: apprise/plugins/postmark.py:145 apprise/plugins/resend.py:140
+#: apprise/plugins/ses.py:211 apprise/plugins/smtp2go.py:136
+#: apprise/plugins/sparkpost.py:187
+msgid "From Name"
+msgstr "Nama pengirim"
+
+#: apprise/plugins/groupme.py:124
+msgid "Bot ID"
+msgstr "ID bot"
+
+#: apprise/plugins/amqp/base.py:194 apprise/plugins/growl.py:171
+#: apprise/plugins/max.py:209 apprise/plugins/mqtt.py:198
+#: apprise/plugins/nextcloud.py:163
+msgid "Version"
+msgstr "Versi"
+
+#: apprise/plugins/growl.py:183
+msgid "Sticky"
+msgstr "Disematkan"
+
+#: apprise/plugins/gupshup.py:119
+msgid "App Name"
+msgstr "Nama aplikasi"
+
+#: apprise/plugins/gupshup.py:130 apprise/plugins/kavenegar.py:123
+#: apprise/plugins/messagebird.py:86 apprise/plugins/notifyre.py:164
+#: apprise/plugins/plivo.py:104
+msgid "Source Phone No"
+msgstr "Nomor telepon sumber"
+
+#: apprise/plugins/gupshup.py:168 apprise/plugins/kaleyra.py:232
+#: apprise/plugins/msg91.py:103 apprise/plugins/sendpulse.py:158
+msgid "Template ID"
+msgstr "ID templat"
+
+#: apprise/plugins/home_assistant.py:143
+msgid "Long-Lived Access Token"
+msgstr "Token akses jangka panjang"
+
+#: apprise/plugins/home_assistant.py:183
+msgid "Path Prefix"
+msgstr "Awalan jalur"
+
+#: apprise/plugins/humhub.py:128
+msgid "Token or Username"
+msgstr "Token atau nama pengguna"
+
+#: apprise/plugins/ifttt.py:110
+msgid "Events"
+msgstr "Peristiwa"
+
+#: apprise/plugins/ifttt.py:130
+msgid "Add Tokens"
+msgstr "Tambah token"
+
+#: apprise/plugins/ifttt.py:134
+msgid "Remove Tokens"
+msgstr "Hapus token"
+
+#: apprise/plugins/ilert.py:136 apprise/plugins/pagerduty.py:165
+#: apprise/plugins/pushward.py:173 apprise/plugins/spike.py:69
+msgid "Integration Key"
+msgstr "Kunci integrasi"
+
+#: apprise/plugins/ilert.py:168 apprise/plugins/lauther.py:166
+msgid "Route"
+msgstr "Rute"
+
+#: apprise/plugins/incidentio.py:121
+msgid "Alert Source ID"
+msgstr "ID Sumber Peringatan"
+
+#: apprise/plugins/ipp.py:122
+msgid "IPP Printer"
+msgstr "Printer IPP"
+
+#: apprise/plugins/jira.py:247 apprise/plugins/opsgenie.py:245
+msgid "Target Escalation"
+msgstr "Eskalasi tujuan"
+
+#: apprise/plugins/jira.py:253 apprise/plugins/opsgenie.py:251
+msgid "Target Schedule"
+msgstr "Jadwal tujuan"
+
+#: apprise/plugins/jira.py:271 apprise/plugins/opsgenie.py:269
+msgid "Targets "
+msgstr "Tujuan "
+
+#: apprise/plugins/jira.py:300 apprise/plugins/opsgenie.py:293
+msgid "Entity"
+msgstr "Entitas"
+
+#: apprise/plugins/jira.py:304 apprise/plugins/opsgenie.py:297
+msgid "Alias"
+msgstr "Alias"
+
+#: apprise/plugins/jira.py:326 apprise/plugins/opsgenie.py:324
+msgid "Details"
+msgstr "Rincian"
+
+#: apprise/plugins/jira.py:330 apprise/plugins/opsgenie.py:328
+#: apprise/plugins/splunk.py:214
+msgid "Action Mapping"
+msgstr "Pemetaan tindakan"
+
+#: apprise/plugins/join.py:148 apprise/plugins/notifyapp.py:104
+#: apprise/plugins/smstunnel.py:154 apprise/plugins/sparetext.py:261
+#: apprise/plugins/textbee.py:218
+msgid "Device ID"
+msgstr "ID perangkat"
+
+#: apprise/plugins/join.py:154
+msgid "Device Name"
+msgstr "Nama perangkat"
+
+#: apprise/plugins/kakaotalk.py:159 apprise/plugins/mqtt.py:204
+#: apprise/plugins/office365.py:270 apprise/plugins/ringcentral.py:198
+#: apprise/plugins/sendpulse.py:122
+msgid "Client ID"
+msgstr "ID klien"
+
+#: apprise/plugins/kakaotalk.py:166 apprise/plugins/office365.py:277
+#: apprise/plugins/ringcentral.py:205 apprise/plugins/sendpulse.py:129
+msgid "Client Secret"
+msgstr "Rahasia klien"
+
+#: apprise/plugins/kakaotalk.py:172
+msgid "Refresh Token"
+msgstr "Token penyegaran"
+
+#: apprise/plugins/kakaotalk.py:179 apprise/plugins/pingram.py:195
+#: apprise/plugins/vk.py:139 apprise/plugins/wirepusher.py:132
+msgid "Target ID"
+msgstr "ID tujuan"
+
+#: apprise/plugins/kaleyra.py:226 apprise/plugins/matrix/base.py:385
+#: apprise/plugins/pingram.py:177 apprise/plugins/telesign.py:170
+#: apprise/plugins/wirepusher.py:153
+msgid "Message Type"
+msgstr "Jenis pesan"
+
+#: apprise/plugins/kaleyra.py:236 apprise/plugins/seven.py:114
+#: apprise/plugins/smseagle.py:205
+msgid "Flash"
+msgstr "Kilat"
+
+#: apprise/plugins/kodi.py:122 apprise/plugins/streamlabs.py:144
+#: apprise/plugins/windows.py:100
+msgid "Duration"
+msgstr "Durasi"
+
+#: apprise/plugins/kumulos.py:100
+msgid "Server Key"
+msgstr "Kunci server"
+
+#: apprise/plugins/lametric.py:437
+msgid "Device API Key"
+msgstr "Kunci API perangkat"
+
+#: apprise/plugins/lametric.py:443 apprise/plugins/one_signal.py:104
+#: apprise/plugins/parseplatform.py:106
+msgid "App ID"
+msgstr "ID aplikasi"
+
+#: apprise/plugins/lametric.py:449
+msgid "App Version"
+msgstr "Versi aplikasi"
+
+#: apprise/plugins/lametric.py:456
+msgid "App Access Token"
+msgstr "Token akses aplikasi"
+
+#: apprise/plugins/lametric.py:501
+msgid "Custom Icon"
+msgstr "Ikon khusus"
+
+#: apprise/plugins/lametric.py:505
+msgid "Icon Type"
+msgstr "Jenis ikon"
+
+#: apprise/plugins/lametric.py:522
+msgid "Cycles"
+msgstr "Siklus"
+
+#: apprise/plugins/lark.py:49
+msgid "Lark (Feishu)"
+msgstr "Lark (Feishu)"
+
+#: apprise/plugins/lauther.py:143 apprise/plugins/wirepusher.py:168
+#: apprise/plugins/wpush.py:211
+msgid "Click URL"
+msgstr "URL klik"
+
+#: apprise/plugins/lauther.py:151 apprise/plugins/vikunja.py:338
+msgid "Color"
+msgstr "Warna"
+
+#: apprise/plugins/macosx.py:109
+msgid ""
+"Only works with Mac OS X 10.8 and higher. Additionally  requires that /usr/"
+"local/bin/terminal-notifier is locally accessible."
+msgstr ""
+"Hanya bekerja dengan Mac OS X 10.8 dan yang lebih baru. Selain itu, /usr/"
+"local/bin/terminal-notifier harus dapat diakses secara lokal."
+
+#: apprise/plugins/macosx.py:116
+msgid "MacOSX Notification"
+msgstr "Pemberitahuan MacOSX"
+
+#: apprise/plugins/macosx.py:170
+msgid "Open/Click URL"
+msgstr "URL untuk dibuka atau diklik"
+
+#: apprise/plugins/macosx.py:175
+msgid "Terminal-Notifier Version"
+msgstr "Versi Terminal-Notifier"
+
+#: apprise/plugins/macosx.py:181 apprise/plugins/octopush.py:143
+msgid "Sender"
+msgstr "Pengirim"
+
+#: apprise/plugins/email/base.py:159 apprise/plugins/mailgun.py:140
+#: apprise/plugins/sendpulse.py:117 apprise/plugins/smtp2go.py:114
+#: apprise/plugins/sparkpost.py:165
+msgid "Domain"
+msgstr "Domain"
+
+#: apprise/plugins/email/base.py:259 apprise/plugins/mailgun.py:203
+#: apprise/plugins/smtp2go.py:162 apprise/plugins/sparkpost.py:220
+msgid "Email Header"
+msgstr "Tajuk surel"
+
+#: apprise/plugins/mastodon.py:225 apprise/plugins/misskey.py:144
+msgid "Visibility"
+msgstr "Keterlihatan"
+
+#: apprise/plugins/mastodon.py:231
+msgid "Spoiler Text"
+msgstr "Teks tersembunyi"
+
+#: apprise/plugins/mastodon.py:235
+msgid "Idempotency-Key"
+msgstr "Idempotency-Key"
+
+#: apprise/plugins/mastodon.py:239
+msgid "Language Code"
+msgstr "Kode bahasa"
+
+#: apprise/plugins/mastodon.py:243 apprise/plugins/twitter.py:211
+msgid "Cache Results"
+msgstr "Simpan hasil di tembolok"
+
+#: apprise/plugins/mastodon.py:248
+msgid "Sensitive Attachments"
+msgstr "Lampiran sensitif"
+
+#: apprise/plugins/mastodon.py:264
+msgid "Ping Users/Tags"
+msgstr "Sebut pengguna atau tanda"
+
+#: apprise/plugins/irc/base.py:129 apprise/plugins/mattermost.py:158
+#: apprise/plugins/xmpp/base.py:113
+msgid "User"
+msgstr "Pengguna"
+
+#: apprise/plugins/mattermost.py:190 apprise/plugins/twist.py:119
+msgid "Target Channel ID"
+msgstr "ID saluran tujuan"
+
+#: apprise/plugins/max.py:218 apprise/plugins/nextcloudtalk.py:148
+#: apprise/plugins/telegram.py:632
+msgid "Silent Notification"
+msgstr "Pemberitahuan senyap"
+
+#: apprise/plugins/mobilemessage.py:170
+msgid "Max Message Parts"
+msgstr "Jumlah maksimum bagian pesan"
+
+#: apprise/plugins/mobilemessage.py:177
+msgid "Custom Reference"
+msgstr "Rujukan khusus"
+
+#: apprise/plugins/mqtt.py:174
+msgid "Target Queue"
+msgstr "Antrean tujuan"
+
+#: apprise/plugins/mqtt.py:191
+msgid "QOS"
+msgstr "QOS"
+
+#: apprise/plugins/mqtt.py:208
+msgid "Use Session"
+msgstr "Gunakan sesi"
+
+#: apprise/plugins/mqtt.py:213
+msgid "Retain Messages"
+msgstr "Simpan pesan"
+
+#: apprise/plugins/msg91.py:110
+msgid "Authentication Key"
+msgstr "Kunci autentikasi"
+
+#: apprise/plugins/msg91.py:139
+msgid "Short URL"
+msgstr "URL pendek"
+
+#: apprise/plugins/nextcloud.py:169 apprise/plugins/nextcloudtalk.py:153
+msgid "URL Prefix"
+msgstr "Awalan URL"
+
+#: apprise/plugins/nextcloudtalk.py:64
+msgid "Nextcloud Talk"
+msgstr "Nextcloud Talk"
+
+#: apprise/plugins/nextcloudtalk.py:130
+msgid "Room ID"
+msgstr "ID ruang"
+
+#: apprise/plugins/nextmsg.py:139 apprise/plugins/pushplus.py:334
+#: apprise/plugins/wpush.py:183
+msgid "Channel"
+msgstr "Saluran"
+
+#: apprise/plugins/notifiarr.py:126
+msgid "Discord Event ID"
+msgstr "ID peristiwa Discord"
+
+#: apprise/plugins/notifiarr.py:136 apprise/plugins/pagerduty.py:172
+msgid "Source"
+msgstr "Sumber"
+
+#: apprise/plugins/fcm/__init__.py:154 apprise/plugins/notifico.py:188
+#: apprise/plugins/taskade.py:124
+msgid "Project ID"
+msgstr "ID proyek"
+
+#: apprise/plugins/notifico.py:197
+msgid "Message Hook"
+msgstr "Hook pesan"
+
+#: apprise/plugins/notifico.py:212
+msgid "IRC Colors"
+msgstr "Warna IRC"
+
+#: apprise/plugins/notifico.py:218
+msgid "Prefix"
+msgstr "Awalan"
+
+#: apprise/plugins/notifly.py:127
+msgid "Workflow"
+msgstr "Alur Kerja"
+
+#: apprise/plugins/notifly.py:132
+msgid "Subscriber ID"
+msgstr "ID Pelanggan"
+
+#: apprise/plugins/notifly.py:137
+msgid "Subscribers"
+msgstr "Pelanggan"
+
+#: apprise/plugins/notifyapp.py:137
+msgid "Time Sensitive"
+msgstr "Sensitif Waktu"
+
+#: apprise/plugins/notifyre.py:169
+msgid "Campaign Name"
+msgstr "Nama kampanye"
+
+#: apprise/plugins/notifyre.py:177
+msgid "Client Reference"
+msgstr "Rujukan klien"
+
+#: apprise/plugins/notifyre.py:181
+msgid "High Quality"
+msgstr "Kualitas tinggi"
+
+#: apprise/plugins/notifyre.py:186
+msgid "Fax Header"
+msgstr "Tajuk faks"
+
+#: apprise/plugins/ntfy.py:252
+msgid "Attach"
+msgstr "Lampiran"
+
+#: apprise/plugins/ntfy.py:266
+msgid "Attach Filename"
+msgstr "Nama berkas lampiran"
+
+#: apprise/plugins/ntfy.py:274 apprise/plugins/textbee.py:229
+msgid "Delay"
+msgstr "Tunda"
+
+#: apprise/plugins/ntfy.py:278 apprise/plugins/twist.py:108
+msgid "Email"
+msgstr "Surel"
+
+#: apprise/plugins/ntfy.py:292
+msgid "Actions"
+msgstr "Tindakan"
+
+#: apprise/plugins/ntfy.py:305
+msgid "Authentication Type"
+msgstr "Jenis autentikasi"
+
+#: apprise/plugins/octopush.py:131
+msgid "API Login"
+msgstr "Nama masuk API"
+
+#: apprise/plugins/octopush.py:179
+msgid "Accept Replies"
+msgstr "Terima balasan"
+
+#: apprise/plugins/octopush.py:184
+msgid "Purpose"
+msgstr "Tujuan penggunaan"
+
+#: apprise/plugins/office365.py:258
+msgid "Tenant Domain"
+msgstr "Domain penyewa"
+
+#: apprise/plugins/office365.py:265
+msgid "Account Email or Object ID"
+msgstr "Surel akun atau ID objek"
+
+#: apprise/plugins/office365.py:326
+msgid "Save to Sent Items"
+msgstr "Simpan ke item terkirim"
+
+#: apprise/plugins/one_signal.py:110 apprise/plugins/pushplus.py:366
+#: apprise/plugins/sendgrid.py:147
+msgid "Template"
+msgstr "Templat"
+
+#: apprise/plugins/one_signal.py:121
+msgid "Target Player ID"
+msgstr "ID pemain tujuan"
+
+#: apprise/plugins/one_signal.py:137
+msgid "Include Segment"
+msgstr "Sertakan segmen"
+
+#: apprise/plugins/one_signal.py:175
+msgid "Enable Contents"
+msgstr "Aktifkan isi"
+
+#: apprise/plugins/one_signal.py:181
+msgid "Decode Template Args"
+msgstr "Uraikan argumen templat"
+
+#: apprise/plugins/one_signal.py:200
+msgid "Custom Data"
+msgstr "Data khusus"
+
+#: apprise/plugins/one_signal.py:204
+msgid "Postback Data"
+msgstr "Data umpan balik"
+
+#: apprise/plugins/onebot.py:160 apprise/plugins/serwersms.py:156
+#: apprise/plugins/signal_api.py:158 apprise/plugins/smseagle.py:160
+#: apprise/plugins/waha.py:183 apprise/plugins/whapi.py:169
+#: apprise/plugins/whatsapp.py:160
+msgid "Target Group ID"
+msgstr "ID grup tujuan"
+
+#: apprise/plugins/opsimate.py:235 apprise/plugins/pagerduty.py:212
+msgid "Severity"
+msgstr "Tingkat keparahan"
+
+#: apprise/plugins/pagerduty.py:178
+msgid "Component"
+msgstr "Komponen"
+
+#: apprise/plugins/pagerduty.py:194
+msgid "Class"
+msgstr "Kelas"
+
+#: apprise/plugins/pagerduty.py:239
+msgid "Custom Details"
+msgstr "Rincian khusus"
+
+#: apprise/plugins/pagertree.py:114 apprise/plugins/xmatters.py:149
+msgid "Integration ID"
+msgstr "ID integrasi"
+
+#: apprise/plugins/pagertree.py:133
+msgid "Third Party ID"
+msgstr "ID pihak ketiga"
+
+#: apprise/plugins/pagertree.py:165
+msgid "Meta Extras"
+msgstr "Tambahan Meta"
+
+#: apprise/plugins/parseplatform.py:112
+msgid "Master Key"
+msgstr "Kunci utama"
+
+#: apprise/plugins/parseplatform.py:125
+msgid "Device"
+msgstr "Perangkat"
+
+#: apprise/plugins/pinglet.py:161
+msgid "Namespace"
+msgstr "Ruang nama"
+
+#: apprise/plugins/pinglet.py:192
+msgid "Badges"
+msgstr "Lencana"
+
+#: apprise/plugins/pingram.py:201
+msgid "Target SMS"
+msgstr "SMS tujuan"
+
+#: apprise/plugins/plivo.py:92
+msgid "Auth ID"
+msgstr "ID autentikasi"
+
+#: apprise/plugins/plivo.py:98 apprise/plugins/simplepush.py:235
+#: apprise/plugins/sinch.py:114 apprise/plugins/twilio.py:155
+msgid "Auth Token"
+msgstr "Token autentikasi"
+
+#: apprise/plugins/prowl.py:129
+msgid "Provider Key"
+msgstr "Kunci penyedia"
+
+#: apprise/plugins/pushdeer.py:86
+msgid "Pushkey"
+msgstr "Kunci pemberitahuan"
+
+#: apprise/plugins/pushed.py:84
+msgid "Application Key"
+msgstr "Kunci aplikasi"
+
+#: apprise/plugins/pushed.py:90 apprise/plugins/reddit.py:161
+msgid "Application Secret"
+msgstr "Rahasia aplikasi"
+
+#: apprise/plugins/nostr/base.py:236 apprise/plugins/pushjet.py:83
+msgid "Secret Key"
+msgstr "Kunci rahasia"
+
+#: apprise/plugins/pushme.py:82 apprise/plugins/signal_api.py:179
+#: apprise/plugins/smseagle.py:195
+msgid "Show Status"
+msgstr "Tampilkan status"
+
+#: apprise/plugins/pushover.py:375
+msgid "User Key"
+msgstr "Kunci pengguna"
+
+#: apprise/plugins/pushover.py:427
+msgid "URL Title"
+msgstr "Judul URL"
+
+#: apprise/plugins/pushover.py:432
+msgid "Emergency Retry Interval"
+msgstr "Selang percobaan ulang darurat"
+
+#: apprise/plugins/pushover.py:438 apprise/plugins/pushward.py:241
+msgid "Expire"
+msgstr "Kedaluwarsa"
+
+#: apprise/plugins/pushover.py:455 apprise/plugins/pushward.py:281
+msgid "E2EE"
+msgstr "E2EE"
+
+#: apprise/plugins/pushplus.py:248
+msgid "Pushplus"
+msgstr "Pushplus"
+
+#: apprise/plugins/pushplus.py:289 apprise/plugins/qq.py:67
+msgid "User Token"
+msgstr "Token pengguna"
+
+#: apprise/plugins/fcm/__init__.py:163 apprise/plugins/pushplus.py:298
+#: apprise/plugins/pushy.py:92 apprise/plugins/simplepush.py:184
+#: apprise/plugins/sns.py:165 apprise/plugins/wxpusher.py:129
+msgid "Target Topic"
+msgstr "Topik tujuan"
+
+#: apprise/plugins/pushplus.py:349
+msgid "Channel Option"
+msgstr "Opsi kanal"
+
+#: apprise/plugins/pushplus.py:356
+msgid "Webhook Name"
+msgstr "Nama webhook"
+
+#: apprise/plugins/pushplus.py:372 apprise/plugins/wirepusher.py:164
+msgid "Callback URL"
+msgstr "URL callback"
+
+#: apprise/plugins/pushsafer.py:364
+msgid "Private Key"
+msgstr "Kunci privat"
+
+#: apprise/plugins/pushsafer.py:401
+msgid "Vibration"
+msgstr "Getaran"
+
+#: apprise/plugins/pushward.py:197
+msgid "Info Level"
+msgstr "Tingkat informasi"
+
+#: apprise/plugins/pushward.py:203
+msgid "Success Level"
+msgstr "Tingkat keberhasilan"
+
+#: apprise/plugins/pushward.py:209
+msgid "Warning Level"
+msgstr "Tingkat peringatan"
+
+#: apprise/plugins/pushward.py:215
+msgid "Failure Level"
+msgstr "Tingkat kegagalan"
+
+#: apprise/plugins/pushward.py:227
+msgid "Acknowledge"
+msgstr "Konfirmasi"
+
+#: apprise/plugins/pushward.py:233
+msgid "Repeat Interval"
+msgstr "Interval Pengulangan"
+
+#: apprise/plugins/pushward.py:262
+msgid "Collapse ID"
+msgstr "ID Penggabungan"
+
+#: apprise/plugins/pushward.py:268
+msgid "Snooze"
+msgstr "Tunda"
+
+#: apprise/plugins/pushy.py:80
+msgid "Secret API Key"
+msgstr "Kunci API rahasia"
+
+#: apprise/plugins/qq.py:47
+msgid "QQ Push"
+msgstr "QQ Push"
+
+#: apprise/plugins/reddit.py:154
+msgid "Application ID"
+msgstr "ID aplikasi"
+
+#: apprise/plugins/reddit.py:168
+msgid "Target Subreddit"
+msgstr "Subreddit tujuan"
+
+#: apprise/plugins/reddit.py:185
+msgid "Kind"
+msgstr "Macam"
+
+#: apprise/plugins/reddit.py:191
+msgid "Flair ID"
+msgstr "ID flair"
+
+#: apprise/plugins/reddit.py:196
+msgid "Flair Text"
+msgstr "Teks flair"
+
+#: apprise/plugins/reddit.py:201
+msgid "NSFW"
+msgstr "NSFW"
+
+#: apprise/plugins/reddit.py:207
+msgid "Is Ad?"
+msgstr "Apakah iklan?"
+
+#: apprise/plugins/reddit.py:213
+msgid "Send Replies"
+msgstr "Kirim balasan"
+
+#: apprise/plugins/reddit.py:219
+msgid "Is Spoiler"
+msgstr "Mengandung spoiler"
+
+#: apprise/plugins/reddit.py:225
+msgid "Resubmit Flag"
+msgstr "Tanda pengiriman ulang"
+
+#: apprise/plugins/revolt.py:161
+msgid "Channel ID"
+msgstr "ID saluran"
+
+#: apprise/plugins/revolt.py:188
+msgid "Embed URL"
+msgstr "URL tersemat"
+
+#: apprise/plugins/ringcentral.py:192
+msgid "Token / Password"
+msgstr "Token atau kata sandi"
+
+#: apprise/plugins/ringcentral.py:245
+msgid "Environment"
+msgstr "Lingkungan"
+
+#: apprise/plugins/ringcentral.py:258
+msgid "Authentication Mode"
+msgstr "Mode autentikasi"
+
+#: apprise/plugins/rocketchat.py:147
+msgid "Webhook"
+msgstr "Webhook"
+
+#: apprise/plugins/matrix/base.py:328 apprise/plugins/rocketchat.py:163
+msgid "Target Room ID"
+msgstr "ID ruang tujuan"
+
+#: apprise/plugins/matrix/base.py:367 apprise/plugins/rocketchat.py:179
+#: apprise/plugins/ryver.py:119
+msgid "Webhook Mode"
+msgstr "Mode webhook"
+
+#: apprise/plugins/rocketchat.py:184
+msgid "Use Avatar"
+msgstr "Gunakan avatar"
+
+#: apprise/plugins/rsyslog.py:174 apprise/plugins/syslog.py:150
+msgid "Facility"
+msgstr "Fasilitas"
+
+#: apprise/plugins/rsyslog.py:204 apprise/plugins/syslog.py:167
+msgid "Log PID"
+msgstr "Catat PID"
+
+#: apprise/plugins/ryver.py:94 apprise/plugins/zulip.py:134
+msgid "Organization"
+msgstr "Organisasi"
+
+#: apprise/plugins/sendgrid.py:167 apprise/plugins/sendpulse.py:184
+msgid "Template Data"
+msgstr "Data templat"
+
+#: apprise/plugins/serwersms.py:143 apprise/plugins/sfr.py:132
+msgid "Sender Name"
+msgstr "Nama pengirim"
+
+#: apprise/plugins/ses.py:189 apprise/plugins/smtp2go.py:125
+#: apprise/plugins/sparkpost.py:176
+msgid "Target Emails"
+msgstr "Surel tujuan"
+
+#: apprise/plugins/seven.py:118
+msgid "Label"
+msgstr "Label"
+
+#: apprise/plugins/sfr.py:59
+msgid "Société Française du Radiotéléphone"
+msgstr "Société Française du Radiotéléphone"
+
+#: apprise/plugins/sfr.py:91
+msgid "Service ID"
+msgstr "ID layanan"
+
+#: apprise/plugins/sfr.py:96
+msgid "Service Password"
+msgstr "Kata sandi layanan"
+
+#: apprise/plugins/sfr.py:102
+msgid "Space ID"
+msgstr "ID ruang"
+
+#: apprise/plugins/sfr.py:108
+msgid "Recipient Phone Number"
+msgstr "Nomor telepon penerima"
+
+#: apprise/plugins/sfr.py:139
+msgid "Media Type"
+msgstr "Jenis media"
+
+#: apprise/plugins/sfr.py:152
+msgid "TTS Voice"
+msgstr "Suara pengubah teks"
+
+#: apprise/plugins/signalgrid.py:96
+msgid "Client Key"
+msgstr "Kunci klien"
+
+#: apprise/plugins/signalgrid.py:119
+msgid "Critical Notification"
+msgstr "Pemberitahuan penting"
+
+#: apprise/plugins/signl4.py:113
+msgid "Service"
+msgstr "Layanan"
+
+#: apprise/plugins/signl4.py:117
+msgid "Location"
+msgstr "Lokasi"
+
+#: apprise/plugins/signl4.py:121
+msgid "Alerting Scenario"
+msgstr "Skenario peringatan"
+
+#: apprise/plugins/signl4.py:125
+msgid "Filtering"
+msgstr "Penyaringan"
+
+#: apprise/plugins/signl4.py:130
+msgid "External ID"
+msgstr "ID eksternal"
+
+#: apprise/plugins/signl4.py:143
+msgid "Status"
+msgstr "Status"
+
+#: apprise/plugins/simplepush.py:189
+msgid "Target Member"
+msgstr "Anggota Tujuan"
+
+#: apprise/plugins/simplepush.py:211
+msgid "Shared"
+msgstr "Dibagikan"
+
+#: apprise/plugins/simplepush.py:227
+msgid "Tag"
+msgstr "Tag"
+
+#: apprise/plugins/sinch.py:135 apprise/plugins/twilio.py:176
+msgid "Target Short Code"
+msgstr "Kode pendek tujuan"
+
+#: apprise/plugins/slack.py:250
+msgid "OAuth Access Token"
+msgstr "Token akses OAuth"
+
+#: apprise/plugins/slack.py:259
+msgid "Token A"
+msgstr "Token A"
+
+#: apprise/plugins/slack.py:268
+msgid "Token B"
+msgstr "Token B"
+
+#: apprise/plugins/slack.py:277
+msgid "Token C"
+msgstr "Token C"
+
+#: apprise/plugins/slack.py:284
+msgid "Target Encoded ID"
+msgstr "ID tersandi tujuan"
+
+#: apprise/plugins/slack.py:313
+msgid "Workflow Path"
+msgstr "Jalur alur kerja"
+
+#: apprise/plugins/slack.py:331
+msgid "Include Footer"
+msgstr "Sertakan catatan kaki"
+
+#: apprise/plugins/slack.py:339
+msgid "Use Blocks"
+msgstr "Gunakan blok"
+
+#: apprise/plugins/slack.py:345
+msgid "Include Timestamp"
+msgstr "Sertakan cap waktu"
+
+#: apprise/plugins/slack.py:351 apprise/plugins/twitter.py:205
+msgid "Message Mode"
+msgstr "Mode pesan"
+
+#: apprise/plugins/smpp.py:66
+msgid "SMPP"
+msgstr "SMPP"
+
+#: apprise/plugins/smpp.py:108
+msgid "Host"
+msgstr "Host"
+
+#: apprise/plugins/smsc.py:139
+msgid "Login"
+msgstr "Nama masuk"
+
+#: apprise/plugins/smsc.py:176
+msgid "Transliterate"
+msgstr "Alihkan huruf"
+
+#: apprise/plugins/smseagle.py:167
+msgid "Target Contact"
+msgstr "Kontak tujuan"
+
+#: apprise/plugins/smseagle.py:200
+msgid "Test Only"
+msgstr "Hanya uji"
+
+#: apprise/plugins/smsmanager.py:144
+msgid "Gateway"
+msgstr "Gerbang"
+
+#: apprise/plugins/sogs.py:221
+msgid "Public Key"
+msgstr "Kunci publik"
+
+#: apprise/plugins/sogs.py:228
+msgid "Seed"
+msgstr "Benih"
+
+#: apprise/plugins/sogs.py:235
+msgid "Rooms"
+msgstr "Ruang"
+
+#: apprise/plugins/spike.py:49
+msgid "Spike.sh"
+msgstr "Spike.sh"
+
+#: apprise/plugins/splunk.py:118
+msgid "Splunk On-Call"
+msgstr "Splunk On-Call"
+
+#: apprise/plugins/splunk.py:173
+msgid "Target Routing Key"
+msgstr "Kunci perutean tujuan"
+
+#: apprise/plugins/splunk.py:180
+msgid "Entity ID"
+msgstr "ID entitas"
+
+#: apprise/plugins/spugpush.py:49
+msgid "SpugPush"
+msgstr "SpugPush"
+
+#: apprise/plugins/streamlabs.py:128
+msgid "Alert Type"
+msgstr "Jenis peringatan"
+
+#: apprise/plugins/streamlabs.py:134
+msgid "Image Link"
+msgstr "Tautan gambar"
+
+#: apprise/plugins/streamlabs.py:139
+msgid "Sound Link"
+msgstr "Tautan suara"
+
+#: apprise/plugins/streamlabs.py:150
+msgid "Special Text Color"
+msgstr "Warna teks khusus"
+
+#: apprise/plugins/streamlabs.py:156
+msgid "Amount"
+msgstr "Jumlah"
+
+#: apprise/plugins/streamlabs.py:162
+msgid "Currency"
+msgstr "Mata uang"
+
+#: apprise/plugins/streamlabs.py:168
+msgid "Name"
+msgstr "Nama"
+
+#: apprise/plugins/streamlabs.py:174
+msgid "Identifier"
+msgstr "Pengenal"
+
+#: apprise/plugins/synology.py:128
+msgid "Upload"
+msgstr "Unggah"
+
+#: apprise/plugins/syslog.py:173
+msgid "Log to STDERR"
+msgstr "Catat ke STDERR"
+
+#: apprise/plugins/telegram.py:626
+msgid "Detect Bot Owner"
+msgstr "Deteksi pemilik bot"
+
+#: apprise/plugins/telegram.py:642
+msgid "Group Photo/Video Attachments"
+msgstr "Kelompokkan lampiran foto/video"
+
+#: apprise/plugins/telegram.py:647
+msgid "Topic Thread ID"
+msgstr "ID utas topik"
+
+#: apprise/plugins/telegram.py:654
+msgid "Markdown Version"
+msgstr "Versi Markdown"
+
+#: apprise/plugins/telegram.py:663
+msgid "Content Placement"
+msgstr "Penempatan isi"
+
+#: apprise/plugins/telegram.py:669
+msgid "Rich Message Template Path"
+msgstr "Jalur templat pesan berformat"
+
+#: apprise/plugins/telesign.py:130
+msgid "Customer ID"
+msgstr "ID Pelanggan"
+
+#: apprise/plugins/telnyx.py:132
+msgid "Messaging Profile ID"
+msgstr "ID profil perpesanan"
+
+#: apprise/plugins/teltonika.py:168
+msgid "Modem"
+msgstr "Modem"
+
+#: apprise/plugins/textbee.py:223
+msgid "SIM Slot"
+msgstr "Slot SIM"
+
+#: apprise/plugins/threema.py:86
+msgid "Gateway ID"
+msgstr "ID gerbang"
+
+#: apprise/plugins/threema.py:111
+msgid "Target Threema ID"
+msgstr "ID Threema tujuan"
+
+#: apprise/plugins/trigv.py:166
+msgid "API Hostname"
+msgstr "Nama host API"
+
+#: apprise/plugins/trigv.py:192 apprise/plugins/wirepusher.py:176
+msgid "Image URL"
+msgstr "URL gambar"
+
+#: apprise/plugins/trigv.py:202
+msgid "Event type"
+msgstr "Jenis peristiwa"
+
+#: apprise/plugins/trigv.py:206
+msgid "Priority (Pushover compatibility)"
+msgstr "Prioritas (kompatibilitas Pushover)"
+
+#: apprise/plugins/twilio.py:208
+msgid "Notification Method: sms or call"
+msgstr "Metode pemberitahuan: sms atau panggilan"
+
+#: apprise/plugins/twitter.py:164
+msgid "Consumer Key"
+msgstr "Kunci konsumen"
+
+#: apprise/plugins/twitter.py:170
+msgid "Consumer Secret"
+msgstr "Rahasia konsumen"
+
+#: apprise/plugins/twitter.py:182
+msgid "Access Secret"
+msgstr "Rahasia akses"
+
+#: apprise/plugins/viber.py:50
+msgid "Viber"
+msgstr "Viber"
+
+#: apprise/plugins/viber.py:82
+msgid "Authentication Token"
+msgstr "Token autentikasi"
+
+#: apprise/plugins/viber.py:88
+msgid "Receiver IDs"
+msgstr "ID penerima"
+
+#: apprise/plugins/viber.py:106
+msgid "Bot Avatar URL"
+msgstr "URL avatar bot"
+
+#: apprise/plugins/vikunja.py:272
+msgid "Project"
+msgstr "Proyek"
+
+#: apprise/plugins/vikunja.py:278
+msgid "Task ID"
+msgstr "ID tugas"
+
+#: apprise/plugins/vikunja.py:308
+msgid "Update Mode"
+msgstr "Mode Pembaruan"
+
+#: apprise/plugins/vikunja.py:319
+msgid "Due In"
+msgstr "Jatuh tempo dalam"
+
+#: apprise/plugins/vikunja.py:323
+msgid "Remind In"
+msgstr "Ingatkan dalam"
+
+#: apprise/plugins/voipms.py:84
+msgid "User Email"
+msgstr "Surel pengguna"
+
+#: apprise/plugins/vapid/__init__.py:189 apprise/plugins/vonage.py:134
+msgid "ttl"
+msgstr "ttl"
+
+#: apprise/plugins/waha.py:210
+msgid "Session"
+msgstr "Sesi"
+
+#: apprise/plugins/webexteams.py:179
+msgid "Bot Access Token"
+msgstr "Token akses bot"
+
+#: apprise/plugins/webexteams.py:185
+msgid "Room IDs"
+msgstr "ID ruang"
+
+#: apprise/plugins/wechat.py:175
+msgid "Corp ID"
+msgstr "ID perusahaan"
+
+#: apprise/plugins/wechat.py:182
+msgid "App Secret"
+msgstr "Rahasia aplikasi"
+
+#: apprise/plugins/wechat.py:190
+msgid "Agent ID"
+msgstr "ID agen"
+
+#: apprise/plugins/wechat.py:206
+msgid "Target Department"
+msgstr "Departemen tujuan"
+
+#: apprise/plugins/wechat.py:213
+msgid "Target Tag"
+msgstr "Tanda tujuan"
+
+#: apprise/plugins/wecombot.py:103
+msgid "Bot Webhook Key"
+msgstr "Kunci webhook bot"
+
+#: apprise/plugins/windows.py:62
+msgid "A local Microsoft Windows environment is required."
+msgstr "Diperlukan lingkungan Microsoft Windows lokal."
+
+#: apprise/plugins/workflows.py:151
+msgid "Workflow ID"
+msgstr "ID alur kerja"
+
+#: apprise/plugins/workflows.py:159
+msgid "Signature"
+msgstr "Tanda tangan"
+
+#: apprise/plugins/workflows.py:182
+msgid "Use Power Automate URL"
+msgstr "Gunakan URL Power Automate"
+
+#: apprise/plugins/workflows.py:189
+msgid "Power Automate Routing ID"
+msgstr "ID perutean Power Automate"
+
+#: apprise/plugins/workflows.py:196
+msgid "Wrap Text"
+msgstr "Bungkus teks"
+
+#: apprise/plugins/workflows.py:211
+msgid "API Version"
+msgstr "Versi API"
+
+#: apprise/plugins/wpush.py:167
+msgid "Topics"
+msgstr "Topik"
+
+#: apprise/plugins/wpush.py:201
+msgid "Group / Option Code"
+msgstr "Kode grup atau pilihan"
+
+#: apprise/plugins/wxpusher.py:122
+msgid "App Token"
+msgstr "Token aplikasi"
+
+#: apprise/plugins/youlmk.py:149
+msgid "Token or Key"
+msgstr "Token atau kunci"
+
+#: apprise/plugins/youlmk.py:173
+msgid "Info Priority"
+msgstr "Prioritas informasi"
+
+#: apprise/plugins/youlmk.py:179
+msgid "Success Priority"
+msgstr "Prioritas keberhasilan"
+
+#: apprise/plugins/youlmk.py:185
+msgid "Warning Priority"
+msgstr "Prioritas peringatan"
+
+#: apprise/plugins/youlmk.py:191
+msgid "Failure Priority"
+msgstr "Prioritas kegagalan"
+
+#: apprise/plugins/youlmk.py:206
+msgid "Link Label"
+msgstr "Label tautan"
+
+#: apprise/plugins/zoom.py:146
+msgid "Verification Token"
+msgstr "Token verifikasi"
+
+#: apprise/plugins/zulip.py:152
+msgid "Target Stream"
+msgstr "Aliran tujuan"
+
+#: apprise/plugins/amqp/base.py:102
+msgid "Install pika for AMQP 0.9.1, python-qpid-proton for AMQP 1.0, or both."
+msgstr ""
+"Instal pika untuk AMQP 0.9.1, python-qpid-proton untuk AMQP 1.0, atau "
+"keduanya."
+
+#: apprise/plugins/amqp/base.py:204
+msgid "Exchange"
+msgstr "Exchange"
+
+#: apprise/plugins/amqp/base.py:208
+msgid "Virtual Host"
+msgstr "Host Virtual"
+
+#: apprise/plugins/amqp/base.py:212
+msgid "Persistent"
+msgstr "Persisten"
+
+#: apprise/plugins/amqp/base.py:217
+msgid "Mandatory"
+msgstr "Wajib"
+
+#: apprise/plugins/amqp/base.py:243
+msgid "Message Headers"
+msgstr "Header Pesan"
+
+#: apprise/plugins/email/base.py:190
+msgid "SMTP Server"
+msgstr "Server SMTP"
+
+#: apprise/plugins/email/base.py:195 apprise/plugins/xmpp/base.py:150
+msgid "Secure Mode"
+msgstr "Mode aman"
+
+#: apprise/plugins/email/base.py:207
+msgid "PGP Security Mode"
+msgstr "Mode keamanan PGP"
+
+#: apprise/plugins/email/base.py:214
+msgid "PGP Public Key Path"
+msgstr "Jalur kunci publik PGP"
+
+#: apprise/plugins/email/base.py:222
+msgid "PGP Private Key Path"
+msgstr "Jalur kunci privat PGP"
+
+#: apprise/plugins/email/base.py:230
+msgid "Web Key Directory"
+msgstr "Direktori kunci web"
+
+#: apprise/plugins/email/base.py:236
+msgid "Inline Attachments"
+msgstr "Lampiran tersemat"
+
+#: apprise/plugins/email/base.py:241
+msgid "To Email"
+msgstr "Surel penerima"
+
+#: apprise/plugins/fcm/__init__.py:149
+msgid "OAuth2 KeyFile"
+msgstr "Berkas kunci OAuth2"
+
+#: apprise/plugins/fcm/__init__.py:194
+msgid "Custom Image URL"
+msgstr "URL gambar khusus"
+
+#: apprise/plugins/fcm/__init__.py:206
+msgid "Notification Color"
+msgstr "Warna pemberitahuan"
+
+#: apprise/plugins/irc/base.py:160
+msgid "Real Name"
+msgstr "Nama asli"
+
+#: apprise/plugins/irc/base.py:161
+msgid "Nickname"
+msgstr "Nama panggilan"
+
+#: apprise/plugins/irc/base.py:163
+msgid "Join Channels"
+msgstr "Masuk ke saluran"
+
+#: apprise/plugins/irc/base.py:168
+msgid "Auth Mode"
+msgstr "Mode autentikasi"
+
+#: apprise/plugins/matrix/base.py:334
+msgid "Target Room Alias"
+msgstr "Alias ruang tujuan"
+
+#: apprise/plugins/matrix/base.py:357
+msgid "Server Discovery"
+msgstr "Penemuan server"
+
+#: apprise/plugins/matrix/base.py:362
+msgid "Force Home Server on Room IDs"
+msgstr "Paksa server asal pada ID ruang"
+
+#: apprise/plugins/matrix/base.py:379
+msgid "Matrix API Version"
+msgstr "Versi API Matrix"
+
+#: apprise/plugins/matrix/base.py:391
+msgid "End-to-End Encryption"
+msgstr "Enkripsi ujung ke ujung"
+
+#: apprise/plugins/matrix/base.py:396
+msgid "Automatic Device Verification"
+msgstr "Verifikasi perangkat otomatis"
+
+#: apprise/plugins/nostr/base.py:270
+msgid "Relays"
+msgstr "Relai"
+
+#: apprise/plugins/nostr/base.py:274
+msgid "Blossom Server"
+msgstr "Server Blossom"
+
+#: apprise/plugins/vapid/__init__.py:203
+msgid "PEM Private KeyFile"
+msgstr "Berkas kunci privat PEM"
+
+#: apprise/plugins/vapid/__init__.py:209
+msgid "Subscripion File"
+msgstr "Berkas langganan"
+
+#: apprise/plugins/xmpp/base.py:145
+msgid "XMPP Server"
+msgstr "Server XMPP"
+
+#: apprise/plugins/xmpp/base.py:157
+msgid "Get Roster"
+msgstr "Ambil daftar kontak"
+
+#: apprise/plugins/xmpp/base.py:162
+msgid "Use Subject"
+msgstr "Gunakan subjek"
+
+#: apprise/plugins/xmpp/base.py:167
+msgid "Keep Connection Alive"
+msgstr "Jaga sambungan tetap hidup"
+
+#: apprise/plugins/xmpp/base.py:173
+msgid "MUC Nickname"
+msgstr "Nama panggilan MUC"
+
+#: apprise/plugins/xmpp/base.py:177
+msgid "SCRAM-PLUS Channel Binding"
+msgstr "Pengikatan saluran SCRAM-PLUS"

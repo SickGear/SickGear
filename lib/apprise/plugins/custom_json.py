@@ -31,10 +31,10 @@ import logging
 import requests
 
 from .. import exception
-from ..common import NotifyImageSize, NotifyType
+from ..common import NotifyFormat, NotifyImageSize, NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
-from ..url import PrivacyMode
-from ..utils.parse import URL_PATH_SAFE_CHARS
+from ..utils.parse import URL_ENCODED_PATH_SAFE_CHARS
 from ..utils.sanitize import sanitize_payload
 from .base import NotifyBase
 
@@ -80,6 +80,14 @@ class NotifyJSON(NotifyBase):
     # Support attachments
     attachment_support = True
 
+    # Pass-through Notify Formats. The endpoint receives whichever body
+    # representation Apprise resolved for this send.
+    notify_format = (
+        NotifyFormat.TEXT,
+        NotifyFormat.HTML,
+        NotifyFormat.MARKDOWN,
+    )
+
     # Allows the user to specify the NotifyImageSize object
     image_size = NotifyImageSize.XY_128
 
@@ -101,6 +109,7 @@ class NotifyJSON(NotifyBase):
         "{schema}://{user}@{host}:{port}",
         "{schema}://{user}:{password}@{host}",
         "{schema}://{user}:{password}@{host}:{port}",
+        "{schema}://{user}:{password}@{host}:{port}{path}",
     )
 
     # Define our tokens; these are the minimum tokens required required to
@@ -128,6 +137,12 @@ class NotifyJSON(NotifyBase):
                 "name": _("Password"),
                 "type": "string",
                 "private": True,
+            },
+            "path": {
+                "name": _("Path"),
+                "type": "string",
+                "map_to": "fullpath",
+                "default": "/",
             },
         },
     )
@@ -184,7 +199,7 @@ class NotifyJSON(NotifyBase):
         if self.method not in METHODS:
             msg = f"The method specified ({method}) is invalid."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         self.params = {}
         if params:
@@ -285,9 +300,8 @@ class NotifyJSON(NotifyBase):
                 # Append entry
                 payload[key] = value
 
-        auth = None
-        if self.user:
-            auth = (self.user, self.password)
+        # Basic Auth support handling for request
+        auth = self.request_auth
 
         # Set our schema
         schema = "https" if self.secure else "http"
@@ -397,18 +411,7 @@ class NotifyJSON(NotifyBase):
         params.update({f":{k}": v for k, v in self.payload_extras.items()})
 
         # Determine Authentication
-        auth = ""
-        if self.user and self.password:
-            auth = "{user}:{password}@".format(
-                user=NotifyJSON.quote(self.user, safe=""),
-                password=self.pprint(
-                    self.password, privacy, mode=PrivacyMode.Secret, safe=""
-                ),
-            )
-        elif self.user:
-            auth = "{user}@".format(
-                user=NotifyJSON.quote(self.user, safe=""),
-            )
+        auth = self.url_auth(privacy)
 
         default_port = 443 if self.secure else 80
         return "{schema}://{auth}{hostname}{port}{fullpath}?{params}".format(
@@ -422,7 +425,9 @@ class NotifyJSON(NotifyBase):
                 else f":{self.port}"
             ),
             fullpath=(
-                NotifyJSON.quote(self.fullpath, safe=URL_PATH_SAFE_CHARS)
+                NotifyJSON.quote(
+                    self.fullpath, safe=URL_ENCODED_PATH_SAFE_CHARS
+                )
                 if self.fullpath
                 else "/"
             ),

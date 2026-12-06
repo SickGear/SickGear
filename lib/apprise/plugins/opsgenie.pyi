@@ -1,5 +1,6 @@
 from ..common import NotifyType as NotifyType, PersistentStoreMode as PersistentStoreMode
-from ..utils.parse import is_uuid as is_uuid, parse_bool as parse_bool, parse_list as parse_list, validate_regex as validate_regex
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import is_uuid as is_uuid, parse_bool as parse_bool, parse_choice as parse_choice, parse_list as parse_list, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
 

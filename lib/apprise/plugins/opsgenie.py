@@ -51,8 +51,15 @@ from json import dumps, loads
 import requests
 
 from ..common import NotifyType, PersistentStoreMode
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
-from ..utils.parse import is_uuid, parse_bool, parse_list, validate_regex
+from ..utils.parse import (
+    is_uuid,
+    parse_bool,
+    parse_choice,
+    parse_list,
+    validate_regex,
+)
 from .base import NotifyBase
 
 
@@ -341,18 +348,12 @@ class NotifyOpsgenie(NotifyBase):
         """Initialize Opsgenie Object."""
         super().__init__(**kwargs)
 
-        # Notify users that this plugin will require them to switch soon
-        self.logger.deprecate(
-            "Opsgenie will soon be depricated and moved to Jira; "
-            "visit https://atlassian.com/ for more details"
-        )
-
         # API Key (associated with project)
         self.apikey = validate_regex(apikey)
         if not self.apikey:
             msg = f"An invalid Opsgenie API Key ({apikey}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # The Priority of the message
         self.priority = (
@@ -368,31 +369,27 @@ class NotifyOpsgenie(NotifyBase):
             )
         )
 
-        # Store our region
-        try:
-            self.region_name = (
-                self.opsgenie_default_region
-                if region_name is None
-                else region_name.lower()
+        # Normalize string regions; reject all other values below.
+        self.region_name = (
+            self.opsgenie_default_region
+            if region_name is None
+            else (
+                region_name.lower() if isinstance(region_name, str) else None
             )
+        )
 
-            if self.region_name not in OPSGENIE_REGIONS:
-                # allow the outer except to handle this common response
-                raise
-        except:
+        if self.region_name not in OPSGENIE_REGIONS:
             # Invalid region specified
             msg = f"The Opsgenie region specified ({region_name}) is invalid."
             self.logger.warning(msg)
-            raise TypeError(msg) from None
+            raise AppriseImproperlyConfigured(msg)
 
-        if action and isinstance(action, str):
-            self.action = next(
-                (a for a in OPSGENIE_ACTIONS if a.startswith(action)), None
-            )
+        if action and isinstance(action, str) and action.strip():
+            self.action = parse_choice(action, OPSGENIE_ACTIONS)
             if self.action not in OPSGENIE_ACTIONS:
                 msg = f"The Opsgenie action specified ({action}) is invalid."
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
         else:
             self.action = self.template_args["action"]["default"]
 
@@ -401,27 +398,23 @@ class NotifyOpsgenie(NotifyBase):
         if mapping and isinstance(mapping, dict):
             for k_, v_ in mapping.items():
                 # Get our mapping
-                k = next((t for t in NotifyType if t.startswith(k_)), None)
+                k = parse_choice(k_, NotifyType)
                 if not k:
                     msg = (
                         f"The Opsgenie mapping key specified ({k_}) "
                         "is invalid."
                     )
                     self.logger.warning(msg)
-                    raise TypeError(msg)
+                    raise AppriseImproperlyConfigured(msg)
 
-                v_lower = v_.lower()
-                v = next(
-                    (v for v in OPSGENIE_ACTIONS[1:] if v.startswith(v_lower)),
-                    None,
-                )
+                v = parse_choice(v_, OPSGENIE_ACTIONS[1:])
                 if not v:
                     msg = (
                         f"The Opsgenie mapping value (assigned to {k}) "
                         f"specified ({v_}) is invalid."
                     )
                     self.logger.warning(msg)
-                    raise TypeError(msg)
+                    raise AppriseImproperlyConfigured(msg)
 
                 # Update our mapping
                 self.mapping[k] = v
@@ -669,11 +662,19 @@ class NotifyOpsgenie(NotifyBase):
             if self.user:
                 payload["user"] = self.user
 
-            # reset our request IDs - we will re-populate them
-            request_ids = []
-
             length = len(self.targets) if self.targets else 1
+            indices = range(0, length, self.batch_size)
+
+            # Start a new ID list unless an earlier attempt completed a batch
+            if not any(self.is_delivered(index) for index in indices):
+                request_ids = []
+
             for index in range(0, length, self.batch_size):
+                # Skip a batch that already accepted this message so
+                # a retry does not deliver it twice.
+                if self.is_delivered(index):
+                    continue
+
                 if self.targets:
                     # If there were no targets identified, then we simply
                     # just iterate once without the responders set
@@ -690,6 +691,10 @@ class NotifyOpsgenie(NotifyBase):
 
                 else:
                     has_error = True
+                    continue
+
+                # Delivered; a retry can safely skip this batch.
+                self.mark_delivered(index)
 
             # Store our entries for a maximum of 60 days
             self.store.set(key, request_ids, expires=60 * 60 * 24 * 60)

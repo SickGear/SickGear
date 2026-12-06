@@ -1,7 +1,8 @@
 from . import templates as templates
 from ...common import NotifyType as NotifyType
+from ...exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ...url import PrivacyMode as PrivacyMode
-from ...utils.parse import parse_bool as parse_bool, parse_list as parse_list
+from ...utils.parse import parse_bool as parse_bool, parse_choice as parse_choice, parse_list as parse_list
 from ...utils.socket import AppriseSocketError as AppriseSocketError
 from ..base import NotifyBase as NotifyBase
 from .client import IRCClient as IRCClient

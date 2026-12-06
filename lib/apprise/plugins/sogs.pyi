@@ -1,4 +1,5 @@
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..utils.parse import parse_list as parse_list
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
@@ -30,6 +31,7 @@ class NotifySessionOGS(NotifyBase):
     notify_url: str
     title_maxlen: int
     body_maxlen: int
+    max_response_size: int
     enabled = NOTIFY_SESSIONOGS_ENABLED
     requirements: Incomplete
     templates: Incomplete
@@ -44,16 +46,20 @@ class NotifySessionOGS(NotifyBase):
     def __init__(self, public_key, seed, targets=None, **kwargs) -> None:
         """Initialize Session Open Group Server Object."""
     def _sogs_auth_headers(self, method, path, body_bytes=None):
-        """
-        Build the four X-SOGS-* authentication headers for a request.
+        """Build the four ``X-SOGS-*`` authentication headers.
 
-        The signature covers:
-            SERVER_KEY || NONCE || TIMESTAMP || METHOD || PATH [|| HBODY]
-        where HBODY is the 64-byte blake2b hash of the request body when
-        the body is non-empty.  The signing key is the bot's Ed25519 key.
+        The Ed25519 signature covers the server key, nonce, timestamp, method,
+        path, and the body hash when content is present.
         """
     def send(self, body, title: str = '', notify_type=..., **kwargs):
         """Perform Session Open Group Server Notification."""
+    @staticmethod
+    def _read_bounded(r, max_bytes):
+        """Read a response body, stopping once it exceeds max_bytes.
+
+        Returns None (and closes the connection early) if the body grows
+        past the limit, instead of buffering the whole thing first.
+        """
     def _post(self, room, body_bytes):
         """POST a notification to a single SOGS room."""
     @property
@@ -74,7 +80,4 @@ class NotifySessionOGS(NotifyBase):
         """
     @staticmethod
     def runtime_deps():
-        """
-        Return a tuple of top-level Python package names that this
-        plugin imported as optional runtime dependencies.
-        """
+        """Return this plugin's optional package names."""

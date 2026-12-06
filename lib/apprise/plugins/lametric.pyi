@@ -1,5 +1,6 @@
 from ..common import NotifyType as NotifyType
-from ..utils.parse import is_hostname as is_hostname, is_ipaddr as is_ipaddr, validate_regex as validate_regex
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import is_hostname as is_hostname, is_ipaddr as is_ipaddr, parse_choice as parse_choice, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
 
@@ -125,7 +126,6 @@ class NotifyLametric(NotifyBase):
         LametricSound object it was found in."""
     def _cloud_notification_payload(self, body, notify_type, headers):
         """Return URL and payload for cloud directed requests."""
-    user: Incomplete
     def _device_notification_payload(self, body, notify_type, headers):
         """Return URL and Payload for Device directed requests."""
     def send(self, body, title: str = '', notify_type=..., **kwargs):

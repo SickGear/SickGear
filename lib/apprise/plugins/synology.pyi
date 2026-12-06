@@ -1,8 +1,9 @@
 from ..common import NotifyType as NotifyType
-from ..url import PrivacyMode as PrivacyMode
-from ..utils.parse import URL_PATH_SAFE_CHARS as URL_PATH_SAFE_CHARS
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import URL_ENCODED_PATH_SAFE_CHARS as URL_ENCODED_PATH_SAFE_CHARS, URL_SEGMENT_SAFE_CHARS as URL_SEGMENT_SAFE_CHARS
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
+from typing import Any
 
 class NotifySynology(NotifyBase):
     """A wrapper for Synology Chat Notifications."""
@@ -36,7 +37,7 @@ class NotifySynology(NotifyBase):
         """
     def url(self, privacy: bool = False, *args, **kwargs):
         """Returns the URL built dynamically based on specified arguments."""
-    def send(self, body, title: str = '', notify_type=..., **kwargs):
+    def send(self, body: str, title: str = '', notify_type: NotifyType = ..., **kwargs: Any) -> bool:
         """Perform Synology Chat Notification."""
     @staticmethod
     def parse_url(url):

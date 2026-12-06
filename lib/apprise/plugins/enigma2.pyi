@@ -1,6 +1,5 @@
 from ..common import NotifyType as NotifyType
-from ..url import PrivacyMode as PrivacyMode
-from ..utils.parse import URL_PATH_SAFE_CHARS as URL_PATH_SAFE_CHARS
+from ..utils.parse import URL_ENCODED_PATH_SAFE_CHARS as URL_ENCODED_PATH_SAFE_CHARS
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
 

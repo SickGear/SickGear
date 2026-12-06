@@ -39,6 +39,7 @@ import ssl
 from time import sleep
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..url import PrivacyMode
 from ..utils.parse import parse_bool, parse_list
@@ -51,6 +52,8 @@ try:
     # 3rd party modules
     import paho.mqtt.client as mqtt
     from paho.mqtt.client import CallbackAPIVersion as _MQTTCallbackAPI
+    from paho.mqtt.packettypes import PacketTypes
+    from paho.mqtt.properties import Properties
 
     # We're good to go!
     NOTIFY_MQTT_SUPPORT_ENABLED = True
@@ -136,6 +139,8 @@ class NotifyMQTT(NotifyBase):
 
     # Define object templates
     templates = (
+        "{schema}://{host}/{topic}",
+        "{schema}://{host}:{port}/{topic}",
         "{schema}://{user}@{host}/{topic}",
         "{schema}://{user}@{host}:{port}/{topic}",
         "{schema}://{user}:{password}@{host}/{topic}",
@@ -159,13 +164,11 @@ class NotifyMQTT(NotifyBase):
             "user": {
                 "name": _("User Name"),
                 "type": "string",
-                "required": True,
             },
             "password": {
                 "name": _("Password"),
                 "type": "string",
                 "private": True,
-                "required": True,
             },
             "topic": {
                 "name": _("Target Queue"),
@@ -269,12 +272,12 @@ class NotifyMQTT(NotifyBase):
                 or self.qos > self.template_args["qos"]["max"]
             ):
                 # Let error get handle on exceptio higher up
-                raise ValueError("")
+                raise AppriseImproperlyConfigured("")
 
         except (ValueError, TypeError):
             msg = f"An invalid MQTT QOS ({qos}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg) from None
+            raise AppriseImproperlyConfigured(msg) from None
 
         if not self.port:
             # Assign port (if not otherwise set)
@@ -311,13 +314,17 @@ class NotifyMQTT(NotifyBase):
                 f"An invalid MQTT Protocol version ({version}) was specified."
             )
             self.logger.warning(msg)
-            raise TypeError(msg) from None
+            raise AppriseImproperlyConfigured(msg) from None
 
         # Our MQTT Client Object
+        # MQTT v5 does not take a clean session here; it asks for a clean
+        # start when it connects instead (see send())
         self.client = mqtt.Client(
             _MQTTCallbackAPI.VERSION2,
             client_id=self.client_id,
-            clean_session=not self.session,
+            clean_session=(
+                None if self.mqtt_protocol == mqtt.MQTTv5 else not self.session
+            ),
             userdata=None,
             protocol=self.mqtt_protocol,
             transport=self.mqtt_transport,
@@ -383,12 +390,27 @@ class NotifyMQTT(NotifyBase):
                     # Set our TLS Verify Flag
                     self.client.tls_insecure_set(not self.verify_certificate)
 
+                options = {}
+                if self.mqtt_protocol == mqtt.MQTTv5:
+                    # MQTT v5 asks for a clean start (no saved session) when
+                    # it connects, unless session=yes was given
+                    options["clean_start"] = not self.session
+
+                    if self.session:
+                        # A v5 session ends when the connection closes
+                        # unless it is given a lifetime; 0xFFFFFFFF means it
+                        # never expires, the same as a v3 saved session
+                        properties = Properties(PacketTypes.CONNECT)
+                        properties.SessionExpiryInterval = 0xFFFFFFFF
+                        options["properties"] = properties
+
                 # Establish our connection
                 if (
                     self.client.connect(
                         self.host,
                         port=self.port,
                         keepalive=self.mqtt_keepalive,
+                        **options,
                     )
                     != mqtt.MQTT_ERR_SUCCESS
                 ):
@@ -417,6 +439,11 @@ class NotifyMQTT(NotifyBase):
             while len(topics) > 0 and not has_error:
                 # Retrieve our subreddit
                 topic = topics.pop()
+
+                # Skip a topic that already accepted this message so a
+                # retry does not deliver it twice.
+                if self.is_delivered(topic):
+                    continue
 
                 # For logging:
                 url = f"{self.host}:{self.port}/{topic}"
@@ -471,6 +498,10 @@ class NotifyMQTT(NotifyBase):
                                 "The MQTT message could not be delivered"
                             )
                             has_error = True
+
+                if not has_error:
+                    # Delivered; a retry can safely skip this topic.
+                    self.mark_delivered(topic)
 
                 # if we reach here; we're at the bottom of our loop
                 # we loop around and do the next topic now
@@ -596,6 +627,24 @@ class NotifyMQTT(NotifyBase):
     def __len__(self):
         """Returns the number of targets associated with this notification."""
         return len(self.topics)
+
+    def __del__(self) -> None:
+        """Close our broker connection and stop the network thread."""
+        try:
+            # Nothing to close if we never connected
+            if not self.__initial_connect:
+                try:
+                    # Let the broker know we are leaving
+                    self.client.disconnect()
+
+                finally:
+                    # Always stop the network thread, even if the
+                    # disconnect failed
+                    self.client.loop_stop()
+
+        except Exception:
+            # Never raise from __del__
+            pass
 
     @staticmethod
     def parse_url(url):

@@ -1,8 +1,10 @@
 from ..common import NotifyImageSize as NotifyImageSize, NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
-from ..utils.parse import parse_bool as parse_bool, validate_regex as validate_regex
+from ..utils.parse import parse_bool as parse_bool, parse_choice as parse_choice, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
+from typing import Any
 
 class PagerDutySeverity:
     """Defines the Pager Duty Severity Levels."""
@@ -13,6 +15,14 @@ class PagerDutySeverity:
 
 PAGERDUTY_SEVERITY_MAP: Incomplete
 PAGERDUTY_SEVERITIES: Incomplete
+
+class PagerDutyAction:
+    """Tracks the actions supported by the Pager Duty plugin."""
+    TRIGGER: str
+    MAP: str
+    RESOLVE: str
+
+PAGERDUTY_ACTIONS: Incomplete
 
 class PagerDutyRegion:
     US: str
@@ -27,9 +37,9 @@ class NotifyPagerDuty(NotifyBase):
     service_url: str
     secure_protocol: str
     setup_url: str
+    body_maxlen: int
     title_maxlen: int
     image_size: Incomplete
-    event_action: str
     default_region: Incomplete
     templates: Incomplete
     template_tokens: Incomplete
@@ -46,9 +56,11 @@ class NotifyPagerDuty(NotifyBase):
     group: Incomplete
     details: Incomplete
     include_image: Incomplete
-    def __init__(self, apikey, integrationkey=None, source=None, component=None, group=None, class_id=None, include_image: bool = True, click=None, details=None, region_name=None, severity=None, **kwargs) -> None:
+    action: Incomplete
+    dedup: Incomplete
+    def __init__(self, apikey: str, integrationkey: str | None = None, source: str | None = None, component: str | None = None, group: str | None = None, class_id: str | None = None, include_image: bool = True, click: str | None = None, details: dict[str, str] | None = None, region_name: str | None = None, severity: str | None = None, action: str | None = None, dedup: str | None = None, **kwargs: Any) -> None:
         """Initialize Pager Duty Object."""
-    def send(self, body, title: str = '', notify_type=..., **kwargs):
+    def send(self, body: str, title: str = '', notify_type: NotifyType = ..., **kwargs: Any) -> bool:
         """Send our PagerDuty Notification."""
     @property
     def url_identifier(self):
@@ -57,9 +69,9 @@ class NotifyPagerDuty(NotifyBase):
 
         Targets or end points should never be identified here.
         """
-    def url(self, privacy: bool = False, *args, **kwargs):
+    def url(self, privacy: bool = False, *args: Any, **kwargs: Any) -> str:
         """Returns the URL built dynamically based on specified arguments."""
     @staticmethod
-    def parse_url(url):
+    def parse_url(url: str) -> dict[str, Any] | None:
         """Parses the URL and returns enough arguments that can allow us to re-
         instantiate this object."""

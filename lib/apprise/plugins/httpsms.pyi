@@ -1,4 +1,5 @@
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..utils.parse import is_phone_no as is_phone_no, parse_phone_no as parse_phone_no, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
@@ -18,6 +19,7 @@ class NotifyHttpSMS(NotifyBase):
     apikey: Incomplete
     source: Incomplete
     targets: Incomplete
+    invalid_targets: Incomplete
     def __init__(self, apikey=None, source=None, targets=None, **kwargs) -> None:
         """Initialize HttpSMS Object."""
     def send(self, body, title: str = '', notify_type=..., **kwargs):

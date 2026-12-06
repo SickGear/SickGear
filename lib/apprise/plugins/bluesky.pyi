@@ -1,6 +1,8 @@
 from ..attachment.base import AttachBase as AttachBase
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
+from ..utils.http import is_secure_http_url as is_secure_http_url, read_bounded_response as read_bounded_response
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
 
@@ -25,6 +27,7 @@ class NotifyBlueSky(NotifyBase):
     ratelimit_reset: Incomplete
     ratelimit_remaining: int
     bluesky_default_host: str
+    max_response_bytes: Incomplete
     body_maxlen: int
     title_maxlen: int
     templates: Incomplete
@@ -39,12 +42,27 @@ class NotifyBlueSky(NotifyBase):
         """Initialize BlueSky Object."""
     def send(self, body, title: str = '', notify_type=..., attach=None, **kwargs):
         """Perform BlueSky Notification."""
-    def get_identifier(self, user=None, login: bool = False):
+    def get_identifier(self, user=None):
         """Performs a Decentralized User Lookup and returns the identifier."""
     def login(self):
         """A simple wrapper to authenticate with the BlueSky Server."""
-    def _fetch(self, url, payload=None, params=None, method: str = 'POST', content_type=None, login: bool = False):
-        """Wrapper to BlueSky API requests object."""
+    def _loggable_content(self, body, credentials: bool = False):
+        """Return enough of a reply for a useful debug log entry.
+
+        A reply to a request that carried our password is held back while
+        secure logging is on.
+        """
+    def _fetch(self, url, payload=None, params=None, method: str = 'POST', content_type=None, credentials: bool = False, auth: bool = True, max_response_bytes=None):
+        """Wrapper to BlueSky API requests object.
+
+        Set ``credentials`` when the payload contains a password. This hides
+        the payload from logs and prevents redirects to another server.
+
+        Set ``auth`` to False for lookups made against somebody else's
+        server, so our session token is not handed to them.
+
+        Set ``max_response_bytes`` to discard replies larger than the limit.
+        """
     @property
     def url_identifier(self):
         """Returns all of the identifiers that make this URL unique from

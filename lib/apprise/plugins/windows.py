@@ -242,7 +242,7 @@ class NotifyWindows(NotifyBase):
 
         except Exception as e:
             self.logger.warning("Failed to send Windows notification.")
-            self.logger.debug("Windows Exception: {}", str(e))
+            self.logger.debug("Windows Exception: %s", str(e))
             return False
 
         return True
@@ -270,6 +270,9 @@ class NotifyWindows(NotifyBase):
         """
 
         results = NotifyBase.parse_url(url, verify_host=False)
+        if not results:
+            # We're done early as we couldn't load the results
+            return results
 
         # Include images with our message
         results["include_image"] = parse_bool(

@@ -1,6 +1,8 @@
 from ..common import NotifyFormat as NotifyFormat, NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import is_email as is_email, parse_emails as parse_emails, validate_regex as validate_regex
+from ..utils.xml import flatten_xml_response as flatten_xml_response
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
 
@@ -24,6 +26,7 @@ class NotifySES(NotifyBase):
     aws_secret_access_key: Incomplete
     aws_region_name: Incomplete
     targets: Incomplete
+    invalid_targets: Incomplete
     cc: Incomplete
     bcc: Incomplete
     names: Incomplete

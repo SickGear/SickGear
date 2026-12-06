@@ -1,5 +1,6 @@
 from .. import exception as exception
 from ..common import NotifyFormat as NotifyFormat, NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..utils.parse import is_email as is_email, parse_emails as parse_emails, validate_regex as validate_regex
 from ..utils.sanitize import sanitize_payload as sanitize_payload
 from .base import NotifyBase as NotifyBase
@@ -25,6 +26,7 @@ class NotifyPostmark(NotifyBase):
     from_addr: Incomplete
     names: Incomplete
     targets: Incomplete
+    invalid_targets: Incomplete
     cc: Incomplete
     bcc: Incomplete
     reply_to: Incomplete

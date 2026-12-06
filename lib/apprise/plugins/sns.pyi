@@ -1,8 +1,11 @@
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
-from ..utils.parse import is_phone_no as is_phone_no, parse_list as parse_list, validate_regex as validate_regex
+from ..utils.parse import is_phone_no as is_phone_no, parse_choice as parse_choice, parse_list as parse_list, validate_regex as validate_regex
+from ..utils.xml import flatten_xml_response as flatten_xml_response
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
+from typing import Any
 
 IS_TOPIC: Incomplete
 IS_REGION: Incomplete
@@ -40,7 +43,7 @@ class NotifySNS(NotifyBase):
     mode: Incomplete
     def __init__(self, access_key_id, secret_access_key, region_name, targets=None, session_token=None, mode=None, **kwargs) -> None:
         """Initialize Notify AWS SNS Object."""
-    def send(self, body, title: str = '', notify_type=..., **kwargs):
+    def send(self, body: str, title: str = '', notify_type: NotifyType = ..., **kwargs: Any) -> bool:
         """Wrapper to send_notification since we can alert more then one
         channel."""
     def _post(self, payload, to):
@@ -90,8 +93,8 @@ class NotifySNS(NotifyBase):
         Targets or end points should never be identified here.
         """
     @property
-    def title_maxlen(self):
-        """Maximum title length: 100 for topic mode, 0 for SMS."""
+    def title_maxlen(self) -> int:
+        """Maximum title length: 99 for topic mode, 0 for SMS."""
     @property
     def body_maxlen(self):
         """Maximum body length: 256 KB for topic mode, 160 for SMS."""

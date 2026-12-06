@@ -41,12 +41,16 @@
 #
 # Resources:
 # - https://trigv.com/docs/learn/api-keys
+# - https://trigv.com/docs/api/
 
+from hashlib import sha256
 from json import dumps
+from uuid import uuid4
 
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..utils.parse import parse_list, validate_regex
 from .base import NotifyBase
@@ -66,8 +70,9 @@ VALIDATE_CHANNEL = (
 # Our channel used when none is otherwise specified
 DEFAULT_CHANNEL = "general"
 
-# Our ingest endpoint when no self-hosted hostname is provided
-DEFAULT_NOTIFY_URL = "https://api.trigv.com/api/v1/events"
+# Our ingest endpoint when no self-hosted hostname is provided; a custom
+# hostname keeps posting to /api/v1/events, which Trigv still accepts
+DEFAULT_NOTIFY_URL = "https://api.trigv.com/v1/events"
 
 # Map our Apprise notify types onto the levels Trigv understands
 TRIGV_LEVELS = {
@@ -88,8 +93,10 @@ TRIGV_HTTP_ERROR_MAP = {
     401: "Unauthorized - Invalid API key.",
     403: "Forbidden - Revoked key, missing scope, or inactive workspace.",
     404: "Not found - Channel does not exist.",
+    409: "Conflict - Another request is delivering this event.",
     422: "Validation error - Check payload fields.",
     429: "Rate limit exceeded.",
+    503: "Service unavailable - Push delivery is temporarily unavailable.",
 }
 
 
@@ -221,7 +228,7 @@ class NotifyTrigv(NotifyBase):
         if not self.api_key:
             msg = f"An invalid Trigv API Key ({api_key}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Build our list of channels to notify; validate each one as
         # we go so a single bad entry fails loudly instead of silently
@@ -233,7 +240,7 @@ class NotifyTrigv(NotifyBase):
                     f"An invalid Trigv channel slug ({target}) was specified."
                 )
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
 
             self.targets.append(channel)
 
@@ -265,7 +272,7 @@ class NotifyTrigv(NotifyBase):
         if self.urgency not in TRIGV_URGENCIES:
             msg = f"An invalid Trigv urgency ({urgency}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # A custom hostname (e.g. a local/self-hosted ingest gateway)
         # overrides our default api.trigv.com endpoint; a port can be
@@ -300,6 +307,11 @@ class NotifyTrigv(NotifyBase):
         has_error = False
 
         for channel in self.targets:
+            # Skip a channel that already accepted this message so a
+            # retry does not deliver it twice.
+            if self.is_delivered(channel):
+                continue
+
             # Prepare our payload
             payload = {
                 "channel": channel,
@@ -322,6 +334,22 @@ class NotifyTrigv(NotifyBase):
             # Trigv's own API field is delivery_urgency; our shorter
             # urgency= is only the Apprise-facing parameter name
             payload["delivery_urgency"] = urgency
+
+            # Identical requests (same channel and content) share a
+            # fingerprint, so each channel and message piece gets its own.
+            fingerprint = sha256(
+                dumps(payload, sort_keys=True).encode("utf-8")
+            ).hexdigest()
+
+            # Reuse the key when retrying a request so Trigv does not
+            # push the same event twice.  A new notification always
+            # gets a new key so it is never mistaken for an old one.
+            idempotency_key = self.recall(fingerprint)
+            if idempotency_key is None:
+                idempotency_key = str(uuid4())
+                self.remember(fingerprint, idempotency_key)
+
+            payload["idempotency_key"] = idempotency_key
 
             self.logger.debug(
                 "Trigv POST URL:"
@@ -364,6 +392,19 @@ class NotifyTrigv(NotifyBase):
                         "Response Details:\r\n%r", (r.content or b"")[:2000]
                     )
 
+                    # Log the request id (quote it to Trigv support) and,
+                    # for 409/429/503, how long the server asked us to wait
+                    request_id = r.headers.get("X-Request-ID")
+                    if request_id:
+                        self.logger.debug("Trigv X-Request-ID: %s", request_id)
+
+                    retry_after = r.headers.get("Retry-After")
+                    if retry_after:
+                        self.logger.debug(
+                            "Trigv asked to retry after %s second(s).",
+                            retry_after,
+                        )
+
                     # Mark our failure and move onto the next channel
                     has_error = True
                     continue
@@ -378,6 +419,10 @@ class NotifyTrigv(NotifyBase):
                 )
                 self.logger.debug(f"Socket Exception: {e!s}")
                 has_error = True
+                continue
+
+            # Delivered; a retry can safely skip this channel.
+            self.mark_delivered(channel)
 
         return not has_error
 

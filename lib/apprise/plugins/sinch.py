@@ -40,6 +40,7 @@ import json
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..url import PrivacyMode
 from ..utils.parse import is_phone_no, parse_phone_no, validate_regex
@@ -190,7 +191,7 @@ class NotifySinch(NotifyBase):
                 f"({service_plan_id}) was specified."
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # The Authentication Token associated with the account
         self.api_token = validate_regex(
@@ -202,7 +203,7 @@ class NotifySinch(NotifyBase):
                 f"({api_token}) was specified."
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Setup our region
         self.region = (
@@ -213,7 +214,7 @@ class NotifySinch(NotifyBase):
         if self.region and self.region not in SINCH_REGIONS:
             msg = f"The region specified ({region}) is invalid."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # The Source Phone # and/or short-code
         result = is_phone_no(source, min_len=5)
@@ -223,7 +224,7 @@ class NotifySinch(NotifyBase):
                 f"({source}) is invalid."
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Tidy source
         self.source = result["full"]
@@ -237,7 +238,7 @@ class NotifySinch(NotifyBase):
                     f"({source}) is invalid."
                 )
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
 
             # else... it as a short code so we're okay
 
@@ -249,6 +250,9 @@ class NotifySinch(NotifyBase):
         # Parse our targets
         self.targets = []
 
+        # Keep refused phone numbers so url() can write them back
+        self.invalid_targets = []
+
         for target in parse_phone_no(targets):
             # Parse each phone number we found
             result = is_phone_no(target)
@@ -256,6 +260,7 @@ class NotifySinch(NotifyBase):
                 self.logger.warning(
                     f"Dropped invalid phone # ({target}) specified.",
                 )
+                self.invalid_targets.append(target)
                 continue
 
             # store valid phone number
@@ -266,7 +271,11 @@ class NotifySinch(NotifyBase):
     def send(self, body, title="", notify_type=NotifyType.INFO, **kwargs):
         """Perform Sinch Notification."""
 
-        if not self.targets and len(self.source) in (5, 6):
+        # We only message ourselves when no phone numbers were given.
+        # If every number given was refused, there is nobody to notify
+        if not self.targets and (
+            self.invalid_targets or len(self.source) in (5, 6)
+        ):
             # Generate a warning since we're a short-code.  We need
             # a number to message at minimum
             self.logger.warning("There are no valid Sinch targets to notify.")
@@ -305,6 +314,11 @@ class NotifySinch(NotifyBase):
         while len(targets):
             # Get our target to notify
             target = targets.pop(0)
+
+            # Skip a target that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(target):
+                continue
 
             # Prepare our user
             payload["to"] = [target]
@@ -401,6 +415,9 @@ class NotifySinch(NotifyBase):
                 has_error = True
                 continue
 
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
+
         return not has_error
 
     @property
@@ -428,6 +445,10 @@ class NotifySinch(NotifyBase):
         # Extend our parameters
         params.update(self.url_parameters(privacy=privacy, *args, **kwargs))
 
+        # Refused phone numbers are written back after the valid ones
+        # so that loading this URL again still has nobody to notify
+        targets = self.targets + self.invalid_targets
+
         return "{schema}://{spi}:{token}@{source}/{targets}/?{params}".format(
             schema=self.secure_protocol,
             spi=self.pprint(
@@ -435,9 +456,7 @@ class NotifySinch(NotifyBase):
             ),
             token=self.pprint(self.api_token, privacy, safe=""),
             source=NotifySinch.quote(self.source, safe=""),
-            targets="/".join(
-                [NotifySinch.quote(x, safe="") for x in self.targets]
-            ),
+            targets="/".join([NotifySinch.quote(x, safe="") for x in targets]),
             params=NotifySinch.urlencode(params),
         )
 

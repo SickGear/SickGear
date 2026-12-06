@@ -1,10 +1,13 @@
+import contextvars
 from ..apprise_attachment import AppriseAttachment as AppriseAttachment
 from ..common import APPRISE_MAX_SERVICE_RETRY as APPRISE_MAX_SERVICE_RETRY, APPRISE_MAX_SERVICE_WAIT as APPRISE_MAX_SERVICE_WAIT, NOTIFY_FORMATS as NOTIFY_FORMATS, NotifyFormat as NotifyFormat, NotifyImageSize as NotifyImageSize, NotifyType as NotifyType, OVERFLOW_MODES as OVERFLOW_MODES, OverflowMode as OverflowMode, PersistentStoreMode as PersistentStoreMode
+from ..conversion import commonmark_repair_chunk as commonmark_repair_chunk, convert_between as convert_between, split_dialect_chunk as split_dialect_chunk, truncate_dialect_chunk as truncate_dialect_chunk
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..locale import Translatable as Translatable
 from ..persistent_store import PersistentStore as PersistentStore
 from ..url import URLBase as URLBase
 from ..utils.format import smart_split as smart_split
-from ..utils.parse import parse_bool as parse_bool
+from ..utils.parse import parse_bool as parse_bool, parse_list as parse_list
 from ..utils.time import zoneinfo as zoneinfo
 from _typeshed import Incomplete
 from collections.abc import Generator
@@ -16,6 +19,19 @@ class RequirementsSpec(TypedDict, total=False):
     packages_required: str | list[str] | None
     packages_recommended: str | list[str] | None
     details: Translatable | None
+
+class _PayloadPrecappedToken:
+    """Prove that ``Apprise.notify()`` capped the source before conversion.
+
+    Only this token skips a second cap; truthy values from direct plugin
+    callers do not bypass ``payload_max_size``.
+    """
+
+_PAYLOAD_PRECAPPED: Incomplete
+_delivery_tracker: contextvars.ContextVar[set[tuple[int | None, Any]] | None]
+_delivery_memo: contextvars.ContextVar[dict[Any, Any] | None]
+_delivery_index: contextvars.ContextVar[int]
+_PIECE_DELIVERED: Incomplete
 
 class NotifyBase(URLBase):
     """This is the base class for all notification services."""
@@ -103,8 +119,7 @@ class NotifyBase(URLBase):
     retry: Incomplete
     wait: Incomplete
     __store: Incomplete
-    url_identifier: bool
-    __cached_url_identifier: Incomplete
+    _format_override: NotifyFormat | None
     def __init__(self, **kwargs) -> None:
         """Initialize some general configuration that will keep things
         consistent when working with the notifiers that will inherit this
@@ -120,23 +135,118 @@ class NotifyBase(URLBase):
         notify_type."""
     def ascii(self, notify_type: NotifyType) -> str:
         """Returns the ascii characters associated with the notify_type."""
+    def _formats(self) -> tuple[NotifyFormat, ...]:
+        """Supported notify formats as a tuple.
+
+        ``notify_format`` accepts one format or a list. The first entry is the
+        default when no override or input format matches.
+        """
+    def resolve_format(self, body_format: str | NotifyFormat | None = None) -> NotifyFormat:
+        """Resolve which format this send should actually render as.
+
+        Resolution order:
+        - A single-format plugin always uses its one declared format.
+        - A multi-format plugin honors an explicit ?format= override,
+          when that override is one of its declared formats.
+        - Otherwise, if the caller's body_format matches a declared
+          format, align to it directly (no conversion needed).
+        - Otherwise, fall back to the plugin's default, formats[0].
+        """
+    def is_delivered(self, key: Any, per_message: bool = False) -> bool:
+        """Return whether ``key`` accepted the current message piece.
+
+        Use a stable target identifier, such as a phone number, room ID,
+        token, or email address. This always returns ``False`` when retries
+        are disabled. Pair it with :meth:`mark_delivered`::
+
+            for target in self.targets:
+                if self.is_delivered(target):
+                    continue
+
+                if self._post(target, body):
+                    self.mark_delivered(target)
+
+        A long message is delivered in pieces, and each piece is tracked on
+        its own. Set ``per_message`` for something sent once for the whole
+        notification, such as an icon, so it is not repeated for every
+        piece.
+        """
+    def mark_delivered(self, key: Any, per_message: bool = False) -> None:
+        """Record a successful target for the current message piece.
+
+        Call this only after the target accepts the message. A later retry
+        can then skip it. See :meth:`is_delivered` for an example.
+
+        Set ``per_message`` for something that belongs to the whole
+        notification rather than one piece of it.
+        """
+    def remember(self, key: Any, value: Any, per_message: bool = False) -> None:
+        """Keep ``value`` available to later attempts of this notification.
+
+        Values expire with the notification and are separate for each split
+        piece. Set ``per_message`` to share one value across all pieces. With
+        retries off, nothing is stored.
+        """
+    def recall(self, key: Any, default: Any = None, per_message: bool = False) -> Any:
+        """Return what :meth:`remember` stored, else ``default``.
+
+        An earlier attempt of this same notification is the only thing
+        that can have stored it. Pass the same ``per_message`` that
+        :meth:`remember` was given.
+        """
+    @staticmethod
+    def _slot(key: Any, per_message: bool) -> tuple[int | None, Any]:
+        """Return the entry ``key`` is recorded under.
+
+        Split-message pieces use separate slots. ``per_message`` instead
+        shares one slot across the notification. Including the type keeps
+        look-alike values distinct, while ``repr`` supports container keys.
+        """
+    def _timed_send(self, **kwargs: Any) -> bool:
+        """Send one prepared call and log its duration at DEBUG.
+
+        Prefer a format-specific sender when available, otherwise use send().
+        """
     def notify(self, *args: Any, **kwargs: Any) -> bool:
         """Performs notification."""
     async def async_notify(self, *args: Any, **kwargs: Any) -> bool:
         """Performs notification for asynchronous callers."""
-    def _build_send_calls(self, body: str | None = None, title: str | None = None, notify_type: NotifyType = ..., overflow: str | OverflowMode | None = None, attach: list[str] | AppriseAttachment | None = None, body_format: NotifyFormat | None = None, **kwargs: Any) -> Generator[dict[str, Any], None, None]:
-        """Get a list of dictionaries that can be used to call send() or (in
-        the future) async_send()."""
-    def _apply_overflow(self, body: str | None, title: str | None = None, overflow: str | OverflowMode | None = None, body_format: NotifyFormat | None = None) -> list[dict[str, str]]:
+    def _build_send_calls(self, body: str | None = None, title: str | None = None, notify_type: str | NotifyType = ..., overflow: str | OverflowMode | None = None, attach: list[str] | AppriseAttachment | None = None, body_format: str | NotifyFormat | None = None, body_passthrough: bool | None = None, _payload_precapped: object = None, **kwargs: Any) -> Generator[dict[str, Any], None, None]:
+        """Prepare the arguments for each ``send()`` call.
+
+        Parameters:
+          - ``body`` and ``title`` provide the message content.
+          - ``notify_type`` identifies the message severity.
+          - ``overflow`` controls upstream, truncation, or splitting.
+          - ``attach`` supplies one or more attachments.
+          - ``body_format`` identifies the source or resolved format.
+          - ``body_passthrough`` preserves content with no declared format.
+          - ``_payload_precapped`` confirms Apprise already applied its cap.
+          - Extra keyword arguments are accepted for caller compatibility.
+
+        Yields one mapping per final ``send()`` call, including its zero-based
+        ``index`` and the total number of calls.
         """
-        Apply overflow behaviour (UPSTREAM, TRUNCATE, SPLIT) to title/body.
+    def _enforce_payload_cap(self, title: str, body: str) -> tuple[str, str]:
+        """Apply the asset's payload_max_size to a title and body.
 
-        Takes the message body and title as input.  This function then
-        applies any defined overflow restrictions associated with the
-        notification service and may alter the message if/as required.
+        Returns the (possibly trimmed) title and body, logging a warning
+        when anything was removed.
+        """
+    def _attachment_send_index(self, total: int) -> int:
+        """Return the flat call index that should carry an attachment.
 
-        The function will always return a list object in the following
-        structure:
+        The default is the first call. Plugins may use ``total`` to select a
+        later call when their delivery order requires it.
+        """
+    def _apply_overflow(self, body: str | None, title: str | None = None, overflow: str | OverflowMode | None = None, body_format: NotifyFormat | None = None, body_passthrough: bool | None = None, _payload_precapped: object = None) -> list[dict[str, str]]:
+        """Apply upstream, truncation, or split overflow rules.
+
+        The title may be merged into the body when the service has no title
+        field. ``body_format`` guides splitting and Markdown repair, while
+        ``body_passthrough`` skips format conversion for an undeclared source.
+
+        Returns one or more independently deliverable title/body mappings:
             [
                 {
                     title: 'the title goes here',
@@ -147,6 +257,19 @@ class NotifyBase(URLBase):
                     body: 'the continued message body goes here',
                 },
             ]
+        """
+    def _apply_dialect_overflow(self, chunk: dict[str, str], overflow: str | OverflowMode, body_format: NotifyFormat | None, body_passthrough: bool) -> list[dict[str, str]]:
+        """Re-split or re-truncate one chunk after ``dialect_convert()``.
+
+        Passthrough bodies and plugins without an override remain unchanged.
+        The first piece keeps its title. Later pieces keep it only when the
+        source chunk requested a repeated title.
+        """
+    def dialect_convert(self, body: str, body_format: NotifyFormat | None = None, *args: Any, **kwargs: Any) -> str:
+        """Convert one chunk to the service's final markup dialect.
+
+        Keep overrides stateless, accept ``*args, **kwargs``, and return
+        unsupported formats unchanged. The framework reapplies size limits.
         """
     def send(self, body: str, title: str = '', notify_type: NotifyType = ..., **kwargs: Any) -> bool:
         """Should preform the actual notification itself."""
@@ -163,6 +286,11 @@ class NotifyBase(URLBase):
 
         This can greatly simplify URL construction in the acommpanied url()
         function in all defined plugin services.
+        """
+    def url_fields(self, privacy: bool = False) -> dict[str, Any]:
+        """Return this URL as fields named the way details() lists them.
+
+        ``apprise.fields.fields_to_url()`` turns them back into a URL.
         """
     @staticmethod
     def parse_url(url: str, verify_host: bool = True, plus_to_space: bool = False) -> dict[str, Any] | None:
@@ -191,6 +319,13 @@ class NotifyBase(URLBase):
             A dictionary is returned containing the URL fully parsed if
             successful, otherwise None is returned.
         """
+    @staticmethod
+    def parse_url_options(results: dict[str, Any]) -> dict[str, Any]:
+        '''Apply the query string options every notification supports.
+
+        This reads ``format``, ``overflow``, ``emojis``, ``tz``, ``store``,
+        ``retry``, ``wait`` and ``optional`` from ``results["qsd"]``.
+        '''
     @staticmethod
     def parse_native_url(url: str) -> dict[str, Any] | None:
         """This is a base class that can be optionally over-ridden by child
@@ -221,6 +356,8 @@ class NotifyBase(URLBase):
         And clear them:
          del self.store['key']
         """
+    def flush_store(self) -> None:
+        """Write this service's persistent store to disk if it was used."""
     @property
     def tzinfo(self) -> tzinfo:
         """Returns our tzinfo file associated with this plugin if set

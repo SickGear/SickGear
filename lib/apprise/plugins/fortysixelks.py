@@ -42,6 +42,7 @@ from typing import Any, Optional
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..url import PrivacyMode
 from ..utils.parse import (
@@ -147,26 +148,33 @@ class Notify46Elks(NotifyBase):
         if not self.password:
             msg = "No 46elks password was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         elif not self.user:
             msg = "No 46elks user was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Parse our targets
         self.targets = []
 
+        # Phone numbers that are not valid, kept so url() writes them back
+        self.invalid_targets = []
+
+        # Text holding only separators (such as ;) names nobody, and counts
+        # the same as giving no phone numbers at all
+        targets = parse_phone_no(targets)
         if not targets and is_phone_no(self.source):
             targets = [self.source]
 
-        for target in parse_phone_no(targets):
+        for target in targets:
             # Validate targets and drop bad ones:
             result = is_phone_no(target)
             if not result:
                 self.logger.warning(
-                    f"Dropped invalid phone # ({target}) specified.",
+                    "Dropped invalid phone # (%s) specified.", target
                 )
+                self.invalid_targets.append(target)
                 continue
 
             # store valid phone number
@@ -201,6 +209,11 @@ class Notify46Elks(NotifyBase):
         targets = list(self.targets)
         while targets:
             target = targets.pop(0)
+
+            # Skip a target that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(target):
+                continue
 
             # Prepare our payload
             payload = {
@@ -265,6 +278,9 @@ class Notify46Elks(NotifyBase):
                 has_error = True
                 continue
 
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
+
         return not has_error
 
     @property
@@ -297,8 +313,13 @@ class Notify46Elks(NotifyBase):
             pw=self.pprint(
                 self.password, privacy, mode=PrivacyMode.Secret, safe=""
             ),
+            # Phone numbers that were dropped are written back too, so the
+            # URL never reads as having none (which sends to the source)
             targets="/".join(
-                [Notify46Elks.quote(x, safe="+") for x in targets]
+                [
+                    Notify46Elks.quote(x, safe="+")
+                    for x in targets + self.invalid_targets
+                ]
             ),
             params=Notify46Elks.urlencode(params),
         )

@@ -1,4 +1,5 @@
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import parse_bool as parse_bool
 from .base import NotifyBase as NotifyBase
@@ -16,9 +17,9 @@ class NotifyEmby(NotifyBase):
     templates: Incomplete
     template_tokens: Incomplete
     template_args: Incomplete
-    schema: str
     access_token: Incomplete
     user_id: Incomplete
+    schema: str
     modal: Incomplete
     port: Incomplete
     def __init__(self, modal: bool = False, **kwargs) -> None:

@@ -31,6 +31,9 @@ from enum import Enum
 AWARE_DATE_ISO_FORMAT = "%Y-%m-%dT%H:%M:%S.%f%z"
 NAIVE_DATE_ISO_FORMAT = "%Y-%m-%dT%H:%M:%S.%f"
 
+# Compact separators (no space after "," or ":").
+JSON_COMPACT_SEPARATORS = (",", ":")
+
 
 class NotifyType(str, Enum):
     """A simple mapping of notification types most commonly used with all types
@@ -105,6 +108,10 @@ class ConfigFormat(str, Enum):
     # a new line.  pound/hashtag (#) or semi-colon (;) can be used as comment
     # characters.
     TEXT = "text"
+
+    # YAML files allow a more rich of an experience when settig up your
+    # apprise configuration files.
+    YAML = "yaml"
 
 
 # Define our configuration formats mostly used for verification

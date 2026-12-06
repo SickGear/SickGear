@@ -1,15 +1,19 @@
 from ..attachment.base import AttachBase as AttachBase
 from ..common import NotifyFormat as NotifyFormat, NotifyImageSize as NotifyImageSize, NotifyType as NotifyType
+from ..conversion import commonmark_decode_backslash_escapes as commonmark_decode_backslash_escapes
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
-from ..utils.parse import parse_bool as parse_bool, parse_list as parse_list, validate_regex as validate_regex
+from ..utils.parse import parse_bool as parse_bool, parse_choice as parse_choice, parse_list as parse_list, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
+from typing import Any
 
 IS_USER: Incomplete
 USER_DETECTION_RE: Incomplete
 MENTION_DETECTION_RE: Incomplete
 HASHTAG_DETECTION_RE: Incomplete
 HASHTAG_VALUE_RE: Incomplete
+LEADING_HEADING_RE: Incomplete
 
 class MastodonMessageVisibility:
     """The visibility of any status message made."""
@@ -74,6 +78,12 @@ class NotifyMastodon(NotifyBase):
         """Returns the URL built dynamically based on specified arguments."""
     def __len__(self) -> int:
         """Returns the number of targets associated with this notification."""
+    def dialect_convert(self, body: str, body_format: NotifyFormat | None = None, *args: Any, **kwargs: Any) -> str:
+        """Turn CommonMark into the plain text a Mastodon status expects.
+
+        - A leading ``# title`` heading becomes a plain first line.
+        - Backslash escapes are removed so text reads as it was written.
+        """
     def send(self, body, title: str = '', notify_type=..., attach=None, **kwargs):
         """Wrapper to _send since we can alert more then one channel."""
     def ping_tokens(self, *args, normalize: bool = False, seen=None):

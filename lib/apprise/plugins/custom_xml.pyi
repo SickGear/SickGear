@@ -1,7 +1,7 @@
 from .. import exception as exception
-from ..common import NotifyImageSize as NotifyImageSize, NotifyType as NotifyType
-from ..url import PrivacyMode as PrivacyMode
-from ..utils.parse import URL_PATH_SAFE_CHARS as URL_PATH_SAFE_CHARS
+from ..common import NotifyFormat as NotifyFormat, NotifyImageSize as NotifyImageSize, NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import URL_ENCODED_PATH_SAFE_CHARS as URL_ENCODED_PATH_SAFE_CHARS
 from ..utils.sanitize import sanitize_payload as sanitize_payload
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
@@ -22,6 +22,7 @@ class NotifyXML(NotifyBase):
     secure_protocol: str
     setup_url: str
     attachment_support: bool
+    notify_format: Incomplete
     image_size: Incomplete
     request_rate_per_sec: int
     xsd_ver: str

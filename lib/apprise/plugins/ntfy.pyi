@@ -1,8 +1,8 @@
 from ..attachment.base import AttachBase as AttachBase
 from ..attachment.memory import AttachMemory as AttachMemory
 from ..common import NotifyFormat as NotifyFormat, NotifyImageSize as NotifyImageSize, NotifyType as NotifyType
-from ..url import PrivacyMode as PrivacyMode
-from ..utils.parse import is_hostname as is_hostname, is_ipaddr as is_ipaddr, parse_bool as parse_bool, parse_list as parse_list, validate_regex as validate_regex
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import is_hostname as is_hostname, parse_bool as parse_bool, parse_list as parse_list, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
 
@@ -71,6 +71,9 @@ class NotifyNtfy(NotifyBase):
         """Perform ntfy Notification."""
     def _send(self, topic, body=None, title=None, attach=None, image_url=None, **kwargs):
         """Wrapper to the requests (post) object."""
+    @property
+    def request_rate_per_sec(self) -> float:
+        """Seconds to wait between requests for the active mode."""
     @property
     def url_identifier(self):
         """Returns all of the identifiers that make this URL unique from

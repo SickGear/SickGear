@@ -1,8 +1,10 @@
-from ..common import NotifyType as NotifyType
+from ..common import NotifyFormat as NotifyFormat, NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
+from typing import Any
 
 class NotifyLark(NotifyBase):
     """A wrapper for Lark (Feishu) Notifications via Webhook."""
@@ -11,6 +13,10 @@ class NotifyLark(NotifyBase):
     secure_protocol: str
     setup_url: str
     notify_url: str
+    body_maxlen: int
+    notify_format: Incomplete
+    card_colors: Incomplete
+    overflow_amalgamate_title: bool
     templates: Incomplete
     template_tokens: Incomplete
     token: Incomplete
@@ -23,12 +29,8 @@ class NotifyLark(NotifyBase):
         """
     def url(self, privacy: bool = False, *args, **kwargs):
         """Returns the URL built dynamically based on specified arguments."""
-    def send(self, body, title: str = '', notify_type=..., **kwargs):
-        """Returns all of the identifiers that make this URL unique from
-        another similar one.
-
-        Targets or end points should never be identified here.
-        """
+    def send(self, body: str, title: str = '', notify_type: NotifyType = ..., body_format: NotifyFormat | None = None, **kwargs: Any) -> bool:
+        """Send our notification."""
     @property
     def url_identifier(self):
         """Returns all of the identifiers that make this URL unique from

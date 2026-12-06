@@ -31,11 +31,15 @@
 #   - https://console.plivo.com/dashboard/
 #
 
+from __future__ import annotations
+
 from json import dumps
+from typing import Any
 
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..utils.parse import (
     is_phone_no,
@@ -156,7 +160,7 @@ class NotifyPlivo(NotifyBase):
                 "invalid."
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         self.token = validate_regex(
             token, *self.template_tokens["token"]["regex"]
@@ -167,13 +171,13 @@ class NotifyPlivo(NotifyBase):
                 "invalid."
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         result = is_phone_no(source)
         if not result:
             msg = f"The Plivo source specified ({source}) is invalid."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Store our source; enforce E.164 format
         self.source = f"+{result['full']}"
@@ -181,19 +185,25 @@ class NotifyPlivo(NotifyBase):
         # Parse our targets
         self.targets = []
 
-        if targets:
-            for target in parse_phone_no(targets):
-                # Validate targets and drop bad ones:
-                result = is_phone_no(target)
-                if result:
-                    # store valid phone number; enforce E.164 format
-                    self.targets.append(f"+{result['full']}")
-                    continue
+        # Keep refused phone numbers so url() can write them back
+        self.invalid_targets = []
 
-                self.logger.warning(
-                    f"Dropped invalid phone # ({target}) specified.",
-                )
-        else:
+        for target in parse_phone_no(targets):
+            # Validate targets and drop bad ones:
+            result = is_phone_no(target)
+            if result:
+                # store valid phone number; enforce E.164 format
+                self.targets.append(f"+{result['full']}")
+                continue
+
+            self.logger.warning(
+                f"Dropped invalid phone # ({target}) specified.",
+            )
+            self.invalid_targets.append(target)
+
+        # Fall back to ourselves only when no phone numbers were given.
+        # If every number given was refused, there is nobody to notify
+        if not self.targets and not self.invalid_targets:
             # No sources specified, use our own phone no
             self.targets.append(self.source)
 
@@ -204,7 +214,13 @@ class NotifyPlivo(NotifyBase):
             else self.template_args["batch"]["default"]
         )
 
-    def send(self, body, title="", notify_type=NotifyType.INFO, **kwargs):
+    def send(
+        self,
+        body: str,
+        title: str = "",
+        notify_type: NotifyType = NotifyType.INFO,
+        **kwargs: Any,
+    ) -> bool:
         """Perform Plivo Notification."""
 
         if not self.targets:
@@ -224,7 +240,7 @@ class NotifyPlivo(NotifyBase):
         # Prepare our authentication
         auth = (self.auth_id, self.token)
 
-        # Prepare our payload
+        # Prepare our payload; dst is filled in per batch below
         payload = {
             "src": self.source,
             "dst": None,
@@ -235,10 +251,13 @@ class NotifyPlivo(NotifyBase):
         batch_size = 1 if not self.batch else self.default_batch_size
 
         for index in range(0, len(self.targets), batch_size):
+            # Skip a batch that already went out so a retry does
+            # not deliver it to those recipients twice.
+            if self.is_delivered(index):
+                continue
+
             # Prepare our phone no (< delimits more then one)
-            payload["recipients"] = ",".join(
-                self.targets[index : index + batch_size]
-            )
+            payload["dst"] = "<".join(self.targets[index : index + batch_size])
 
             # Some Debug Logging
             self.logger.debug(
@@ -260,8 +279,10 @@ class NotifyPlivo(NotifyBase):
                     allow_redirects=self.redirects,
                 )
 
+                # Plivo answers a queued message with 200, 201 or 202
                 if r.status_code not in (
                     requests.codes.ok,
+                    requests.codes.created,
                     requests.codes.accepted,
                 ):
                     # We had a problem
@@ -315,6 +336,9 @@ class NotifyPlivo(NotifyBase):
                 has_error = True
                 continue
 
+            # Delivered; a retry can safely skip this batch.
+            self.mark_delivered(index)
+
         return not has_error
 
     @property
@@ -342,6 +366,10 @@ class NotifyPlivo(NotifyBase):
         # Extend our parameters
         params.update(self.url_parameters(privacy=privacy, *args, **kwargs))
 
+        # Refused phone numbers are written back after the valid ones
+        # so that loading this URL again still has nobody to notify
+        targets = self.targets + self.invalid_targets
+
         return (
             "{schema}://{auth_id}@{token}/{source}/{targets}/?{params}".format(
                 schema=self.secure_protocol,
@@ -349,7 +377,7 @@ class NotifyPlivo(NotifyBase):
                 token=self.pprint(self.token, privacy, safe=""),
                 source=self.source,
                 targets="/".join(
-                    [NotifyPlivo.quote(x, safe="+") for x in self.targets]
+                    [NotifyPlivo.quote(x, safe="+") for x in targets]
                 ),
                 params=NotifyPlivo.urlencode(params),
             )

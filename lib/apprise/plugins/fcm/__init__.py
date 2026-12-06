@@ -53,6 +53,7 @@ import requests
 
 from ...apprise_attachment import AppriseAttachment
 from ...common import NotifyImageSize, NotifyType
+from ...exception import AppriseImproperlyConfigured
 from ...locale import gettext_lazy as _
 from ...utils.logic import dict_full_update
 from ...utils.parse import parse_bool, parse_list, validate_regex
@@ -130,9 +131,9 @@ class NotifyFCM(NotifyBase):
     # Define object templates
     templates = (
         # OAuth2
-        "{schema}://{project}/{targets}?keyfile={keyfile}",
+        "{schema}://{project}/{targets}?mode=oauth2&keyfile={keyfile}",
         # Legacy Mode
-        "{schema}://{apikey}/{targets}",
+        "{schema}://{apikey}/{targets}?mode=legacy",
     )
 
     # Define our template
@@ -248,7 +249,7 @@ class NotifyFCM(NotifyBase):
             if self.mode and self.mode not in FCM_MODES:
                 msg = f"The FCM mode specified ({mode}) is invalid."
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
 
         # Used for Legacy Mode; this is the Web API Key retrieved from the
         # User Panel
@@ -275,17 +276,24 @@ class NotifyFCM(NotifyBase):
             if not self.project:
                 msg = f"An invalid FCM Project ID ({project}) was specified."
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
 
             if not keyfile:
                 msg = "No FCM JSON KeyFile was specified."
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
 
             # Our keyfile object is just an AppriseAttachment object
             self.keyfile = AppriseAttachment(asset=self.asset)
             # Add our definition to our template
-            self.keyfile.add(keyfile)
+            if not self.keyfile.add(keyfile):
+                # A keyfile that can't be loaded (such as an unsupported
+                # scheme) leaves nothing to read the key from. Where it
+                # points is left out, since a remote one may hold a login
+                msg = "An invalid FCM JSON KeyFile was specified."
+                self.logger.warning(msg)
+                raise AppriseImproperlyConfigured(msg)
+
             # Enforce maximum file size
             self.keyfile[0].max_file_size = self.max_fcm_keyfile_size
 
@@ -295,7 +303,7 @@ class NotifyFCM(NotifyBase):
             if not self.apikey:
                 msg = f"An invalid FCM API key ({apikey}) was specified."
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
 
         # Acquire Device IDs to notify
         self.targets = parse_list(targets)
@@ -399,6 +407,11 @@ class NotifyFCM(NotifyBase):
         targets = list(self.targets)
         while len(targets):
             recipient = targets.pop(0)
+
+            # Skip a recipient that already accepted this message so a
+            # retry does not deliver it twice.
+            if self.is_delivered(recipient):
+                continue
 
             if self.mode == FCMMode.OAuth2:
                 payload = {
@@ -516,6 +529,7 @@ class NotifyFCM(NotifyBase):
                     )
 
                     has_error = True
+                    continue
 
                 else:
                     self.logger.info("Sent %s FCM notification.", self.mode)
@@ -527,6 +541,10 @@ class NotifyFCM(NotifyBase):
                 self.logger.debug("Socket Exception: %s", e)
 
                 has_error = True
+                continue
+
+            # Delivered; a retry can safely skip this recipient.
+            self.mark_delivered(recipient)
 
         return not has_error
 
@@ -620,6 +638,19 @@ class NotifyFCM(NotifyBase):
         # Our Keyfile (JSON)
         if "keyfile" in results["qsd"] and results["qsd"]["keyfile"]:
             results["keyfile"] = NotifyFCM.unquote(results["qsd"]["keyfile"])
+
+        # The host is the project in OAuth2 mode and the API key in legacy
+        # mode. Work the mode out the way __init__() does, and keep only
+        # the one it uses, so the host is never read as both
+        mode = results["mode"]
+        if mode is None:
+            mode = FCMMode.OAuth2 if results.get("keyfile") else FCMMode.Legacy
+
+        if str(mode).lower() == FCMMode.OAuth2:
+            results["apikey"] = None
+
+        else:
+            results["project"] = None
 
         # Our Priority
         if "priority" in results["qsd"] and results["qsd"]["priority"]:

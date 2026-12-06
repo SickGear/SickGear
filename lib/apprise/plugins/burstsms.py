@@ -25,14 +25,20 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-# Sign-up with https://burstsms.com/
+# Burst SMS is now Kudosity.  Existing accounts and API keys keep working.
+#
+# Sign-up with https://kudosity.com/
 #
 # Define your API Secret here and acquire your API Key
-#  - https://can.transmitsms.com/profile
+#  - In your account, open Settings and then API Settings
+#
+# Resources:
+# - https://developers.kudosity.com/reference/authentication
 #
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..url import PrivacyMode
 from ..utils.parse import (
@@ -67,13 +73,14 @@ class NotifyBurstSMS(NotifyBase):
     """A wrapper for Burst SMS Notifications."""
 
     # The default descriptive name associated with the Notification
-    service_name = "Burst SMS"
+    service_name = "Kudosity"
 
     # The services URL
-    service_url = "https://burstsms.com/"
+    service_url = "https://kudosity.com/"
 
-    # The default protocol
-    secure_protocol = "burstsms"
+    # The default protocol; kudosity:// is accepted as an alias since
+    # Burst SMS was renamed to Kudosity
+    secure_protocol = ("burstsms", "kudosity")
 
     # The maximum amount of SMS Messages that can reside within a single
     # batch transfer based on:
@@ -191,7 +198,7 @@ class NotifyBurstSMS(NotifyBase):
         if not self.apikey:
             msg = f"An invalid Burst SMS API Key ({apikey}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # API Secret (associated with project)
         self.secret = validate_regex(
@@ -200,19 +207,19 @@ class NotifyBurstSMS(NotifyBase):
         if not self.secret:
             msg = f"An invalid Burst SMS API Secret ({secret}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         if not country:
             self.country = self.template_args["country"]["default"]
 
         else:
             self.country = country.lower().strip()
-            if country not in BURST_SMS_COUNTRY_CODES:
+            if self.country not in BURST_SMS_COUNTRY_CODES:
                 msg = (
                     f"An invalid Burst SMS country ({country}) was specified."
                 )
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
 
         # Set our Validity
         self.validity = self.template_args["validity"]["default"]
@@ -226,7 +233,7 @@ class NotifyBurstSMS(NotifyBase):
                     " invalid."
                 )
                 self.logger.warning(msg)
-                raise TypeError(msg) from None
+                raise AppriseImproperlyConfigured(msg) from None
 
         # Prepare Batch Mode Flag
         self.batch = (
@@ -238,7 +245,7 @@ class NotifyBurstSMS(NotifyBase):
         if not self.source:
             msg = f"The Account Sender ID specified ({source}) is invalid."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Parse our targets
         self.targets = []
@@ -288,6 +295,10 @@ class NotifyBurstSMS(NotifyBase):
             "to": None,
         }
 
+        if self.validity:
+            # Expire the message if it can't be delivered in time (minutes)
+            payload["validity"] = self.validity
+
         # Send in batches if identified to do so
         batch_size = 1 if not self.batch else self.default_batch_size
 
@@ -295,6 +306,11 @@ class NotifyBurstSMS(NotifyBase):
         targets = list(self.targets)
 
         for index in range(0, len(targets), batch_size):
+            # Skip a batch that already went out so a retry does
+            # not deliver it to those recipients twice.
+            if self.is_delivered(index):
+                continue
+
             # Prepare our user
             payload["to"] = ",".join(self.targets[index : index + batch_size])
 
@@ -363,6 +379,9 @@ class NotifyBurstSMS(NotifyBase):
                 has_error = True
                 continue
 
+            # Delivered; a retry can safely skip this batch.
+            self.mark_delivered(index)
+
         return not has_error
 
     def url(self, privacy=False, *args, **kwargs):
@@ -381,7 +400,7 @@ class NotifyBurstSMS(NotifyBase):
         params.update(self.url_parameters(privacy=privacy, *args, **kwargs))
 
         return "{schema}://{key}:{secret}@{source}/{targets}/?{params}".format(
-            schema=self.secure_protocol,
+            schema=self.secure_protocol[0],
             key=self.pprint(self.apikey, privacy, safe=""),
             secret=self.pprint(
                 self.secret, privacy, mode=PrivacyMode.Secret, safe=""
@@ -400,7 +419,12 @@ class NotifyBurstSMS(NotifyBase):
 
         Targets or end points should never be identified here.
         """
-        return (self.secure_protocol, self.apikey, self.secret, self.source)
+        return (
+            self.secure_protocol[0],
+            self.apikey,
+            self.secret,
+            self.source,
+        )
 
     def __len__(self):
         """Returns the number of targets associated with this notification."""

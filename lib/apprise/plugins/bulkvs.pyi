@@ -1,4 +1,5 @@
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import is_phone_no as is_phone_no, parse_bool as parse_bool, parse_phone_no as parse_phone_no
 from .base import NotifyBase as NotifyBase
@@ -20,6 +21,7 @@ class NotifyBulkVS(NotifyBase):
     source: Incomplete
     batch: Incomplete
     targets: Incomplete
+    invalid_targets: Incomplete
     def __init__(self, source=None, targets=None, batch=None, **kwargs) -> None:
         """Initialize BulkVS Object."""
     def send(self, body, title: str = '', notify_type=..., **kwargs):

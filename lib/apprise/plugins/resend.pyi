@@ -1,6 +1,7 @@
 from .. import exception as exception
 from ..common import NotifyFormat as NotifyFormat, NotifyType as NotifyType
-from ..utils.parse import is_email as is_email, parse_emails as parse_emails, validate_regex as validate_regex
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import formataddr as formataddr, is_email as is_email, parse_emails as parse_emails, validate_regex as validate_regex
 from ..utils.sanitize import sanitize_payload as sanitize_payload
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
@@ -23,6 +24,7 @@ class NotifyResend(NotifyBase):
     template_args: Incomplete
     apikey: Incomplete
     targets: Incomplete
+    invalid_targets: Incomplete
     cc: Incomplete
     bcc: Incomplete
     reply_to: Incomplete

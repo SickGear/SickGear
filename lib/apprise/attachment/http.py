@@ -25,18 +25,27 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
+from __future__ import annotations
+
 import contextlib
+from email.message import Message
 import os
-import re
 from tempfile import NamedTemporaryFile
 import threading
+import time
+from typing import Any, Optional
 
 import requests
 
 from ..common import ContentLocation
 from ..locale import gettext_lazy as _
-from ..url import PrivacyMode
-from ..utils.parse import URL_PATH_SAFE_CHARS
+from ..utils.http import (
+    ConnectionTracker,
+    WatchdogUnavailableError,
+    track_connections,
+    tracked_session,
+)
+from ..utils.parse import URL_ENCODED_PATH_SAFE_CHARS
 from .base import AttachBase
 
 
@@ -58,14 +67,17 @@ class AttachHTTP(AttachBase):
     # Web based requests are remote/external to our current location
     location = ContentLocation.HOSTED
 
-    # thread safe loading
-    _lock = threading.Lock()
+    def __init__(
+        self,
+        headers: Optional[dict[str, str]] = None,
+        http_session: Optional[requests.Session] = None,
+        download_dir: Optional[str] = None,
+        **kwargs: Any,
+    ) -> None:
+        """Initialize an HTTP attachment.
 
-    def __init__(self, headers=None, **kwargs):
-        """Initialize HTTP Object.
-
-        headers can be a dictionary of key/value pairs that you want to
-        additionally include as part of the server headers to post with
+        ``headers`` adds request headers. ``download_dir`` selects the
+        temporary-file directory and defaults to the system location.
         """
         super().__init__(**kwargs)
 
@@ -80,8 +92,24 @@ class AttachHTTP(AttachBase):
             # Store our extra headers
             self.headers.update(headers)
 
+        # Applications may provide a policy-aware Requests session. The
+        # download time limit can cut off an HTTPPolicySession part way
+        # through.  Any other session is only checked between chunks, so
+        # a server slow to send its headers can still hold it up.
+        self.http_session = http_session
+
+        # Applications may store downloads outside the system temp directory.
+        self.download_dir = download_dir
+
         # Where our content is written to upon a call to download.
         self._temp_file = None
+
+        # Preserve storage failures for callers that need a detailed error.
+        self.download_error = None
+
+        # thread safe loading; each attachment has its own lock so a slow
+        # download never holds up the download of another attachment
+        self._lock = threading.Lock()
 
         # Our Query String Dictionary; we use this to track arguments
         # specified that aren't otherwise part of this class
@@ -93,9 +121,11 @@ class AttachHTTP(AttachBase):
 
         return
 
-    def download(self, **kwargs):
+    def download(self, **kwargs: Any) -> bool:
         """Perform retrieval of the configuration based on the specified
         request."""
+
+        self.download_error = None
 
         if self.location == ContentLocation.INACCESSIBLE:
             # our content is inaccessible
@@ -109,9 +139,8 @@ class AttachHTTP(AttachBase):
         # Apply any/all header over-rides defined
         headers.update(self.headers)
 
-        auth = None
-        if self.user:
-            auth = (self.user, self.password)
+        # Basic Auth support handling for request
+        auth = self.request_auth
 
         url = f"{self.schema}://{self.host}"
         if isinstance(self.port, int):
@@ -121,6 +150,11 @@ class AttachHTTP(AttachBase):
 
         # Where our request object will temporarily live.
         r = None
+
+        # A download may run no longer than one service may take, counted
+        # from here; 0 means no limit
+        timeout = self.asset._service_timeout
+        started = time.monotonic()
 
         # Always call throttle before any remote server i/o is made
         self.throttle()
@@ -143,26 +177,56 @@ class AttachHTTP(AttachBase):
                 f" {url} (cert_verify={self.verify_certificate!r})"
             )
 
+            # Never wait longer than the time left, whether connecting or for
+            # the server to answer; a tiny minimum keeps requests from
+            # refusing the value once time has run out
+            request_timeout = self.request_timeout
+            if timeout:
+                left = max(started + timeout - time.monotonic(), 0.001)
+                request_timeout = tuple(
+                    min(value, left) for value in request_timeout
+                )
+
+            # Use the caller's transport when it needs destination policy.
+            # Otherwise use Requests' own, with connections the time limit
+            # can reach.
+            session = (
+                self.http_session
+                if self.http_session is not None
+                else tracked_session()
+            )
+
+            # Cut the download off once its time is up, at any point, and
+            # through every redirect. A server can trickle in a few bytes at
+            # a time and never trip the read timeout, so the time check
+            # cannot wait for data to arrive.
+            limit = ConnectionTracker()
+
             try:
-                # Make our request
-                with requests.get(
-                    url,
-                    headers=headers,
-                    auth=auth,
-                    params=self.qsd,
-                    verify=self.verify_certificate,
-                    timeout=self.request_timeout,
-                    allow_redirects=self.redirects,
-                    stream=True,
-                ) as r:
+                with (
+                    track_connections(
+                        limit, started + timeout if timeout else None
+                    ),
+                    session.get(
+                        url,
+                        headers=headers,
+                        auth=auth,
+                        params=self.qsd,
+                        verify=self.verify_certificate,
+                        timeout=request_timeout,
+                        allow_redirects=self.redirects,
+                        stream=True,
+                    ) as r,
+                ):
+                    if limit.expired:
+                        # Time ran out just as the reply arrived
+                        raise requests.Timeout()
+
                     # Handle Errors
                     r.raise_for_status()
 
-                    # raise_for_status() only covers 4xx/5xx; when redirect
-                    # following is disabled any 3xx must be treated as a
-                    # failure so we do not silently stream a redirect stub.
-                    # Using a status-code range rather than r.is_redirect
-                    # catches 3xx responses that lack a Location header.
+                    # Reject every 3xx response when redirects are disabled,
+                    # including responses without a Location header.
                     if not self.redirects and 300 <= r.status_code < 400:
                         self.logger.error(
                             "HTTP redirect encountered but redirect "
@@ -183,7 +247,7 @@ class AttachHTTP(AttachBase):
                         self.max_file_size > 0
                         and file_size > self.max_file_size
                     ):
-                        # The content retrieved is to large
+                        # The content is too large.
                         self.logger.error(
                             "HTTP response exceeds allowable maximum file"
                             f" length ({int(self.max_file_size / 1024)}KB):"
@@ -197,18 +261,23 @@ class AttachHTTP(AttachBase):
                     # already enforced
                     self.detected_mimetype = r.headers.get("Content-Type")
 
-                    d = r.headers.get("Content-Disposition", "")
-                    result = re.search(
-                        r"filename=['\"]?(?P<name>[^'\"]+)['\"]?", d, re.I
+                    # Parse the header the standard way so a quoted name
+                    # may hold an apostrophe and trailing parameters
+                    # (; size=10) are not read as part of the name.
+                    header = Message()
+                    header["Content-Disposition"] = r.headers.get(
+                        "Content-Disposition", ""
                     )
-                    if result:
-                        self.detected_name = result.group("name").strip()
+                    # An empty name keeps the one taken from the URL path
+                    name = header.get_filename()
+                    if name:
+                        self.detected_name = name
 
-                    # Create a temporary file to work with; delete must be set
-                    # to False or it isn't compatible with Microsoft Windows
-                    # instances. In lieu of this, __del__ will clean up the
-                    # file for us.
-                    self._temp_file = NamedTemporaryFile(delete=False)  # noqa: SIM115
+                    # Keep the file on Windows; __del__ cleans it up.
+                    self._temp_file = NamedTemporaryFile(  # noqa: SIM115
+                        delete=False,
+                        dir=self.download_dir,
+                    )
 
                     # Get our chunk size
                     chunk_size = self.chunk_size
@@ -219,38 +288,50 @@ class AttachHTTP(AttachBase):
                     # If we get here, we can now safely write our content to
                     # disk
                     for chunk in r.iter_content(chunk_size=chunk_size):
+                        if limit.expired:
+                            # Time is up.  This also stops a session the
+                            # time limit could not cut off.
+                            break
+
                         # filter out keep-alive chunks
                         if chunk:
+                            # Enforce the limit while streaming because the
+                            # server may omit or misreport Content-Length.
+                            if (
+                                self.max_file_size > 0
+                                and bytes_written + len(chunk)
+                                > self.max_file_size
+                            ):
+                                # The downloaded content is too large.
+                                self.logger.error(
+                                    "HTTP response exceeds allowable"
+                                    " maximum file length"
+                                    f" ({int(self.max_file_size / 1024)}"
+                                    f"KB): {self.url(privacy=True)}"
+                                )
+
+                                # Invalidate any variables previously set
+                                self.invalidate()
+
+                                # Return False (signifying a failure)
+                                return False
+
                             self._temp_file.write(chunk)
                             bytes_written = self._temp_file.tell()
 
-                            # Prevent a case where Content-Length isn't
-                            # provided. In this case we don't want to fetch
-                            # beyond our limits
-                            if self.max_file_size > 0:
-                                if bytes_written > self.max_file_size:
-                                    # The content retrieved is to large
-                                    self.logger.error(
-                                        "HTTP response exceeds allowable"
-                                        " maximum file length"
-                                        f" ({int(self.max_file_size / 1024)}"
-                                        f"KB): {self.url(privacy=True)}"
-                                    )
+                    if limit.expired:
+                        # Cut off part way through, so what we have is
+                        # incomplete
+                        self.logger.error(
+                            "HTTP attachment download took longer than"
+                            f" {timeout:g}s: {self.url(privacy=True)}"
+                        )
 
-                                    # Invalidate any variables previously set
-                                    self.invalidate()
+                        # Invalidate any variables previously set
+                        self.invalidate()
 
-                                    # Return False (signifying a failure)
-                                    return False
-
-                                elif (
-                                    bytes_written + chunk_size
-                                    > self.max_file_size
-                                ):
-                                    # Adjust out next read to accommodate up to
-                                    # our limit +1. This will prevent us from
-                                    # reading to much into our memory buffer
-                                    self.max_file_size - bytes_written + 1
+                        # Return False (signifying a failure)
+                        return False
 
                     # Ensure our content is flushed to disk for post-processing
                     self._temp_file.flush()
@@ -262,10 +343,19 @@ class AttachHTTP(AttachBase):
                         self.detected_name = os.path.basename(self.fullpath)
 
             except requests.RequestException as e:
-                self.logger.error(
-                    "A Connection error occurred retrieving HTTP "
-                    f"configuration from {self.host}."
-                )
+                if limit.expired:
+                    # The time limit cut the connection off
+                    self.logger.error(
+                        "HTTP attachment download took longer than"
+                        f" {timeout:g}s: {self.url(privacy=True)}"
+                    )
+
+                else:
+                    self.logger.error(
+                        "A Connection error occurred retrieving HTTP "
+                        f"configuration from {self.host}."
+                    )
+
                 self.logger.debug(f"Socket Exception: {e!s}")
 
                 # Invalidate any variables previously set
@@ -274,9 +364,26 @@ class AttachHTTP(AttachBase):
                 # Return False (signifying a failure)
                 return False
 
-            except OSError:
-                # IOError is present for backwards compatibility with Python
-                # versions older then 3.3.  >= 3.3 throw OSError now.
+            except WatchdogUnavailableError as e:
+                # No thread could be started to keep the time limit, so the
+                # download is not attempted without one
+                self.logger.error(
+                    "Could not start the time limit for HTTP attachment: %s",
+                    self.url(privacy=True),
+                )
+                self.logger.debug("Thread Exception: %s", str(e))
+
+                # Invalidate any variables previously set
+                self.invalidate()
+
+                # Return False (signifying a failure)
+                return False
+
+            except OSError as e:
+                # IOError remains for compatibility; modern Python raises
+                # OSError here.
+
+                self.download_error = e
 
                 # Could not open and/or write the temporary file
                 self.logger.error(
@@ -289,6 +396,11 @@ class AttachHTTP(AttachBase):
 
                 # Return False (signifying a failure)
                 return False
+
+            finally:
+                if session is not self.http_session:
+                    # Close our own session, but leave the caller's open
+                    session.close()
 
         # Return our success
         return True
@@ -346,18 +458,7 @@ class AttachHTTP(AttachBase):
         params.update(self.qsd)
 
         # Determine Authentication
-        auth = ""
-        if self.user and self.password:
-            auth = "{user}:{password}@".format(
-                user=self.quote(self.user, safe=""),
-                password=self.pprint(
-                    self.password, privacy, mode=PrivacyMode.Secret, safe=""
-                ),
-            )
-        elif self.user:
-            auth = "{user}@".format(
-                user=self.quote(self.user, safe=""),
-            )
+        auth = self.url_auth(privacy)
 
         default_port = 443 if self.secure else 80
         return "{schema}://{auth}{hostname}{port}{fullpath}?{params}".format(
@@ -369,7 +470,9 @@ class AttachHTTP(AttachBase):
                 if self.port is None or self.port == default_port
                 else f":{self.port}"
             ),
-            fullpath=self.quote(self.fullpath, safe=URL_PATH_SAFE_CHARS),
+            fullpath=self.quote(
+                self.fullpath, safe=URL_ENCODED_PATH_SAFE_CHARS
+            ),
             params=self.urlencode(params, safe="/"),
         )
 

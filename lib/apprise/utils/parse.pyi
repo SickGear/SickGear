@@ -1,9 +1,13 @@
 from .disk import tidy_path as tidy_path
 from _typeshed import Incomplete
+from collections.abc import Generator
+from typing import Any
 
 VALID_URL_RE: Incomplete
 VALID_QUERY_RE: Incomplete
 URL_PATH_SAFE_CHARS: str
+URL_SEGMENT_SAFE_CHARS: Incomplete
+URL_ENCODED_PATH_SAFE_CHARS: Incomplete
 STRING_DELIMITERS: str
 STRING_DELIMITERS_NO_WS: str
 NOTIFY_CUSTOM_ADD_TOKENS: Incomplete
@@ -20,6 +24,9 @@ PHONE_NO_WPREFIX_DETECTION_RE: Incomplete
 IS_CALL_SIGN: Incomplete
 CALL_SIGN_DETECTION_RE: Incomplete
 URL_DETECTION_RE: Incomplete
+URL_START_RE: Incomplete
+URL_DELIMITER_RUN_RE: Incomplete
+URL_NEXT_SCHEMA_RE: Incomplete
 EMAIL_DETECTION_RE: Incomplete
 UUID4_RE: Incomplete
 VALID_PYTHON_FILE_RE: Incomplete
@@ -95,6 +102,16 @@ def is_call_sign(callsign):
     Returns:
         bool: Returns False if the enry specified is not a callsign
     """
+def formataddr(pair: tuple[Any, str], charset: str = 'utf-8') -> str:
+    """Return a display name and email address written as one sender.
+
+    - Works like email.utils.formataddr(): ``(name, address)`` gives
+      ``Name <address>``, with the name quoted or encoded where email needs
+      it, and a missing name gives the address alone.
+    - An address with non-ASCII characters makes the standard version
+      raise.  It is written as given instead, so the caller can refuse it
+      the usual way (``is_email()`` never accepts it).
+    """
 def is_email(address):
     """Determine if the specified entry is an email address.
 
@@ -139,6 +156,14 @@ def parse_qsd(qs, simple: bool = False, plus_to_space: bool = False, sanitize: b
     does not do this by default.
 
     if sanitize is set to False, then kwargs are not placed into lowercase
+    """
+def quote_path(path: str) -> str:
+    """Return a URL path in the form parse_url() gives it.
+
+    - Each segment is decoded and re-encoded on its own, so an encoded
+      slash (%2F) stays part of its segment instead of splitting it.
+    - RFC 3986 path characters some services use literally are kept.
+    - Commas and semicolons stay encoded, since Apprise splits on them.
     """
 def parse_url(url, default_schema: str = 'http', verify_host: bool = True, strict_port: bool = False, simple: bool = False, plus_to_space: bool = False, sanitize: bool = True):
     """A function that greatly simplifies the parsing of a url specified by the
@@ -203,6 +228,25 @@ def parse_bool(arg, default: bool = False):
 
     If the content could not be parsed, then the default is returned.
     """
+def parse_choice(value: Any, choices: Any, default: Any | None = None, length: int | None = None) -> Any | None:
+    '''Match a value to one of the choices.
+
+    - Case and surrounding spaces in the value are ignored.
+    - An exact match wins; otherwise the first choice (in the order given)
+      that starts with the value is returned, so abbreviations work.
+    - Set length to only compare the first few characters of the value;
+      with length=2, "highest" matches "high". An invalid length is
+      ignored.
+    - Choices can be a list, tuple, dict (its keys) or a str Enum.
+    - The matching choice is returned as-is; default is returned when
+      nothing matches or the input can not be used.
+    '''
+def _flatten_values(*args) -> Generator[Incomplete]:
+    """Yield values from nested lists, sets, and tuples.
+
+    Iterative traversal handles deep nesting. A list that appears more than
+    once is walked each time, but a list found inside itself is skipped.
+    """
 def parse_domain_service_targets(*args, store_unparseable: bool = True, domain: str = 'notify', **kwargs):
     """
     Takes a string containing the following formats separated by space
@@ -216,7 +260,7 @@ def parse_domain_service_targets(*args, store_unparseable: bool = True, domain: 
 
       Targets can be comma separated (if multiple are to be defined)
     """
-def parse_phone_no(*args, store_unparseable: bool = True, prefix: bool = False, **kwargs):
+def parse_phone_no(*args: Any, store_unparseable: bool = True, prefix: bool = False, **kwargs: Any) -> list[str]:
     """Takes a string containing phone numbers separated by comma's and/or
     spaces and returns a list."""
 def parse_call_sign(*args, store_unparseable: bool = True, **kwargs):
@@ -256,26 +300,32 @@ def urlencode(query, doseq: bool = False, safe: str = '', encoding=None, errors=
     Returns:
         str: The escaped parameters returned as a string
     """
+def _find_urls(text: str) -> list[str]:
+    """Return the detected URLs.
+
+    - A URL runs from its schema to the first place where up to 32
+      delimiters lead into another schema, or to the end of the text.
+    - It never runs past a new line.
+    - The regular expression scans to the end of the line again for every
+      schema that fails, which takes time that grows with the square of
+      the text's length. Here each position is looked at a set number of
+      times instead.
+    """
 def parse_urls(*args, store_unparseable: bool = True, **kwargs):
-    """Takes a string containing URLs separated by comma's and/or spaces and
-    returns a list."""
+    """Takes a string containing URLs separated by commas, semicolons and/or
+    spaces and returns a list."""
 def parse_list(*args, cast=None, allow_whitespace: bool = True, sort: bool = True):
-    """Take a string list and break it into a delimited list of arguments. This
-    funciton also supports the processing of a list of delmited strings and
-    will always return a unique set of arguments. Duplicates are always
-    combined in the final results.
+    """Split strings and nested containers into a list of values.
 
-    You can append as many items to the argument listing for
-    parsing.
+    Results are unique and sorted by default. Set ``sort=False`` to preserve
+    their order and duplicates. Accepted delimiters include whitespace,
+    slashes, commas, semicolons, and pipes.
 
-    Hence: parse_list('.mkv, .iso, .avi') becomes:
+    ``parse_list('.mkv, .iso, .avi')`` becomes:
         ['.mkv', '.iso', '.avi']
 
-    Hence: parse_list('.mkv, .iso, .avi', ['.avi', '.mp4']) becomes:
+    ``parse_list('.mkv, .iso, .avi', ['.avi', '.mp4'])`` becomes:
         ['.mkv', '.iso', '.avi', '.mp4']
-
-    The parsing is very forgiving and accepts spaces, slashes, commas
-    semicolons, and pipes as delimiters
     """
 def validate_regex(value, regex: str = '[^\\s]+', flags=..., strip: bool = True, fmt=None):
     """A lot of the tokens, secrets, api keys, etc all have some regular

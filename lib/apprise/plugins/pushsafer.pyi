@@ -1,6 +1,7 @@
 from .. import exception as exception
 from ..common import NotifyType as NotifyType
-from ..utils.parse import parse_list as parse_list, validate_regex as validate_regex
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import parse_choice as parse_choice, parse_list as parse_list, validate_regex as validate_regex
 from ..utils.sanitize import sanitize_payload as sanitize_payload
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
@@ -103,6 +104,7 @@ class NotifyPushSafer(NotifyBase):
     default_pushsafer_icon: int
     setup_url: str
     notify_url: str
+    body_maxlen: int
     templates: Incomplete
     template_tokens: Incomplete
     template_args: Incomplete

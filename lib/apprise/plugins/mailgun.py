@@ -27,40 +27,39 @@
 
 # Signup @ https://www.mailgun.com/
 #
-# Each domain will have an API key associated with it. If you sign up you'll
-# get a sandbox domain to use.  Or if you set up your own, they'll have
-# api keys associated with them too.  Find your API key out by visiting
+# Each domain has an API key. New accounts also receive a sandbox domain.
+# Find the key by visiting:
 #    https://app.mailgun.com/app/domains
 #
 # From here you can click on the domain you're interested in. You can acquire
 # the API Key from here which will look something like:
 #    4b4f2918c6c21ba0a26ad2af73c07f4d-dk5f51da-8f91a0df
 #
-# You'll also need to know the domain that is associated with your API key.
-# This will be obvious with a paid account because it will be the domain name
-# you've registered with them.   But if you're using a test account, it will
-# be name of the sandbox you've set up such as:
+# You also need the registered or sandbox domain associated with the key:
 #    sandbox74bda3414c06kb5acb946.mailgun.org
 #
-# Knowing this, you can buid your mailgun url as follows:
+# Build the Mailgun URL as follows:
 #  mailgun://{user}@{domain}/{apikey}
 #  mailgun://{user}@{domain}/{apikey}/{email}
 #
 # You can email as many addresses as you want as:
 #  mailgun://{user}@{domain}/{apikey}/{email1}/{email2}/{emailN}
 #
-#  The {user}@{domain} effectively assembles the 'from' email address
-#  the email will be transmitted from.  If no email address is specified
-#  then it will also become the 'to' address as well.
+# {user}@{domain} forms the sender. Without a target, it is also the recipient.
 #
-from email.utils import formataddr
 
 import requests
 
 from ..common import NotifyFormat, NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
-from ..logger import logger
-from ..utils.parse import is_email, parse_bool, parse_emails, validate_regex
+from ..utils.parse import (
+    formataddr,
+    is_email,
+    parse_bool,
+    parse_emails,
+    validate_regex,
+)
 from .base import NotifyBase
 
 # Provide some known codes Mailgun uses and what they translate to:
@@ -150,7 +149,7 @@ class NotifyMailgun(NotifyBase):
             },
             "target_email": {
                 "name": _("Target Email"),
-                "type": "string",
+                "type": "email",
                 "map_to": "targets",
             },
             "targets": {
@@ -231,16 +230,19 @@ class NotifyMailgun(NotifyBase):
         if not self.apikey:
             msg = f"An invalid Mailgun API Key ({apikey}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Validate our username
         if not self.user:
             msg = "No Mailgun username was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Acquire Email 'To'
         self.targets = []
+
+        # Recipients that are not valid email addresses, kept for url()
+        self.invalid_targets = []
 
         # Acquire Carbon Copies
         self.cc = set()
@@ -264,22 +266,20 @@ class NotifyMailgun(NotifyBase):
         # Prepare Batch Mode Flag
         self.batch = batch
 
-        # Store our region
-        try:
-            self.region_name = (
-                NotifyMailgun.template_args["region"]["default"]
-                if region_name is None
-                else region_name.lower()
+        # Normalize string regions; reject all other values below.
+        self.region_name = (
+            NotifyMailgun.template_args["region"]["default"]
+            if region_name is None
+            else (
+                region_name.lower() if isinstance(region_name, str) else None
             )
+        )
 
-            if self.region_name not in MAILGUN_REGIONS:
-                # allow the outer except to handle this common response
-                raise
-        except:
+        if self.region_name not in MAILGUN_REGIONS:
             # Invalid region specified
             msg = f"The Mailgun region specified ({region_name}) is invalid."
             self.logger.warning(msg)
-            raise TypeError(msg) from None
+            raise AppriseImproperlyConfigured(msg)
 
         # Get our From username (if specified)
         self.from_addr = [self.app_id, f"{self.user}@{self.host}"]
@@ -298,11 +298,15 @@ class NotifyMailgun(NotifyBase):
             # Parse Source domain based on from_addr
             msg = f"Invalid ~From~ email format: {self.from_addr}"
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
-        if targets:
+        # Text holding only separators (such as ;) names nobody, and counts
+        # the same as giving no recipients at all
+        recipients = parse_emails(targets)
+
+        if recipients:
             # Validate recipients (to:) and drop bad ones:
-            for recipient in parse_emails(targets):
+            for recipient in recipients:
                 result = is_email(recipient)
                 if result:
                     self.targets.append(
@@ -314,8 +318,9 @@ class NotifyMailgun(NotifyBase):
                     continue
 
                 self.logger.warning(
-                    f"Dropped invalid To email ({recipient}) specified.",
+                    "Dropped invalid To email (%s) specified.", recipient
                 )
+                self.invalid_targets.append(recipient)
 
         else:
             # If our target email list is empty we want to add ourselves to it
@@ -455,6 +460,11 @@ class NotifyMailgun(NotifyBase):
         emails = list(self.targets)
 
         for index in range(0, len(emails), batch_size):
+            # Skip a batch that already went out so a retry does
+            # not deliver it to those recipients twice.
+            if self.is_delivered(index):
+                continue
+
             # Initialize our cc list
             cc = self.cc - self.bcc
 
@@ -610,6 +620,9 @@ class NotifyMailgun(NotifyBase):
                 has_error = True
                 continue
 
+            # Delivered; a retry can safely skip this batch.
+            self.mark_delivered(index)
+
         # Close any potential attachments that are still open
         for entry in files.values():
             self.logger.trace(f"Closing attachment {entry[0]}")
@@ -649,8 +662,16 @@ class NotifyMailgun(NotifyBase):
         # Extend our parameters
         params.update(self.url_parameters(privacy=privacy, *args, **kwargs))
 
-        if self.from_addr[0]:
-            # from_addr specified; pass it back on the url
+        if self.from_addr[1] != f"{self.user}@{self.host}":
+            # A from_addr address was specified; pass it back on the url
+            params["from"] = (
+                formataddr(self.from_addr, charset="utf-8")
+                if self.from_addr[0]
+                else self.from_addr[1]
+            )
+
+        elif self.from_addr[0]:
+            # from_addr name specified; pass it back on the url
             params["name"] = self.from_addr[0]
 
         if self.cc:
@@ -658,7 +679,7 @@ class NotifyMailgun(NotifyBase):
             params["cc"] = ",".join(
                 [
                     "{}{}".format(
-                        "" if not e not in self.names else f"{self.names[e]}:",
+                        "" if not self.names.get(e) else f"{self.names[e]}:",
                         e,
                     )
                     for e in self.cc
@@ -671,8 +692,9 @@ class NotifyMailgun(NotifyBase):
 
         # a simple boolean check as to whether we display our target emails
         # or not
-        has_targets = not (
-            len(self.targets) == 1 and self.targets[0][1] == self.from_addr
+        has_targets = self.invalid_targets or not (
+            len(self.targets) == 1
+            and self.targets[0] == (False, self.from_addr[1])
         )
 
         return "{schema}://{user}@{host}/{apikey}/{targets}/?{params}".format(
@@ -692,6 +714,13 @@ class NotifyMailgun(NotifyBase):
                             safe="",
                         )
                         for e in self.targets
+                    ]
+                    # Recipients that were dropped are written back too, so
+                    # the URL still reads as having recipients rather than
+                    # falling back to the sender's own address
+                    + [
+                        NotifyMailgun.quote(x, safe="")
+                        for x in self.invalid_targets
                     ]
                 )
             ),
@@ -739,18 +768,13 @@ class NotifyMailgun(NotifyBase):
             )
 
             if "name" in results["qsd"] and len(results["qsd"]["name"]):
-                # Depricate use of both `from=` and `name=` in the same url as
-                # they will be synomomus of one another in the future.
+                # Use name= as the display name for the from= address.
                 results["from_addr"] = formataddr(
                     (
                         NotifyMailgun.unquote(results["qsd"]["name"]),
                         results["from_addr"],
                     ),
                     charset="utf-8",
-                )
-                logger.warning(
-                    "Mailgun name= and from= are synonymous; "
-                    "use one or the other."
                 )
 
         elif "name" in results["qsd"] and len(results["qsd"]["name"]):
