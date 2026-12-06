@@ -6,6 +6,7 @@ warnings.filterwarnings('ignore', module=r'.*', message=r'.*Python 2\.6.*')
 
 import datetime
 import random
+import re
 import sys
 import test_lib as test
 import unittest
@@ -347,6 +348,33 @@ class FakeProviderTests(test.SickbeardTestDBCase):
                     mock.patch.object(sickgear.scene_exceptions, 'has_abs_episodes', return_value=False):
                 params = provider._episode_strings(ep_obj)[0]['Episode'][0]
             self.assertIn(query + '&', newznab.urlencode(params) + '&', msg=show_name)
+
+    def test_search_logs_every_page(self):
+        class Paged(FakeNewznabProvider):
+            def get_url(self, url, *args, **kwargs):
+                offset = int(re.findall(r'offset=(\d+)', url)[0])
+                return ('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" '
+                        'xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>'
+                        f'<newznab:response offset="{offset}" total="250"/>'
+                        + ''.join(f'<item><title>Show.S01E01.720p.HDTV.x264-GRP{n}</title>'
+                                  f'<link>https://fake.fake/getnzb/{n}</link></item>'
+                                  for n in range(offset, min(offset + 100, 250)))
+                        + '</channel></rss>')
+
+        logged = []
+        provider = Paged('test', 'https://fake.fake/', data_files_dict={})
+        provider._caps = {newznab.NewznabConstants.SEARCH_TEXT: 'q',
+                          newznab.NewznabConstants.SEARCH_EPISODE: 'ep',
+                          newznab.NewznabConstants.SEARCH_SEASON: 'season'}
+        with mock.patch.object(provider, '_log_search',
+                               side_effect=lambda mode, count, url: logged.append(
+                                   (count, int(re.findall(r'offset=(\d+)', url)[0])))):
+            results, _ = provider._search_core(
+                {'Episode': [{'q': 'Show', 'season': '1', 'ep': '1'}]},
+                needed=sickgear.common.NeededQualities(need_all=True), base_params_rss={},
+                base_params={'t': 'tvsearch', 'limit': 100, 'offset': 0})
+        self.assertEqual(250, len(results))
+        self.assertEqual([(100, 0), (100, 100), (50, 200)], logged)
 
     def test_search_without_maxage_after_provider_rejects_it(self):
         urls = []

@@ -1046,6 +1046,10 @@ class NewznabProvider(generic.NZBProvider):
                     if 0 == total:
                         break
 
+                    # log each page when it is read, the last page too
+                    batch_count = self._log_result(results, mode, cnt, search_url)
+                    exit_log = exit_log and not batch_count
+
                     # Cache mode, prevent from doing another search
                     if 'Cache' == mode:
                         if items and len(items):
@@ -1068,9 +1072,6 @@ class NewznabProvider(generic.NZBProvider):
                     items = total - request_params['offset']
                     logger.debug(f'{items} more item{helpers.maybe_plural(items)} to fetch from a batch of up to'
                                  f' {request_params["limit"]} items.')
-
-                    batch_count = self._log_result(results, mode, cnt, search_url)
-                    exit_log = False
 
                 if 'Cache' == mode and first_date:
                     self.last_recent_search = first_date

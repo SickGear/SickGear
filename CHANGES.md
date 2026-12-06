@@ -61,6 +61,7 @@
 * Change usenet retention to 5000 days, not 500, for a new install and a config still on the old 500 default
 * Fix a release name that ends in a bracketed quality, e.g. Show.S01E01.(1080p.WEB-DL.-.GRP), parsed as Unknown quality
 * Fix a newznab search sending a show name with a quote or non-ASCII letter encoded twice, e.g. %2522 for "
+* Fix the log of a newznab search of more than one page, the last page was not logged and each line came a page late
 
 
 [develop]
