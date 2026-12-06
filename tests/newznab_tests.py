@@ -10,6 +10,8 @@ import sys
 import test_lib as test
 import unittest
 from os.path import abspath, dirname, isfile, join
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(1, abspath(join(dirname(__file__), '..')))
 sys.path.insert(1, abspath(join(dirname(__file__), '..', 'lib')))
@@ -331,6 +333,20 @@ class FakeProviderTests(test.SickbeardTestDBCase):
             self.assertEqual(cur_test['caps'], newznab_provider.caps, msg=msg)
             self.assertEqual(cur_test['cats'], newznab_provider.cats, msg=msg)
             self.assertEqual(cur_test['all_cats'], newznab_provider.all_cats, msg=msg)
+
+    def test_show_name_in_search_encoded_once(self):
+        show_obj = SimpleNamespace(air_by_date=False, is_sports=False, is_anime=False, is_scene=False,
+                                   tvid=TVINFO_TVDB, prodid=1, name='', ids={})
+        ep_obj = SimpleNamespace(show_obj=show_obj, season=1, episode=2, scene_season=1, scene_episode=2)
+        provider = FakeNewznabProvider('test', 'https://fake.fake/', data_files_dict={})
+        provider._caps = {newznab.NewznabConstants.SEARCH_TEXT: 'q'}
+        for show_name, query in (('Harold Lloyd "Glasses" Comedies', 'q=Harold.Lloyd.Glasses.Comedies'),
+                                 ('Pokémon', 'q=Pok%C3%A9mon')):
+            with mock.patch.object(sickgear.show_name_helpers, 'all_possible_show_names', return_value=[show_name]), \
+                    mock.patch.object(newznab.ReleaseMap, 'has_season_exceptions', return_value=False), \
+                    mock.patch.object(sickgear.scene_exceptions, 'has_abs_episodes', return_value=False):
+                params = provider._episode_strings(ep_obj)[0]['Episode'][0]
+            self.assertIn(query + '&', newznab.urlencode(params) + '&', msg=show_name)
 
     def test_search_without_maxage_after_provider_rejects_it(self):
         urls = []
