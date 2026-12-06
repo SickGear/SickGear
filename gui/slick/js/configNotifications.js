@@ -446,6 +446,26 @@ $(document).ready(function(){
 		}
 	});
 
+	$('#test-ntfy').click(function () {
+		var topicUrl = '#ntfy-topic-url', ntfyTopicUrl = $(topicUrl).val().trim(),
+			ntfyAccessToken = $('#ntfy-access-token').val().trim(),
+			ntfySendImage = $('#ntfy-send-image').prop('checked');
+
+		$(topicUrl).removeClass('warning');
+		if (!ntfyTopicUrl) {
+			$('#test-ntfy-result').html('Please fill out the necessary fields above.');
+			$(topicUrl).addClass('warning');
+		} else {
+			$(this).prop('disabled', !0);
+			$('#test-ntfy-result').html(loading);
+			$.get(sbRoot + '/home/test-ntfy', {topic_url: ntfyTopicUrl, access_token: ntfyAccessToken, send_image: ntfySendImage})
+				.done(function (data) {
+					$('#test-ntfy-result').html(data);
+					$('#test-ntfy').prop('disabled', !1);
+				});
+		}
+	});
+
 	$('#test-discord').click(function () {
 		var discordAsAuthed = $('#discord-as-authed').prop('checked'),
 			discordUsername = $('#discord-username').val(), discordIconUrl = $('#discord-icon-url').val(),

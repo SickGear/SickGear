@@ -1322,6 +1322,7 @@
 							<div class="item"><a href="#slack" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/slack.png">Slack</a></div>
 							<div class="item"><a href="#discord" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/discord.png">Discord</a></div>
 							<div class="item"><a href="#telegram" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/telegram.png">Telegram</a></div>
+							<div class="item"><a href="#ntfy" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/ntfy.png">ntfy</a></div>
 							<div class="item"><a href="#email" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/email.png">Email</a></div>
 						</span>
 					</div>
@@ -1627,6 +1628,98 @@
 						</div><!-- /content_use-telegram //-->
 					</fieldset>
 				</div><!-- /telegram component-group //-->
+
+
+				<div class="component-group">
+					<div class="component-group-desc">
+						<img class="notifier-icon" src="$sbRoot/images/notifiers/ntfy.png" alt="" title="ntfy">
+						<h3><a name="ntfy" href="<%= anon_url('https://ntfy.sh/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">ntfy</a></h3>
+						<p>Push notifications to phone and desktop from a server you run yourself.</p>
+						<p><b>Most secure:</b> reach your ntfy server over WireGuard (a VPN), so it is never open to the internet. On Android, no other service then sees a message. On iPhone, Apple sees when one arrives, but not what it says.</p>
+					</div>
+					<fieldset class="component-group-list">
+						<div class="field-pair">
+							<label for="use-ntfy">
+								<span class="component-title">Enable</span>
+								<span class="component-desc">
+									<input type="checkbox" class="enabler" name="use_ntfy" id="use-ntfy" #if $sickgear.USE_NTFY then 'checked="checked"' else ''#>
+									<p>should SickGear send ntfy notifications ?</p>
+								</span>
+							</label>
+						</div>
+
+						<div id="content_use-ntfy">
+							<div class="field-pair">
+								<label for="ntfy-notify-onsnatch">
+									<span class="component-title">Notify on snatch</span>
+									<span class="component-desc">
+										<input type="checkbox" name="ntfy_notify_onsnatch" id="ntfy-notify-onsnatch" #if $sickgear.NTFY_NOTIFY_ONSNATCH then 'checked="checked"' else ''#>
+										<p>send a notification when a download starts ?</p>
+									</span>
+								</label>
+							</div>
+							<div class="field-pair">
+								<label for="ntfy-notify-ondownload">
+									<span class="component-title">Notify on download</span>
+									<span class="component-desc">
+										<input type="checkbox" name="ntfy_notify_ondownload" id="ntfy-notify-ondownload" #if $sickgear.NTFY_NOTIFY_ONDOWNLOAD then 'checked="checked"' else ''#>
+										<p>send a notification when a download finishes ?</p>
+									</span>
+								</label>
+							</div>
+							<div class="field-pair">
+								<label for="ntfy-notify-onsubtitledownload">
+									<span class="component-title">Notify on subtitle download</span>
+									<span class="component-desc">
+										<input type="checkbox" name="ntfy_notify_onsubtitledownload" id="ntfy-notify-onsubtitledownload" #if $sickgear.NTFY_NOTIFY_ONSUBTITLEDOWNLOAD then 'checked="checked"' else ''#>
+										<p>send a notification when subtitles are downloaded ?</p>
+									</span>
+								</label>
+							</div>
+							<div class="field-pair">
+								<label for="ntfy-topic-url">
+									<span class="component-title">ntfy topic URL</span>
+									<span class="component-desc">
+										<input type="text" name="ntfy_topic_url" id="ntfy-topic-url" value="$sickgear.NTFY_TOPIC_URL" class="form-control input-sm input350">
+										<div class="clear-left"><p>the ntfy server's WireGuard address, then a topic name you pick, e.g. <span class="grey-text">http://10.8.0.1/sickgear</span><br>
+										add the port if ntfy is not on port 80, e.g. <span class="grey-text">http://10.8.0.1:8080/sickgear</span><br>
+										in the ntfy app on your phone, subscribe to topic <code>sickgear</code>, with "Use another server" set to <code>http://10.8.0.1</code></p></div>
+									</span>
+								</label>
+							</div>
+							<div class="field-pair">
+								<label for="ntfy-access-token">
+									<span class="component-title">ntfy access token</span>
+									<span class="component-desc">
+										<input type="text" name="ntfy_access_token" id="ntfy-access-token" value="$sickgear.NTFY_ACCESS_TOKEN" class="form-control input-sm input350">
+										<div class="clear-left"><p>needed when your ntfy server asks for a login. On the ntfy server run:<br>
+										<code>ntfy user add sgbot</code><br>
+										<code>ntfy access sgbot sickgear write-only</code><br>
+										<code>ntfy token add sgbot</code><br>
+										then paste the token it prints, it starts <code>tk_</code></p></div>
+									</span>
+								</label>
+							</div>
+							<div class="field-pair">
+								<label for="ntfy-send-image">
+									<span class="component-title">Send with image</span>
+									<span class="component-desc">
+										<input type="checkbox" name="ntfy_send_image" id="ntfy-send-image" #if $sickgear.NTFY_SEND_IMAGE then 'checked="checked"' else ''#>
+										<p>send the show banner with each notification, it is kept on your ntfy server and not sent anywhere else</p>
+										<div class="clear-left"><p>for images, add to the ntfy server's <code>server.yml</code>, then restart it:<br>
+										<code>base-url: "http://10.8.0.1"</code> (the topic URL without the topic)<br>
+										<code>attachment-cache-dir: "/var/cache/ntfy/attachments"</code><br>
+										without these, notifications still arrive, without the image</p></div>
+									</span>
+								</label>
+							</div>
+							<div class="test-notification" id="test-ntfy-result">Click below to test</div>
+							<input type="button" class="btn" value="Test ntfy" id="test-ntfy">
+							<input type="submit" class="btn config_submitter" value="Save Changes">
+						</div><!-- /content_use-ntfy //-->
+					</fieldset>
+					<div class="clearfix"></div><!-- the description is taller than the group when ntfy is off -->
+				</div><!-- /ntfy component-group //-->
 
 
 				<div class="component-group">

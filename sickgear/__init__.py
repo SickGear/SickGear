@@ -488,6 +488,14 @@ TELEGRAM_QUIET = False
 TELEGRAM_ACCESS_TOKEN = None
 TELEGRAM_CHATID = None
 
+USE_NTFY = False
+NTFY_NOTIFY_ONSNATCH = False
+NTFY_NOTIFY_ONDOWNLOAD = False
+NTFY_NOTIFY_ONSUBTITLEDOWNLOAD = False
+NTFY_TOPIC_URL = None
+NTFY_ACCESS_TOKEN = None
+NTFY_SEND_IMAGE = False
+
 USE_EMAIL = False
 EMAIL_OLD_SUBJECTS = False
 EMAIL_NOTIFY_ONSNATCH = False
@@ -756,6 +764,8 @@ def init_stage_1(console_logging):
         DISCORD_AS_AUTHED, DISCORD_USERNAME, DISCORD_ICON_URL, DISCORD_AS_TTS, DISCORD_ACCESS_TOKEN,\
         USE_TELEGRAM, TELEGRAM_NOTIFY_ONSNATCH, TELEGRAM_NOTIFY_ONDOWNLOAD, TELEGRAM_NOTIFY_ONSUBTITLEDOWNLOAD, \
         TELEGRAM_SEND_IMAGE, TELEGRAM_QUIET, TELEGRAM_ACCESS_TOKEN, TELEGRAM_CHATID, \
+        USE_NTFY, NTFY_NOTIFY_ONSNATCH, NTFY_NOTIFY_ONDOWNLOAD, NTFY_NOTIFY_ONSUBTITLEDOWNLOAD, \
+        NTFY_TOPIC_URL, NTFY_ACCESS_TOKEN, NTFY_SEND_IMAGE, \
         USE_EMAIL, EMAIL_NOTIFY_ONSNATCH, EMAIL_NOTIFY_ONDOWNLOAD, EMAIL_NOTIFY_ONSUBTITLEDOWNLOAD, EMAIL_FROM, \
         EMAIL_HOST, EMAIL_PORT, EMAIL_TLS, EMAIL_USER, EMAIL_PASSWORD, EMAIL_LIST, EMAIL_OLD_SUBJECTS
     # Anime Settings
@@ -1239,6 +1249,14 @@ def init_stage_1(console_logging):
     TELEGRAM_QUIET = bool(check_setting_int(CFG, 'Telegram', 'telegram_quiet', 0))
     TELEGRAM_ACCESS_TOKEN = check_setting_str(CFG, 'Telegram', 'telegram_access_token', '')
     TELEGRAM_CHATID = check_setting_str(CFG, 'Telegram', 'telegram_chatid', '')
+
+    USE_NTFY = bool(check_setting_int(CFG, 'Ntfy', 'use_ntfy', 0))
+    NTFY_NOTIFY_ONSNATCH = bool(check_setting_int(CFG, 'Ntfy', 'ntfy_notify_onsnatch', 0))
+    NTFY_NOTIFY_ONDOWNLOAD = bool(check_setting_int(CFG, 'Ntfy', 'ntfy_notify_ondownload', 0))
+    NTFY_NOTIFY_ONSUBTITLEDOWNLOAD = bool(check_setting_int(CFG, 'Ntfy', 'ntfy_notify_onsubtitledownload', 0))
+    NTFY_TOPIC_URL = check_setting_str(CFG, 'Ntfy', 'ntfy_topic_url', '')
+    NTFY_ACCESS_TOKEN = check_setting_str(CFG, 'Ntfy', 'ntfy_access_token', '')
+    NTFY_SEND_IMAGE = bool(check_setting_int(CFG, 'Ntfy', 'ntfy_send_image', 0))
 
     USE_EMAIL = bool(check_setting_int(CFG, 'Email', 'use_email', 0))
     EMAIL_OLD_SUBJECTS = bool(check_setting_int(CFG, 'Email', 'email_old_subjects',
@@ -2301,6 +2319,12 @@ def _save_config(force=False, **kwargs):
             ('access_token', TELEGRAM_ACCESS_TOKEN),
             ('chatid', TELEGRAM_CHATID),
         ]),
+        ('Ntfy', [
+            ('use_%s', int(USE_NTFY)),
+            ('topic_url', NTFY_TOPIC_URL),
+            ('access_token', NTFY_ACCESS_TOKEN),
+            ('send_image', int(NTFY_SEND_IMAGE)),
+        ]),
         ('Email', [
             ('use_%s', int(USE_EMAIL)),
             ('old_subjects', int(EMAIL_OLD_SUBJECTS)),
@@ -2342,6 +2366,7 @@ def _save_config(force=False, **kwargs):
         ('Slack', SLACK_NOTIFY_ONSNATCH, SLACK_NOTIFY_ONDOWNLOAD, SLACK_NOTIFY_ONSUBTITLEDOWNLOAD),
         ('Discord', DISCORD_NOTIFY_ONSNATCH, DISCORD_NOTIFY_ONDOWNLOAD, DISCORD_NOTIFY_ONSUBTITLEDOWNLOAD),
         ('Telegram', TELEGRAM_NOTIFY_ONSNATCH, TELEGRAM_NOTIFY_ONDOWNLOAD, TELEGRAM_NOTIFY_ONSUBTITLEDOWNLOAD),
+        ('Ntfy', NTFY_NOTIFY_ONSNATCH, NTFY_NOTIFY_ONDOWNLOAD, NTFY_NOTIFY_ONSUBTITLEDOWNLOAD),
         ('Email', EMAIL_NOTIFY_ONSNATCH, EMAIL_NOTIFY_ONDOWNLOAD, EMAIL_NOTIFY_ONSUBTITLEDOWNLOAD),
     ]:
         if any([onsnatch, ondownload, onsubtitledownload]):

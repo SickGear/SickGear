@@ -55,6 +55,7 @@
 * Change a private provider search to wait 90 seconds, not 30, for a slow site to answer
 * Fix the log filter masking a short login value inside other text, e.g. a git commit hash
 * Add to the page foot how long the page took to make and to show, and use the compact foot of the log page on all pages
+* Add ntfy notifications to your own ntfy server, best reached over WireGuard
 
 
 [develop]

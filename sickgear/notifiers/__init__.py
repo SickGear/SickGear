@@ -23,7 +23,7 @@ from exceptions_helper import ex
 # import api_trakt
 from . import emby, kodi, plex, xbmc, \
     nmj, nmjv2, pushbullet, pushover, pytivo, synoindex, synologynotifier, \
-    discord, emailnotify, libnotify, growl, prowl, slack, telegram
+    discord, emailnotify, libnotify, growl, ntfy, prowl, slack, telegram
 from .. import logger
 
 # the queue of shows for a library update is used by media processing and the show queue, each in its own thread
@@ -57,6 +57,7 @@ class NotifierFactory(object):
             SLACK=slack.SlackNotifier,
             DISCORD=discord.DiscordNotifier,
             TELEGRAM=telegram.TelegramNotifier,
+            NTFY=ntfy.NtfyNotifier,
             EMAIL=emailnotify.EmailNotifier,
         )
 

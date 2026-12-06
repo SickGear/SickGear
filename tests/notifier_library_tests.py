@@ -7,7 +7,7 @@ import test_lib as test  # must be before import sickgear
 
 import sickgear
 from sickgear import notifiers
-from sickgear.notifiers import emby, kodi, plex, synoindex
+from sickgear.notifiers import emby, kodi, ntfy, plex, synoindex
 
 
 def show(tvid_prodid, name, location):
@@ -110,6 +110,73 @@ class EmbyHostsTest(unittest.TestCase):
     def test_no_folder_goes_by_id(self):
         calls = self.run_update(['new'], location='')
         self.assertEqual([('Library/Series/Updated', {'post_json': {'TvdbId': '5'}})], calls)
+
+
+class NtfyTest(unittest.TestCase):
+    """ntfy publishes JSON to the server root with the topic in the body"""
+
+    def test_split_topic_url(self):
+        for cur_url, cur_expect in (('https://ntfy.lan/sickgear', ('https://ntfy.lan', 'sickgear')),
+                                    (' https://ntfy.lan:8080/sub/sg/ ', ('https://ntfy.lan:8080/sub', 'sg')),
+                                    ('https://ntfy.lan', ('', 'ntfy.lan')),
+                                    ('sickgear', ('', 'sickgear')),
+                                    ('', ('', ''))):
+            self.assertEqual(cur_expect, ntfy.NtfyNotifier.split_topic_url(cur_url), cur_url)
+
+    @staticmethod
+    def run_test_notify(reply, **kwargs):
+        with mock.patch.object(sickgear.helpers, 'get_url', return_value=reply) as get_url:
+            result = ntfy.NtfyNotifier().test_notify(**kwargs)
+        return result, get_url
+
+    def test_send(self):
+        result, get_url = self.run_test_notify({'id': 'x1'}, topic_url='https://ntfy.lan/sg', access_token='tk_a')
+        self.assertEqual('Success, notification sent.', result)
+        kw = get_url.call_args.kwargs
+        self.assertEqual('https://ntfy.lan/', kw['url'])
+        self.assertEqual({'Authorization': 'Bearer tk_a'}, kw['headers'])
+        self.assertEqual('sg', kw['post_json']['topic'])
+        # the test title already names SickGear
+        self.assertEqual('SickGear notification test', kw['post_json']['title'])
+
+    def test_snatch_title_names_sickgear(self):
+        with mock.patch.object(sickgear.helpers, 'get_url', return_value={'id': 'x1'}) as get_url:
+            n = ntfy.NtfyNotifier()
+            n._testing = True  # use the given topic URL, not the saved setting
+            n._notify('Started download', 'Show - S01E01', topic_url='https://ntfy.lan/sg')
+        self.assertEqual('SickGear: Started download', get_url.call_args.kwargs['post_json']['title'])
+
+    def test_no_token_no_auth_header(self):
+        _, get_url = self.run_test_notify({'id': 'x1'}, topic_url='https://ntfy.lan/sg')
+        self.assertIsNone(get_url.call_args.kwargs['headers'])
+
+    def test_send_image(self):
+        result, get_url = self.run_test_notify(
+            {'id': 'x1'}, topic_url='https://ntfy.lan/sg', access_token='tk_a', send_image=True)
+        self.assertEqual('Success, notification sent.', result)
+        kw = get_url.call_args.kwargs
+        self.assertEqual(('https://ntfy.lan/sg', 'put'), (kw['url'], kw['use_method']))
+        self.assertEqual('SickGear notification test', kw['params']['title'])
+        self.assertTrue(kw['data'].startswith(b'\xff\xd8'))  # the default banner jpeg
+        self.assertNotIn('post_json', kw)
+
+    def test_failures(self):
+        result, get_url = self.run_test_notify(None, topic_url='https://ntfy.lan')
+        get_url.assert_not_called()
+        self.assertIn('topic URL', result)
+        result, _ = self.run_test_notify(None, topic_url='https://ntfy.lan/sg')
+        self.assertIn('can reach the ntfy server', result)
+        # a bad token fails both the image upload and the text fallback
+        result, get_url = self.run_test_notify(None, topic_url='https://ntfy.lan/sg', send_image=True)
+        self.assertEqual(2, get_url.call_count)
+        self.assertIn('can reach the ntfy server', result)
+
+    def test_image_refused_sends_text(self):
+        with mock.patch.object(sickgear.helpers, 'get_url', side_effect=[None, {'id': 'x1'}]) as get_url:
+            result = ntfy.NtfyNotifier().test_notify(topic_url='https://ntfy.lan/sg', send_image=True)
+        self.assertEqual('Success, notification sent without image, the server does not allow attachments.', result)
+        self.assertEqual('put', get_url.call_args_list[0].kwargs['use_method'])
+        self.assertIn('post_json', get_url.call_args_list[1].kwargs)
 
 
 if '__main__' == __name__:
