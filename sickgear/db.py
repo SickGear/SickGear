@@ -478,7 +478,7 @@ class DBSanityCheck(object):
 
 
 def upgrade_database(connection, schema):
-    logger.log('Checking database structure...', logger.MESSAGE)
+    logger.log(f'Checking database structure of {os.path.basename(connection.filename)}...', logger.MESSAGE)
     connection.is_upgrading = False
     connection.new_db = 0 == connection.check_db_version()
     checks = _process_upgrade(connection, schema)
