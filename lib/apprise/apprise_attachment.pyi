@@ -1,12 +1,14 @@
 from .asset import AppriseAsset as AppriseAsset
 from .attachment.base import AttachBase as AttachBase
 from .common import ContentLocation as ContentLocation
+from .exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from .logger import logger as logger
 from .manager_attachment import AttachmentManager as AttachmentManager
 from .url import URLBase as URLBase
+from .utils.cwe312 import cwe312_loggable as cwe312_loggable
 from .utils.parse import GET_SCHEMA_RE as GET_SCHEMA_RE
 from _typeshed import Incomplete
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence, Set as AbstractSet
 from typing import Any
 
 A_MGR: Incomplete
@@ -17,7 +19,7 @@ class AppriseAttachment:
     cache: Incomplete
     asset: Incomplete
     location: Incomplete
-    def __init__(self, paths: str | list[str | AttachBase | AppriseAttachment] | None = None, asset: AppriseAsset | None = None, cache: bool | int = True, location: str | ContentLocation | None = None, **kwargs: Any) -> None:
+    def __init__(self, paths: str | AttachBase | Sequence[str | AttachBase | AppriseAttachment] | AbstractSet[str | AttachBase | AppriseAttachment] | None = None, asset: AppriseAsset | None = None, cache: bool | int = True, location: str | ContentLocation | None = None, **kwargs: Any) -> None:
         """Loads all of the paths/urls specified (if any).
 
         The path can either be a single string identifying one explicit
@@ -56,7 +58,7 @@ class AppriseAttachment:
         The location field is also a global option that can be set when
         initializing the Apprise object.
         """
-    def add(self, attachments: str | AttachBase | AppriseAttachment | list[str | AttachBase | AppriseAttachment], asset: AppriseAsset | None = None, cache: bool | int | None = None) -> bool:
+    def add(self, attachments: str | AttachBase | AppriseAttachment | Sequence[str | AttachBase | AppriseAttachment] | AbstractSet[str | AttachBase | AppriseAttachment], asset: AppriseAsset | None = None, cache: bool | int | None = None) -> bool:
         """Adds one or more attachments into our list.
 
         By default we cache our responses so that subsiquent calls does not

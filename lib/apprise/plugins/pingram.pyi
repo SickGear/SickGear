@@ -1,6 +1,7 @@
 from ..common import NotifyFormat as NotifyFormat, NotifyImageSize as NotifyImageSize, NotifyType as NotifyType
 from ..conversion import convert_between as convert_between
-from ..utils.parse import is_email as is_email, is_phone_no as is_phone_no, parse_emails as parse_emails, parse_list as parse_list, validate_regex as validate_regex
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import is_email as is_email, is_phone_no as is_phone_no, parse_choice as parse_choice, parse_emails as parse_emails, parse_list as parse_list, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
 from collections.abc import Generator
@@ -41,6 +42,7 @@ class NotifyPingram(NotifyBase):
     service_url: str
     secure_protocol: str
     setup_url: str
+    notify_format: Incomplete
     default_message_type: str
     request_rate_per_sec: float
     image_size: Incomplete
@@ -76,9 +78,14 @@ class NotifyPingram(NotifyBase):
     def __len__(self) -> int:
         """Returns the number of targets associated with this
         notification."""
-    def gen_payload(self, body, title: str = '', notify_type=..., **kwargs) -> Generator[Incomplete]:
-        """Generates our Pingram payload."""
-    def send(self, body, title: str = '', notify_type=..., **kwargs):
+    def gen_payload(self, body, title: str = '', notify_type=..., body_format=None, **kwargs) -> Generator[Incomplete]:
+        """Generate one or more Pingram payloads.
+
+        ``body_format`` carries the caller's original source format so
+        this helper can resolve whether the already-prepared body should
+        be treated as the HTML original or the text original.
+        """
+    def send(self, body, title: str = '', notify_type=..., body_format=None, **kwargs):
         """Perform Pingram Notification."""
     @staticmethod
     def parse_url(url):

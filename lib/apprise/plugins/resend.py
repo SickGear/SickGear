@@ -39,7 +39,6 @@
 # Simple API Reference:
 #  - https://resend.com/onboarding
 
-from email.utils import formataddr
 from json import dumps
 import logging
 
@@ -47,8 +46,9 @@ import requests
 
 from .. import exception
 from ..common import NotifyFormat, NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
-from ..utils.parse import is_email, parse_emails, validate_regex
+from ..utils.parse import formataddr, is_email, parse_emails, validate_regex
 from ..utils.sanitize import sanitize_payload
 from .base import NotifyBase
 
@@ -112,12 +112,12 @@ class NotifyResend(NotifyBase):
             },
             "from_addr": {
                 "name": _("Source Email"),
-                "type": "string",
+                "type": "email",
                 "required": True,
             },
             "target_email": {
                 "name": _("Target Email"),
-                "type": "string",
+                "type": "email",
                 "map_to": "targets",
             },
             "targets": {
@@ -185,10 +185,13 @@ class NotifyResend(NotifyBase):
         if not self.apikey:
             msg = f"An invalid Resend API Key ({apikey}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Acquire Targets (To Emails)
         self.targets = []
+
+        # Recipients that are not valid email addresses, kept for url()
+        self.invalid_targets = []
 
         # Acquire Carbon Copies
         self.cc = set()
@@ -207,7 +210,7 @@ class NotifyResend(NotifyBase):
             # Invalid from
             msg = "Invalid ~From~ email specified: {}".format(from_addr)
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # initialize our from address
         self.from_addr = (
@@ -231,8 +234,10 @@ class NotifyResend(NotifyBase):
                     continue
 
                 self.logger.warning(
-                    f"Dropped invalid email ({recipient}) specified.",
+                    "Dropped invalid email (%s) specified.", recipient
                 )
+                self.invalid_targets.append(recipient)
+
         else:
             # If our target email list is empty we want to add ourselves to it
             self.targets.append(self.from_addr[1])
@@ -306,10 +311,8 @@ class NotifyResend(NotifyBase):
                 [
                     formataddr(
                         (self.names.get(e, False), e),
-                        # Swap comma for its escaped url code (if
-                        # detected) since we use it as a delimiter
                         charset="utf-8",
-                    ).replace(",", "%2C")
+                    )
                     for e in self.cc
                 ]
             )
@@ -324,17 +327,15 @@ class NotifyResend(NotifyBase):
                 [
                     formataddr(
                         (self.names.get(e, False), e),
-                        # Swap comma for its escaped url code (if
-                        # detected) since we use it as a delimiter
                         charset="utf-8",
-                    ).replace(",", "%2C")
+                    )
                     for e in self.reply_to
                 ]
             )
 
         # a simple boolean check as to whether we display our target emails
         # or not
-        has_targets = not (
+        has_targets = self.invalid_targets or not (
             len(self.targets) == 1 and self.targets[0] == self.from_addr[1]
         )
 
@@ -352,6 +353,13 @@ class NotifyResend(NotifyBase):
                 if not has_targets
                 else "/".join(
                     [NotifyResend.quote(x, safe="@") for x in self.targets]
+                    # Recipients that were dropped are written back too, so
+                    # the URL still reads as having recipients rather than
+                    # falling back to the sender's own address
+                    + [
+                        NotifyResend.quote(x, safe="")
+                        for x in self.invalid_targets
+                    ]
                 )
             ),
             params=NotifyResend.urlencode(params),
@@ -359,7 +367,9 @@ class NotifyResend(NotifyBase):
 
     def __len__(self):
         """Returns the number of targets associated with this notification."""
-        return len(self.targets)
+        # Always at least one, so a loaded plugin never reads as empty
+        targets = len(self.targets)
+        return targets if targets > 0 else 1
 
     def send(
         self,
@@ -445,6 +455,11 @@ class NotifyResend(NotifyBase):
         targets = list(self.targets)
         while len(targets) > 0:
             target = targets.pop(0)
+
+            # Skip a target that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(target):
+                continue
 
             # Create a copy of our template
             payload = payload_.copy()
@@ -551,6 +566,9 @@ class NotifyResend(NotifyBase):
                 has_error = True
                 continue
 
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
+
         return not has_error
 
     @staticmethod
@@ -620,11 +638,11 @@ class NotifyResend(NotifyBase):
 
         # Handle Carbon Copy Addresses
         if "cc" in results["qsd"] and len(results["qsd"]["cc"]):
-            results["cc"] = NotifyResend.parse_list(results["qsd"]["cc"])
+            results["cc"] = results["qsd"]["cc"]
 
         # Handle Blind Carbon Copy Addresses
         if "bcc" in results["qsd"] and len(results["qsd"]["bcc"]):
-            results["bcc"] = NotifyResend.parse_list(results["qsd"]["bcc"])
+            results["bcc"] = results["qsd"]["bcc"]
 
         # Handle Reply To Addresses
         if "reply" in results["qsd"] and len(results["qsd"]["reply"]):

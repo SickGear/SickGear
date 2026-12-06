@@ -67,6 +67,7 @@ import requests
 from .. import exception
 from ..common import NotifyFormat, NotifyType
 from ..conversion import convert_between
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..utils.parse import is_email, parse_list, validate_regex
 from ..utils.sanitize import sanitize_payload
@@ -99,8 +100,9 @@ class NotifyMailerSend(NotifyBase):
     # The MailerSend Email API endpoint
     notify_url = "https://api.mailersend.com/v1/email"
 
-    # Default to HTML notifications
-    notify_format = NotifyFormat.HTML
+    # MailerSend can accept either HTML or plain text as the main
+    # message body. HTML remains the default.
+    notify_format = (NotifyFormat.HTML, NotifyFormat.TEXT)
 
     # Support attachments
     attachment_support = True
@@ -131,12 +133,12 @@ class NotifyMailerSend(NotifyBase):
             },
             "from_email": {
                 "name": _("Source Email"),
-                "type": "string",
+                "type": "email",
                 "required": True,
             },
             "target_email": {
                 "name": _("Target Email"),
-                "type": "string",
+                "type": "email",
                 "map_to": "targets",
             },
             "targets": {
@@ -189,14 +191,14 @@ class NotifyMailerSend(NotifyBase):
         if not self.apikey:
             msg = f"An invalid MailerSend API Key ({apikey}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Validate and store the From Email
         result = is_email(from_email)
         if not result:
             msg = f"Invalid MailerSend From email specified: {from_email}"
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Store the verified from address
         self.from_email = result["full_email"]
@@ -211,12 +213,15 @@ class NotifyMailerSend(NotifyBase):
                     f" ({reply_to}) was specified."
                 )
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
 
             self.reply_to = result["full_email"]
 
         # Acquire Targets (To Emails)
         self.targets = []
+
+        # Recipients that are not valid email addresses, kept for url()
+        self.invalid_targets = []
 
         # Acquire Carbon Copies
         self.cc = set()
@@ -224,9 +229,13 @@ class NotifyMailerSend(NotifyBase):
         # Acquire Blind Carbon Copies
         self.bcc = set()
 
+        # Text holding only separators (such as ;) names nobody, and counts
+        # the same as giving no recipients at all
+        recipients = parse_list(targets)
+
         # Validate recipients (to:) and drop bad ones
-        if targets:
-            for recipient in parse_list(targets):
+        if recipients:
+            for recipient in recipients:
                 result = is_email(recipient)
                 if result:
                     self.targets.append(result["full_email"])
@@ -236,6 +245,7 @@ class NotifyMailerSend(NotifyBase):
                     "Dropped invalid MailerSend email (%s) specified.",
                     recipient,
                 )
+                self.invalid_targets.append(recipient)
 
         else:
             # Use the sender as the default recipient
@@ -298,7 +308,7 @@ class NotifyMailerSend(NotifyBase):
 
         # A simple boolean check as to whether we display our target
         # emails or not
-        has_targets = not (
+        has_targets = self.invalid_targets or not (
             len(self.targets) == 1 and self.targets[0] == self.from_email
         )
 
@@ -313,6 +323,13 @@ class NotifyMailerSend(NotifyBase):
                 if not has_targets
                 else "/".join(
                     [NotifyMailerSend.quote(x, safe="@") for x in self.targets]
+                    # Recipients that were dropped are written back too, so
+                    # the URL still reads as having recipients rather than
+                    # falling back to the sender's own address
+                    + [
+                        NotifyMailerSend.quote(x, safe="")
+                        for x in self.invalid_targets
+                    ]
                 )
             ),
             params=NotifyMailerSend.urlencode(params),
@@ -329,6 +346,7 @@ class NotifyMailerSend(NotifyBase):
         title="",
         notify_type=NotifyType.INFO,
         attach=None,
+        body_format=None,
         **kwargs,
     ):
         """Perform MailerSend Notification."""
@@ -348,8 +366,10 @@ class NotifyMailerSend(NotifyBase):
             "Authorization": "Bearer {}".format(self.apikey),
         }
 
-        # Determine whether the body is HTML or plain text
-        use_html = self.notify_format == NotifyFormat.HTML
+        # Resolve the requested delivery representation for this send.
+        # MailerSend accepts both html and text fields, so the resolved
+        # format decides which field receives the original body.
+        use_html = self.resolve_format(body_format) == NotifyFormat.HTML
 
         # Build a base payload template reused per recipient
         payload_ = {
@@ -361,7 +381,8 @@ class NotifyMailerSend(NotifyBase):
             "subject": title if title else self.default_empty_subject,
         }
 
-        # Assign body fields; provide both html and text
+        # Assign both body fields so MailerSend has an HTML part and a
+        # plain-text alternative regardless of the selected source.
         if use_html:
             payload_["html"] = body
             payload_["text"] = convert_between(
@@ -427,6 +448,11 @@ class NotifyMailerSend(NotifyBase):
         targets = list(self.targets)
         while len(targets) > 0:
             target = targets.pop(0)
+
+            # Skip a target that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(target):
+                continue
 
             # Build a fresh copy of the payload for this recipient
             payload = payload_.copy()
@@ -515,6 +541,9 @@ class NotifyMailerSend(NotifyBase):
                 # Mark our failure
                 has_error = True
                 continue
+
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
 
         return not has_error
 

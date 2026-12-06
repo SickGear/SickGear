@@ -38,8 +38,8 @@ class SocketTransport:
     _wfile: Incomplete
     _is_tls: bool
     _had_io: bool
-    local_addr: tuple[str, int] | None
-    remote_addr: tuple[str, int] | None
+    local_addr: tuple | None
+    remote_addr: tuple | None
     def __init__(self, host: str, port: int, bind_addr: str | None = None, bind_port: int | None = None, secure: bool = False, verify: bool = True, timeout: TimeoutType = 10.0, retries: int = 0) -> None: ...
     @staticmethod
     def _coerce_timeout(timeout: TimeoutType) -> tuple[float | None, float | None]:
@@ -71,8 +71,13 @@ class SocketTransport:
         """
     def _build_ssl_context(self) -> ssl.SSLContext:
         """Build SSL context using certifi bundle when verify=True."""
-    def start_tls(self) -> None:
-        """Upgrade an existing TCP connection to TLS."""
+    def start_tls(self, deadline: float | None = None) -> None:
+        """
+        Upgrade an existing TCP connection to TLS.
+
+        - deadline: a time.monotonic() value the handshake must finish by;
+          when not set, the handshake gets the full connect timeout
+        """
     def _attempt_reconnect(self, retries: int, action: str, exc: Exception) -> bool:
         '''
         Attempt to reconnect and allow the caller to retry.

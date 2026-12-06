@@ -1,4 +1,5 @@
 from ..common import NotifyFormat as NotifyFormat, NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import is_email as is_email, parse_list as parse_list
 from .base import NotifyBase as NotifyBase
@@ -22,9 +23,9 @@ class NotifyTwist(NotifyBase):
     templates: Incomplete
     template_tokens: Incomplete
     template_args: Incomplete
+    token: Incomplete
     channels: Incomplete
     channel_ids: Incomplete
-    token: Incomplete
     default_workspace: Incomplete
     _cached_workspaces: Incomplete
     _cached_channels: Incomplete

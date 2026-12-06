@@ -35,6 +35,7 @@ import contextlib
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..url import PrivacyMode
 from ..utils.parse import is_phone_no, parse_phone_no, validate_regex
@@ -155,7 +156,7 @@ class NotifyVonage(NotifyBase):
         if not self.apikey:
             msg = f"An invalid Vonage API Key ({apikey}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # API Secret (associated with project)
         self.secret = validate_regex(
@@ -164,7 +165,7 @@ class NotifyVonage(NotifyBase):
         if not self.secret:
             msg = f"An invalid Vonage API Secret ({secret}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Set our Time to Live Flag
         self.ttl = self.template_args["ttl"]["default"]
@@ -178,7 +179,7 @@ class NotifyVonage(NotifyBase):
         ):
             msg = f"The Vonage TTL specified ({self.ttl}) is out of range."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # The Source Phone #
         self.source = source
@@ -189,13 +190,16 @@ class NotifyVonage(NotifyBase):
                 f"The Account (From) Phone # specified ({source}) is invalid."
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Store our parsed value
         self.source = result["full"]
 
         # Parse our targets
         self.targets = []
+
+        # Keep refused phone numbers so url() can write them back
+        self.invalid_targets = []
 
         for target in parse_phone_no(targets):
             # Validate targets and drop bad ones:
@@ -204,6 +208,7 @@ class NotifyVonage(NotifyBase):
                 self.logger.warning(
                     f"Dropped invalid phone # ({target}) specified.",
                 )
+                self.invalid_targets.append(target)
                 continue
 
             # store valid phone number
@@ -213,6 +218,12 @@ class NotifyVonage(NotifyBase):
 
     def send(self, body, title="", notify_type=NotifyType.INFO, **kwargs):
         """Perform Vonage Notification."""
+
+        # We only message ourselves when no phone numbers were given.
+        # If every number given was refused, there is nobody to notify
+        if not self.targets and self.invalid_targets:
+            self.logger.warning("There are no valid Vonage targets to notify.")
+            return False
 
         # error tracking (used for function return)
         has_error = False
@@ -244,6 +255,11 @@ class NotifyVonage(NotifyBase):
         while len(targets):
             # Get our target to notify
             target = targets.pop(0)
+
+            # Skip a target that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(target):
+                continue
 
             # Prepare our user
             payload["to"] = target
@@ -306,6 +322,9 @@ class NotifyVonage(NotifyBase):
                 has_error = True
                 continue
 
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
+
         return not has_error
 
     @property
@@ -328,6 +347,10 @@ class NotifyVonage(NotifyBase):
         # Extend our parameters
         params.update(self.url_parameters(privacy=privacy, *args, **kwargs))
 
+        # Refused phone numbers are written back after the valid ones
+        # so that loading this URL again still has nobody to notify
+        targets = self.targets + self.invalid_targets
+
         return "{schema}://{key}:{secret}@{source}/{targets}/?{params}".format(
             schema=self.secure_protocol[0],
             key=self.pprint(self.apikey, privacy, safe=""),
@@ -336,7 +359,7 @@ class NotifyVonage(NotifyBase):
             ),
             source=NotifyVonage.quote(self.source, safe=""),
             targets="/".join(
-                [NotifyVonage.quote(x, safe="") for x in self.targets]
+                [NotifyVonage.quote(x, safe="") for x in targets]
             ),
             params=NotifyVonage.urlencode(params),
         )

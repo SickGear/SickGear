@@ -31,8 +31,13 @@ import re
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
-from ..utils.parse import URL_PATH_SAFE_CHARS, validate_regex
+from ..utils.parse import (
+    URL_ENCODED_PATH_SAFE_CHARS,
+    parse_choice,
+    validate_regex,
+)
 from .base import NotifyBase
 
 # Used to break path apart into list of targets
@@ -147,7 +152,7 @@ class NotifyParsePlatform(NotifyBase):
                 f"({app_id}) was specified."
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Master Key
         self.master_key = validate_regex(master_key)
@@ -157,20 +162,20 @@ class NotifyParsePlatform(NotifyBase):
                 f"({master_key}) was specified."
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Initialize Devices Array
         self.devices = []
 
         if device:
-            self.device = device.lower()
-            if device not in PARSE_PLATFORM_DEVICES:
+            self.device = parse_choice(device, PARSE_PLATFORM_DEVICES)
+            if not self.device:
                 msg = (
                     "An invalid Parse Platform device "
                     f"({device}) was specified."
                 )
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
         else:
             self.device = self.template_args["device"]["default"]
 
@@ -182,7 +187,7 @@ class NotifyParsePlatform(NotifyBase):
             ]
         else:
             # Store our device
-            self.devices.append(device)
+            self.devices.append(self.device)
 
         return
 
@@ -315,7 +320,7 @@ class NotifyParsePlatform(NotifyBase):
                     else f":{self.port}"
                 ),
                 fullpath=NotifyParsePlatform.quote(
-                    self.fullpath, safe=URL_PATH_SAFE_CHARS
+                    self.fullpath, safe=URL_ENCODED_PATH_SAFE_CHARS
                 ),
                 params=NotifyParsePlatform.urlencode(params),
             )

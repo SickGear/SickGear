@@ -1,9 +1,10 @@
 from ..common import ConfigFormat as ConfigFormat, ContentIncludeMode as ContentIncludeMode
-from ..url import PrivacyMode as PrivacyMode
-from ..utils.parse import URL_PATH_SAFE_CHARS as URL_PATH_SAFE_CHARS
+from ..utils.http import read_bounded_response as read_bounded_response
+from ..utils.parse import URL_ENCODED_PATH_SAFE_CHARS as URL_ENCODED_PATH_SAFE_CHARS
 from .base import ConfigBase as ConfigBase
 from _typeshed import Incomplete
 
+MIME_IS_YAML: Incomplete
 MIME_IS_TEXT: Incomplete
 
 class ConfigHTTP(ConfigBase):

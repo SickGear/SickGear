@@ -57,6 +57,7 @@ import requests
 
 from .. import exception
 from ..common import NotifyFormat, NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..utils.parse import is_email, parse_emails, validate_regex
 from ..utils.sanitize import sanitize_payload
@@ -121,12 +122,12 @@ class NotifyPostmark(NotifyBase):
             },
             "from_email": {
                 "name": _("Source Email"),
-                "type": "string",
+                "type": "email",
                 "required": True,
             },
             "target_email": {
                 "name": _("Target Email"),
-                "type": "string",
+                "type": "email",
                 "map_to": "targets",
             },
             "targets": {
@@ -183,7 +184,7 @@ class NotifyPostmark(NotifyBase):
         if not self.apikey:
             msg = f"An invalid Postmark API Key ({apikey}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Validate our from email address
         result = is_email(from_email)
@@ -192,7 +193,7 @@ class NotifyPostmark(NotifyBase):
                 f"An invalid Postmark From email ({from_email}) was specified."
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Store our from address as a (name, email) tuple
         self.from_addr = (
@@ -210,6 +211,9 @@ class NotifyPostmark(NotifyBase):
         # Acquire Targets (To Emails)
         self.targets = []
 
+        # Recipients that are not valid email addresses, kept for url()
+        self.invalid_targets = []
+
         # Acquire Carbon Copies
         self.cc = set()
 
@@ -219,9 +223,13 @@ class NotifyPostmark(NotifyBase):
         # Acquire Reply-To addresses
         self.reply_to = set()
 
+        # Text holding only separators (such as ;) names nobody, and counts
+        # the same as giving no recipients at all
+        recipients = parse_emails(targets)
+
         # Validate recipients (to:) and drop bad ones:
-        if targets:
-            for recipient in parse_emails(targets):
+        if recipients:
+            for recipient in recipients:
                 result = is_email(recipient)
                 if result:
                     self.targets.append(result["full_email"])
@@ -232,9 +240,10 @@ class NotifyPostmark(NotifyBase):
                     continue
 
                 self.logger.warning(
-                    "Dropped invalid Postmark To email "
-                    f"({recipient}) specified.",
+                    "Dropped invalid Postmark To email (%s) specified.",
+                    recipient,
                 )
+                self.invalid_targets.append(recipient)
 
         else:
             # Default to the from address when no targets are specified
@@ -312,7 +321,7 @@ class NotifyPostmark(NotifyBase):
                     formataddr(
                         (self.names.get(e, False), e),
                         charset="utf-8",
-                    ).replace(",", "%2C")
+                    )
                     for e in self.cc
                 ]
             )
@@ -328,13 +337,13 @@ class NotifyPostmark(NotifyBase):
                     formataddr(
                         (self.names.get(e, False), e),
                         charset="utf-8",
-                    ).replace(",", "%2C")
+                    )
                     for e in self.reply_to
                 ]
             )
 
         # Determine whether to display target emails in the URL
-        has_targets = not (
+        has_targets = self.invalid_targets or not (
             len(self.targets) == 1 and self.targets[0] == self.from_addr[1]
         )
 
@@ -348,6 +357,13 @@ class NotifyPostmark(NotifyBase):
                 if not has_targets
                 else "/".join(
                     [NotifyPostmark.quote(x, safe="@") for x in self.targets]
+                    # Recipients that were dropped are written back too, so
+                    # the URL still reads as having recipients rather than
+                    # falling back to the sender's own address
+                    + [
+                        NotifyPostmark.quote(x, safe="")
+                        for x in self.invalid_targets
+                    ]
                 )
             ),
             params=NotifyPostmark.urlencode(params),
@@ -448,6 +464,11 @@ class NotifyPostmark(NotifyBase):
         targets = list(self.targets)
         while len(targets) > 0:
             target = targets.pop(0)
+
+            # Skip a target that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(target):
+                continue
 
             # Create a per-target copy of our base payload
             payload = payload_.copy()
@@ -554,6 +575,9 @@ class NotifyPostmark(NotifyBase):
                 has_error = True
                 continue
 
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
+
         return not has_error
 
     @staticmethod
@@ -629,11 +653,11 @@ class NotifyPostmark(NotifyBase):
 
         # Handle Carbon Copy Addresses
         if "cc" in results["qsd"] and results["qsd"]["cc"]:
-            results["cc"] = NotifyPostmark.parse_list(results["qsd"]["cc"])
+            results["cc"] = results["qsd"]["cc"]
 
         # Handle Blind Carbon Copy Addresses
         if "bcc" in results["qsd"] and results["qsd"]["bcc"]:
-            results["bcc"] = NotifyPostmark.parse_list(results["qsd"]["bcc"])
+            results["bcc"] = results["qsd"]["bcc"]
 
         # Handle Reply-To Addresses
         if "reply" in results["qsd"] and results["qsd"]["reply"]:

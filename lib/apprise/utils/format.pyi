@@ -3,17 +3,28 @@ from apprise.common import NotifyFormat as NotifyFormat
 
 PUNCTUATION_CHARS: str
 PUNCT_SPLIT_PATTERN: Incomplete
-HTML_ENTITY_LOOKBACK: int
-HTML_ENTITY_LOOKAHEAD: int
+HTML_ENTITY_MAXLEN: Incomplete
+HTML_TAG_STOP_RE: Incomplete
 
-def html_adjust(text: str, window_start: int, split_at: int) -> int:
+def html_tag_end(text: str, start: int, end: int | None = None) -> int:
+    """Return where the tag opened at ``start`` ends, or -1 if unclosed.
+
+    A ``>`` inside a quoted attribute value does not end the tag.
     """
-    Adjust the split point to avoid splitting inside short HTML entities
-    such as '&nbsp;'.
+def html_adjust(text: str, window_start: int, split_at: int) -> int:
+    """Move a split before any HTML entity it would divide.
 
-    If the split falls inside '&...;' within a small window around the
-    boundary, move the split back to '&' so the entire entity is kept
-    in the next chunk.
+    For example, a split inside ``&nbsp;`` moves back to ``&`` so the next
+    chunk receives the complete entity.
+    """
+def html_tag_adjust(text: str, window_start: int, split_at: int, window_end: int | None = None) -> int:
+    """Move a split out of an HTML tag.
+
+    A tag may contain spaces, so a soft split can land inside it:
+      - Move before ``<`` so the tag goes to the next chunk.
+      - If the tag opens the chunk, move after ``>`` when it still fits.
+
+    Returns the adjusted split, or the original one when neither fits.
     """
 def markdown_adjust(text: str, window_start: int, split_at: int) -> int:
     """Move a split left when it cuts a Markdown or Chat link.

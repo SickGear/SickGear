@@ -1,4 +1,5 @@
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import is_call_sign as is_call_sign, parse_bool as parse_bool, parse_call_sign as parse_call_sign, parse_list as parse_list
 from .base import NotifyBase as NotifyBase

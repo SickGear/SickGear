@@ -1,4 +1,5 @@
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
 

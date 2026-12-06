@@ -1,9 +1,12 @@
 from .. import __title__ as __title__, __version__ as __version__
 from ..common import NotifyFormat as NotifyFormat, NotifyType as NotifyType
+from ..conversion import commonmark_decode_backslash_escapes as commonmark_decode_backslash_escapes
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import parse_bool as parse_bool, parse_list as parse_list, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
+from typing import Any
 
 REDDIT_HTTP_ERROR_MAP: Incomplete
 
@@ -65,7 +68,7 @@ class NotifyReddit(NotifyBase):
         """Returns the number of targets associated with this notification."""
     def login(self):
         """A simple wrapper to authenticate with the Reddit Server."""
-    def send(self, body, title: str = '', notify_type=..., **kwargs):
+    def send(self, body: str, title: str = '', notify_type: NotifyType = ..., body_format: NotifyFormat | None = None, body_passthrough: bool = False, **kwargs: Any) -> bool:
         """Perform Reddit Notification."""
     def _fetch(self, url, payload=None):
         """Wrapper to Reddit API requests object."""

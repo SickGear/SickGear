@@ -1,4 +1,5 @@
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..utils.parse import validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
@@ -10,6 +11,7 @@ class NotifyWeComBot(NotifyBase):
     secure_protocol: str
     setup_url: str
     notify_url: str
+    body_maxlen: int
     templates: Incomplete
     title_maxlen: int
     template_tokens: Incomplete

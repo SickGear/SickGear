@@ -1,5 +1,6 @@
 ﻿### 3.38.x (2026-xx-xx xx:xx:00 UTC)
 
+* Update apprise 1.13.1 (cf4da87) to 2.4.0 (9077570)
 * Update Bootstrap 3.3.7 (0b9c4a4) to 3.4.1 (68b0d23)
 * Update Glide.js 3.4.0 to 3.7.1 (03e7f39)
 * Update idna library 3.20 (d55e65e) to 3.21 (44e1000)
