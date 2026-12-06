@@ -2273,6 +2273,12 @@ class Home(MainHandler):
             send_icon=bool(config.checkbox_to_value(send_icon)), access_token=access_token, chatid=chatid, quiet=quiet)
         return json_dumps(r)
 
+    def test_ntfy(self, topic_url=None, access_token=None, send_image=None):
+        self.set_header('Cache-Control', 'max-age=0,no-cache,no-store')
+
+        return notifiers.NotifierFactory().get('NTFY').test_notify(
+            topic_url=topic_url, access_token=access_token, send_image=bool(config.checkbox_to_value(send_image)))
+
     def test_email(self, host=None, port=None, smtp_from=None, use_tls=None, user=None, pwd=None, to=None):
         self.set_header('Cache-Control', 'max-age=0,no-cache,no-store')
 
@@ -10606,6 +10612,8 @@ class ConfigNotifications(Config):
             use_telegram=None, telegram_notify_onsnatch=None, telegram_notify_ondownload=None,
             telegram_notify_onsubtitledownload=None, telegram_access_token=None, telegram_chatid=None,
             telegram_send_image=None, telegram_quiet=None,
+            use_ntfy=None, ntfy_notify_onsnatch=None, ntfy_notify_ondownload=None,
+            ntfy_notify_onsubtitledownload=None, ntfy_topic_url=None, ntfy_access_token=None, ntfy_send_image=None,
             use_email=None, email_notify_onsnatch=None, email_notify_ondownload=None,
             email_notify_onsubtitledownload=None, email_host=None, email_port=25, email_from=None,
             email_tls=None, email_user=None, email_password=None, email_list=None,
@@ -10742,6 +10750,14 @@ class ConfigNotifications(Config):
         sickgear.TELEGRAM_CHATID = telegram_chatid
         sickgear.TELEGRAM_SEND_IMAGE = config.checkbox_to_value(telegram_send_image)
         sickgear.TELEGRAM_QUIET = config.checkbox_to_value(telegram_quiet)
+
+        sickgear.USE_NTFY = config.checkbox_to_value(use_ntfy)
+        sickgear.NTFY_NOTIFY_ONSNATCH = config.checkbox_to_value(ntfy_notify_onsnatch)
+        sickgear.NTFY_NOTIFY_ONDOWNLOAD = config.checkbox_to_value(ntfy_notify_ondownload)
+        sickgear.NTFY_NOTIFY_ONSUBTITLEDOWNLOAD = config.checkbox_to_value(ntfy_notify_onsubtitledownload)
+        sickgear.NTFY_TOPIC_URL = ntfy_topic_url
+        sickgear.NTFY_ACCESS_TOKEN = ntfy_access_token
+        sickgear.NTFY_SEND_IMAGE = config.checkbox_to_value(ntfy_send_image)
 
         sickgear.USE_EMAIL = config.checkbox_to_value(use_email)
         sickgear.EMAIL_NOTIFY_ONSNATCH = config.checkbox_to_value(email_notify_onsnatch)
