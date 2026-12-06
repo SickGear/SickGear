@@ -464,6 +464,16 @@ class GitUpdateManager(UpdateManager):
 
         return ''
 
+    def _upstream_remote(self):
+        """
+        :return: the remote of the upstream branch of the checked out branch, when it is not the git remote setting
+        """
+        output, _, exit_status = self._run_git(
+            ['config', '--get', f'branch.{self._find_installed_branch()}.remote'], fail_ok=True)
+        remote = 0 == exit_status and (output or '').strip()
+        if remote and remote not in ('.', sickgear.GIT_REMOTE):
+            return remote
+
     def _stash_local_edits(self, why):
         # type: (AnyStr) -> bool
         """
@@ -539,6 +549,14 @@ class GitUpdateManager(UpdateManager):
         if 0 != exit_status:
             logger.error(f"Unable to contact git remote {sickgear.GIT_REMOTE}, can't check for update")
             return
+
+        # a branch that tracks another remote is checked against that remote, so fetch it too
+        upstream_remote = self._upstream_remote()
+        if upstream_remote:
+            _, _, exit_status = self._run_git(['fetch', upstream_remote])
+            if 0 != exit_status:
+                logger.error(f"Unable to contact git remote {upstream_remote}, can't check for update")
+                return
 
         if not self._cur_pr_number:
 
@@ -714,7 +732,9 @@ class GitUpdateManager(UpdateManager):
                 if 0 != exit_status and self._stash_local_edits('an update'):
                     _, _, exit_status = self._run_git(['reset', '--keep', '@{upstream}'])
             elif not self._cur_pr_number:
-                _, _, exit_status = self._run_git(['pull', '-f', '--no-rebase', f'{sickgear.GIT_REMOTE}',
+                # pull from the remote the update check used
+                _, _, exit_status = self._run_git(['pull', '-f', '--no-rebase',
+                                                   f'{self._upstream_remote() or sickgear.GIT_REMOTE}',
                                                    f'{self.branch}'])
             else:
                 _, _, exit_status = self._run_git(['pull', '-f', '--no-rebase', f'{sickgear.GIT_REMOTE}',

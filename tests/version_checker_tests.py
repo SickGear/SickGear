@@ -188,5 +188,44 @@ class RewrittenBranchTests(unittest.TestCase):
         self.assertEqual(3, self.gum._num_commits_ahead)
 
 
+class UpstreamRemoteTests(unittest.TestCase):
+    """ a branch that tracks a remote other than the git remote setting is checked and updated from its own remote """
+
+    git = RewrittenBranchTests.git
+    tearDown = RewrittenBranchTests.tearDown
+    update = RewrittenBranchTests.update
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.remote, self.local, other = join(self.tmp, 'remote'), join(self.tmp, 'local'), join(self.tmp, 'other')
+        for cur_repo in (self.remote, other):
+            self.git(self.tmp, 'init', '-q', '-b', 'dev', cur_repo)
+            self.git(cur_repo, 'commit', '-q', '--allow-empty', '-m', '1')
+        self.git(self.tmp, 'clone', '-q', '-b', 'dev', self.remote, self.local)
+        # the git remote setting names a remote that does not have the branch the local one tracks
+        self.git(self.local, 'remote', 'add', 'other', other)
+        self.git(self.remote, 'branch', '-q', '-m', 'test/run')
+        self.git(self.local, 'fetch', '-q', 'origin')
+        self.git(self.local, 'branch', '-q', '-m', 'test/run')
+        self.git(self.local, 'branch', '-q', '-u', 'origin/test/run')
+        # a push to the branch remote that the git remote setting does not fetch
+        self.git(self.remote, 'commit', '-q', '--allow-empty', '-m', '2')
+        self.patches = [mock.patch.object(sg_helpers, 'PROG_DIR', self.local),
+                        mock.patch.multiple(sickgear, PROG_DIR=self.local, GIT_REMOTE='other')]
+        [cur_p.start() for cur_p in self.patches]
+        self.gum = object.__new__(GitUpdateManager)
+        self.gum.__dict__.update(unsafe=False, _git_path='git', branch='test/run', _cur_pr_number=None,
+                                 _rewritten=False, _cur_commit_hash=self.git(self.local, 'rev-parse', 'HEAD'),
+                                 _newest_commit_hash=None, _old_commit_hash=None, _old_branch=None,
+                                 _num_commits_behind=0, _num_commits_ahead=0)
+
+    def test_update_from_upstream_remote(self):
+        self.gum._check_github_for_update()
+        self.assertEqual((1, 0), (self.gum._num_commits_behind, self.gum._num_commits_ahead))
+        self.assertFalse(self.gum._rewritten)
+        self.assertTrue(self.update())
+        self.assertEqual(self.git(self.remote, 'rev-parse', 'HEAD'), self.git(self.local, 'rev-parse', 'HEAD'))
+
+
 if '__main__' == __name__:
     unittest.main()

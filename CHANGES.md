@@ -57,6 +57,7 @@
 * Add to the page foot how long the page took to make and to show, and use the compact foot of the log page on all pages
 * Add ntfy notifications to your own ntfy server, best reached over WireGuard
 * Fix the log saying a thread "has exit" at shutdown, and name the database in each "Checking database structure" line
+* Fix the update of a branch that tracks another remote, fetch and pull from it, not only the git remote setting
 
 
 [develop]
