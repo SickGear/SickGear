@@ -9916,7 +9916,7 @@ class ConfigSearch(Config):
 
         sickgear.NZB_METHOD = nzb_method
         sickgear.TORRENT_METHOD = torrent_method
-        sickgear.USENET_RETENTION = config.to_int(usenet_retention, default=500)
+        sickgear.USENET_RETENTION = config.to_int(usenet_retention, default=5000)
 
         sickgear.IGNORE_WORDS, sickgear.IGNORE_WORDS_REGEX = helpers.split_word_str(ignore_words
                                                                                     if ignore_words else '')

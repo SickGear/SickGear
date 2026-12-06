@@ -611,6 +611,7 @@ class ConfigMigrator(object):
                                 22: 'Change Anonymous redirect',
                                 23: 'Change Anonymous redirect',
                                 24: 'Change Anonymous redirect',
+                                25: 'Change usenet retention 500 to 5000 days',
                                 }
 
     def migrate_config(self):
@@ -1052,3 +1053,9 @@ class ConfigMigrator(object):
 
     def _migrate_v24(self):
         self.deprecate_anon_service()
+
+    @staticmethod
+    def _migrate_v25():
+        # 500 was the old default, a value set by hand stays
+        if 500 == sickgear.USENET_RETENTION:
+            sickgear.USENET_RETENTION = 5000

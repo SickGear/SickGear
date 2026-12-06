@@ -251,7 +251,7 @@ USE_TORRENTS = False
 
 NZB_METHOD = None
 NZB_DIR = None
-USENET_RETENTION = 500
+USENET_RETENTION = 5000
 TORRENT_METHOD = None
 TORRENT_DIR = None
 DOWNLOAD_PROPERS = False
@@ -987,7 +987,7 @@ def init_stage_1(console_logging):
     BACKLOG_NOFULL = bool(check_setting_int(CFG, 'General', 'backlog_nofull', 0))
     SKIP_REMOVED_FILES = check_setting_int(CFG, 'General', 'skip_removed_files', 0)
 
-    USENET_RETENTION = check_setting_int(CFG, 'General', 'usenet_retention', 500)
+    USENET_RETENTION = check_setting_int(CFG, 'General', 'usenet_retention', 5000)
 
     MEDIAPROCESS_INTERVAL = check_setting_int(CFG, 'General', 'mediaprocess_interval', DEFAULT_MEDIAPROCESS_INTERVAL)
     if MEDIAPROCESS_INTERVAL < MIN_MEDIAPROCESS_INTERVAL:
