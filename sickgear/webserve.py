@@ -1091,6 +1091,8 @@ class LogStreamHandler(BaseHandler):
     """
     max_streams = 5  # the log pages that get new entries at once
     open_streams = 0
+    # the thread and message of a start line of SickGear in a log entry
+    rxc_start = re.compile(r'\S+\s+Starting Sick\S* on ')
 
     def on_connection_close(self):
         # a page that is closed frees its place at the next check, not only at the next write
@@ -1123,7 +1125,15 @@ class LogStreamHandler(BaseHandler):
             while not getattr(self, 'page_gone', False):
                 entries, new_offset = EventLogs.read_log_after(offset, min_level)
                 event = ''
-                if entries:
+                at_start = next((n for n, e in enumerate(entries) if self.rxc_start.match(e[1])), None)
+                if None is not at_start:
+                    # a start of SickGear, the lines of the shutdown before it were sent with no marks, they go again
+                    # with the lines after them, as the page would draw them, with the divider and the band
+                    entries = EventLogs.read_log_before(entries[at_start][5], min_level, 200)[0] + entries[at_start:]
+                    last = entries[-1]
+                    data = {'html': EventLogs.blocks_html(entries), 'from': entries[0][5]}
+                    event = 'id: %s\ndata: %s\n\n' % (new_offset, json_dumps(data))
+                elif entries:
                     first = entries[0]
                     data = {'html': ''}
                     # a message that repeats the last one sent adds to its count
