@@ -75,9 +75,17 @@ class RedactingFilter(logging.Filter):
         # a log line made while the secrets are read must not read them again, it uses the last pattern
         cls._expires = time.time() + 5
         try:
+            # the name of a media app is in each line about it, e.g. Kodi in a metadata line, so a login or key that is
+            # such a name is left as is, like the program name below
+            app_names = {_n.lower() for _n in list(sickgear.metadata_provider_dict)
+                         + list(sickgear.notifiers.NotifierFactory().notifiers)}
+        except (BaseException, Exception):
+            app_names = set()
+        try:
             # the program name is in every start line and file path, so a login or key that is the name, or a part of it,
             # would mask the name everywhere and show the pattern of the secret, and hiding it hides nothing
-            auths = [_a for _a in sickgear.GenericProvider.dedupe_auths(True) if _a and _a.lower() not in 'sickgear']
+            auths = [_a for _a in sickgear.GenericProvider.dedupe_auths(True)
+                     if _a and _a.lower() not in 'sickgear' and _a.lower() not in app_names]
         except (BaseException, Exception):
             auths = []
         # retry soon while nothing is loaded yet, otherwise rely on reset() plus a 60s safety net
