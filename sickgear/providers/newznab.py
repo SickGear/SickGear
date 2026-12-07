@@ -16,6 +16,7 @@
 
 import datetime
 import re
+import threading
 import time
 # from collections import OrderedDict
 from io import BytesIO
@@ -40,7 +41,7 @@ from ..scene_exceptions import ReleaseMap
 from ..tv import TVEpisode, TVShow
 from sg_helpers import md5_for_text, try_int
 from exceptions_helper import AuthException, ex, MultipleShowObjectsException
-from _23 import unquote_plus, urlencode
+from _23 import unquote_plus, urlencode, urlparse
 
 # noinspection PyUnreachableCode
 if False:
@@ -147,6 +148,12 @@ class NewznabProvider(generic.NZBProvider):
         self.server_type = try_int(server_type, None) or NewznabConstants.SERVER_DEFAULT
         self._exclude = set()
         self.cat_ids = cat_ids or ''
+        self.hydra_skip_indexers = ''  # NZBHydra 2 only, comma separated indexer names not to search
+        self.hydra_indexer_names = None  # NZBHydra 2 only, the names last fetched, kept until a restart
+        self.hydra_indexer_hosts = ''  # NZBHydra 2 only, saved name=host|name=host of each indexer known so far
+        self._hydra_refreshing = False  # NZBHydra 2 only, True while the daily refresh of its indexers runs
+        # NZBHydra 2 only, searches, the daily refresh and the Fetch button change the hosts in several threads
+        self._hydra_lock = threading.RLock()
         self.search_mode = search_mode or 'eponly'
         self.search_fallback = bool(try_int(search_fallback))
         self.enable_recentsearch = bool(try_int(enable_recentsearch))
@@ -160,6 +167,7 @@ class NewznabProvider(generic.NZBProvider):
         self._no_maxage = False  # True once the provider gives an error about the maxage parameter
         self._limits = 100
         self._last_recent_search = None
+        self._hydra_dates = None  # type: Optional[Dict[AnyStr, datetime.datetime]]
         self._caps_last_updated = datetime.datetime.fromordinal(1)
         self.cache = NewznabCache(self)
         self._noname = f'ni.sbzn'[::-1]
@@ -244,6 +252,12 @@ class NewznabProvider(generic.NZBProvider):
         if self.enabled and not self.should_skip(log_warning=False) and \
                 (not self._caps or (datetime.datetime.now() - self._caps_last_updated) >= datetime.timedelta(days=1)):
             self.get_caps()
+            if NewznabConstants.SERVER_HYDRA2 == self.server_type:
+                # as the caps, once a day, out of the way of a search, one refresh at a time
+                with self._hydra_lock:
+                    start, self._hydra_refreshing = not self._hydra_refreshing, True
+                if start:
+                    threading.Thread(target=self.hydra_refresh, name=f'HYDRA-{self.get_id()}').start()
 
     def _get_caps_data(self):
         xml_caps = None
@@ -261,6 +275,192 @@ class NewznabProvider(generic.NZBProvider):
                 if data:
                     xml_caps = helpers.parse_xml(data)
         return xml_caps
+
+    def get_hydra_indexers(self, force=False, discover_all=True):
+        """
+        NZBHydra 2 has no list of its indexers in caps, its stats name each indexer it searched, from 2000 on
+
+        :param force: fetch again, not the names kept from the last fetch
+        :param discover_all: ask for the host of each indexer with none, else only of each new indexer
+        :return: indexer names, or None with no api key or when Hydra does not answer
+        :rtype: Optional[List[AnyStr]]
+        """
+        if not force and None is not self.hydra_indexer_names:
+            return self.hydra_indexer_names
+        api_key = self.maybe_apikey()
+        if not isinstance(api_key, string_types) or api_key in ('0', ''):
+            return None
+        data = self.get_url(f'{self.url}externalapi/v1/stats?'
+                            + urlencode(dict(apikey=api_key, section='INDEXER_API_ACCESS',
+                                             after='2000-01-01T00:00:00Z', includeDisabled='true')),
+                            parse_json=True, use_failure_counter=False)
+        if not isinstance(data, dict):
+            return None
+        self.hydra_indexer_names = sorted({cur_stat.get('indexerName') for cur_stat in data.get('indexerApiAccessStats')
+                                           or [] if isinstance(cur_stat, dict) and cur_stat.get('indexerName')},
+                                          key=str.lower)
+        hosts = self.hydra_hosts
+        new_names = [cur_name for cur_name in self.hydra_indexer_names if cur_name not in hosts]
+        self._hydra_hosts_update({cur_name: '' for cur_name in new_names})
+        self.hydra_discover_hosts(None if discover_all else new_names)
+        return self.hydra_indexer_names
+
+    @property
+    def hydra_hosts(self):
+        # type: (...) -> Dict[AnyStr, AnyStr]
+        """
+        :return: NZBHydra 2 indexer name to its host, empty until a result of that indexer names it
+        """
+        hosts = {}
+        for cur_pair in (self.hydra_indexer_hosts or '').split('|'):
+            cur_name, _, cur_host = cur_pair.partition('=')
+            if cur_name.strip():
+                hosts[cur_name.strip()] = cur_host.strip()
+        return hosts
+
+    def _hydra_hosts_save(self, hosts):
+        # type: (Dict[AnyStr, AnyStr]) -> None
+        value = '|'.join(f'{cur_name}={cur_host}' for cur_name, cur_host in sorted(hosts.items(),
+                                                                                key=lambda x: x[0].lower()))
+        if value != self.hydra_indexer_hosts:
+            self.hydra_indexer_hosts = value
+            sickgear.save_config()
+
+    def _hydra_hosts_update(self, changes):
+        # type: (Dict[AnyStr, AnyStr]) -> None
+        """
+        add indexers and their hosts to the saved ones, read and saved under a lock, so a change made by another
+        thread meanwhile stays; an empty host does not replace a known one
+
+        :param changes: indexer name to its host, or empty when not known
+        """
+        if not changes:
+            return
+        with self._hydra_lock:
+            hosts = self.hydra_hosts
+            hosts.update({cur_name: cur_host or hosts.get(cur_name, '') for cur_name, cur_host in changes.items()})
+            self._hydra_hosts_save(hosts)
+
+    @staticmethod
+    def _domain(url_or_host):
+        # type: (AnyStr) -> AnyStr
+        """
+        :return: the registered domain of a url or host, e.g. nzbgeek.info for api.nzbgeek.info, domain.com for
+        v2.domain.com, althub.co.za for api.althub.co.za
+        """
+        host = (urlparse(url_or_host).hostname if '//' in url_or_host
+                else url_or_host.split('/')[0].split(':')[0]) or ''
+        labels = host.lower().strip('.').split('.')
+        # a country domain with a second level such as co.za or com.au keeps three labels
+        keep = (2, 3)[2 < len(labels) and 2 == len(labels[-1])
+                      and labels[-2] in ('ac', 'co', 'com', 'edu', 'gov', 'net', 'org')]
+        return '.'.join(labels[-keep:])
+
+    def _local_providers(self, enabled_only=True):
+        # type: (bool) -> List[NewznabProvider]
+        """
+        :param enabled_only: False to take providers that are turned off too
+        :return: the newznab providers here other than NZBHydra 2, the enabled ones unless enabled_only is False
+        """
+        return [cur_provider for cur_provider in sickgear.newznab_providers
+                if cur_provider is not self and (cur_provider.is_enabled() or not enabled_only)
+                and NewznabConstants.SERVER_HYDRA2 != cur_provider.server_type]
+
+    def hydra_local_matches(self, enabled_only=True):
+        # type: (bool) -> Dict[AnyStr, NewznabProvider]
+        """
+        an indexer is searched at one place only, so a search is never sent with two api keys of one user at once
+
+        :param enabled_only: False to take providers that are turned off too, so turning one on takes its indexer
+        :return: NZBHydra 2 indexer name to the local newznab provider of the same host
+        """
+        local = {}
+        for cur_provider in self._local_providers(enabled_only):
+            local.setdefault(self._domain(cur_provider.url), cur_provider)
+        return {cur_name: local[self._domain(cur_host)] for cur_name, cur_host in self.hydra_hosts.items()
+                if cur_host and self._domain(cur_host) in local}
+
+    def hydra_indexers_param(self):
+        # type: (...) -> Optional[AnyStr]
+        """
+        an indexer is left out when it is unticked, when it is an enabled provider here, and while any provider is
+        enabled here, when its host is not known yet; a new indexer is searched once it is known; while no indexer
+        name, or no host of any, is known, e.g. a Hydra new to SickGear, each is searched, so the results name them
+
+        :return: names for the indexers param, empty to search all, None when no indexer is left to search
+        """
+        local_on = bool(self._local_providers())
+        skip = {cur_name.strip() for cur_name in self.hydra_skip_indexers.split(',') if cur_name.strip()}
+        hosts = self.hydra_hosts
+        if not hosts or (not local_on and not skip):
+            return ''
+        local = self.hydra_local_matches()
+        wait = local_on and any(hosts.values())
+        return ','.join(sorted([cur_name for cur_name, cur_host in hosts.items()
+                                if cur_name not in skip and cur_name not in local and (cur_host or not wait)],
+                               key=str.lower)) or None
+
+    def hydra_unknown(self):
+        # type: (...) -> List[AnyStr]
+        """
+        :return: the NZBHydra 2 indexers left out until their host is known, while any provider is enabled here
+        """
+        hosts = self.hydra_hosts
+        return self._local_providers() and any(hosts.values()) and [cur_name for cur_name, cur_host in hosts.items()
+                                                                    if not cur_host] or []
+
+    def hydra_unread(self):
+        # type: (...) -> List[AnyStr]
+        """
+        :return: the NZBHydra 2 indexers with no release date kept from a recent search, its first one reads one page
+        """
+        if not getattr(self, 'enable_recentsearch', False):
+            return []
+        read = self.hydra_read_dates()
+        return [cur_name for cur_name in (self.hydra_indexer_names or self.hydra_hosts) if cur_name not in read]
+
+    def hydra_discover_hosts(self, names=None):
+        # type: (Optional[List[AnyStr]]) -> None
+        """
+        ask NZBHydra 2 for the newest item of each indexer with no known host, one request each with no search terms,
+        its result names the host
+
+        :param names: only these indexers, else each with no known host
+        """
+        api_key = self.maybe_apikey()
+        if not isinstance(api_key, string_types) or api_key in ('0', ''):
+            return
+        hosts = {}
+        for cur_name in [cur_name for cur_name, cur_host in self.hydra_hosts.items()
+                         if not cur_host and (None is names or cur_name in names)]:
+            data = self.get_url(f'{self.url}api?' + urlencode(dict(t='search', limit=1, indexers=cur_name,
+                                                                   apikey=api_key)), use_failure_counter=False)
+            try:
+                items = data and self.cache.parse_and_get_ns(data)[0].findall('channel/item') or []
+            except (BaseException, Exception):
+                items = []
+            for cur_item in items:
+                if cur_name == self._hydra_attr(cur_item, 'hydraIndexerName'):
+                    hosts[cur_name] = self._hydra_attr(cur_item, 'hydraIndexerHost') or ''
+        self._hydra_hosts_update(hosts)
+
+    def hydra_refresh(self):
+        """
+        once a day, the NZBHydra 2 indexer names, the host of each new one, and a log line for each new one; an
+        indexer that found no host is asked again only by a fetch of the config page, the Fetch button or a page load
+        with no names kept
+        """
+        try:
+            known = set(self.hydra_hosts)
+            names = self.get_hydra_indexers(force=True, discover_all=False)
+            if None is not names and known:
+                local, hosts = self.hydra_local_matches(), self.hydra_hosts
+                for cur_name in sorted(set(names) - known, key=str.lower):
+                    where = (cur_name in local and f'searched at {local[cur_name].name} here'
+                             or hosts.get(cur_name) and 'searched there' or 'left out until its host is known')
+                    logger.log(f'{self.name} has a new indexer {cur_name}, {where}')
+        finally:
+            self._hydra_refreshing = False
 
     def _check_excludes(self,
                         cats  # type: Union[Dict, List]
@@ -483,6 +683,10 @@ class NewznabProvider(generic.NZBProvider):
             base_params['season'] = str((ep_obj.season, ep_obj.scene_season)[bool(ep_obj.show_obj.is_scene)])
             ep_detail = 'S%02d%s' % (try_int(base_params['season'], 1), ('*', '')[None is self.support_or])
 
+        # NZBHydra 2 makes one pass, a name search with the season, as the id and other name searches found nothing
+        # more there; each search goes to each indexer NZBHydra 2 searches
+        one_pass = NewznabConstants.SERVER_HYDRA2 == self.server_type
+
         # id search
         params = base_params.copy()
         use_id = False
@@ -491,7 +695,7 @@ class NewznabProvider(generic.NZBProvider):
                 if i in ep_obj.show_obj.ids and 0 < ep_obj.show_obj.ids[i]['id'] and i in self.caps:
                     params[self.caps[i]] = ep_obj.show_obj.ids[i]['id']
                     use_id = True
-            use_id and search_params.append(params)
+            use_id and not one_pass and search_params.append(params)
 
         if None is not self.support_or:
             search_spacer = ' '
@@ -510,8 +714,11 @@ class NewznabProvider(generic.NZBProvider):
             if 'q' in params:
                 params['q'] = f'{cur_exception}{search_spacer}{params["q"]}'
                 search_params.append(params)
+            elif one_pass:
+                params['q'] = cur_exception
+                search_params.append(params)
 
-            if ep_detail:
+            if ep_detail and not one_pass:
                 params = base_params.copy()
                 params['q'] = f'{cur_exception}{search_spacer}{ep_detail}'
                 'season' in params and params.pop('season')
@@ -550,6 +757,10 @@ class NewznabProvider(generic.NZBProvider):
             ep_detail = sickgear.config.naming_ep_type[2] % {
                 'seasonnumber': try_int(base_params['season'], 1), 'episodenumber': try_int(base_params['ep'], 1)}
 
+        # NZBHydra 2 makes one pass, a name search with season and episode, as the id and other name searches found
+        # nothing more there; each search goes to each indexer NZBHydra 2 searches
+        one_pass = NewznabConstants.SERVER_HYDRA2 == self.server_type
+
         # id search
         params = base_params.copy()
         use_id = False
@@ -558,7 +769,7 @@ class NewznabProvider(generic.NZBProvider):
                 if i in ep_obj.show_obj.ids and 0 < ep_obj.show_obj.ids[i]['id'] and i in self.caps:
                     params[self.caps[i]] = ep_obj.show_obj.ids[i]['id']
                     use_id = True
-            use_id and search_params.append(params)
+            use_id and not one_pass and search_params.append(params)
 
         spacer = 'nzbgeek.info' in self.url.lower() and ' ' or '.'
         # query search and exceptions
@@ -571,7 +782,7 @@ class NewznabProvider(generic.NZBProvider):
             params['q'] = cur_exception
             search_params.append(params)
 
-            if ep_detail:
+            if ep_detail and not one_pass:
                 params = base_params.copy()
                 params['q'] = f'{cur_exception}{spacer}{ep_detail}'
                 'season' in params and params.pop('season')
@@ -629,6 +840,96 @@ class NewznabProvider(generic.NZBProvider):
         if 'name_space' in kwargs and 'newznab' in kwargs['name_space']:
             size, uid = self.parse_size_uid(item, kwargs['name_space'])
         return size, uid
+
+    @staticmethod
+    def _hydra_attr(item, name):
+        # type: (etree.Element, AnyStr) -> Optional[AnyStr]
+        """
+        :return: the value of a newznab attr of a NZBHydra 2 item, whatever its name space prefix
+        """
+        for cur_attr in item.iter():
+            if isinstance(cur_attr.tag, string_types) and cur_attr.tag.endswith('attr') \
+                    and name == cur_attr.get('name'):
+                return cur_attr.get('value')
+
+    def item_source(self, item, **kwargs):
+        # type: (etree.Element, Any) -> AnyStr
+        """
+        :return: the NZBHydra 2 indexer that gave the item, else empty
+        """
+        if NewznabConstants.SERVER_HYDRA2 != self.server_type:
+            return ''
+        return self._hydra_attr(item, 'hydraIndexerName') or ''
+
+    def hydra_read_dates(self):
+        # type: (...) -> Dict[AnyStr, datetime.datetime]
+        """
+        an NZBHydra 2 indexer can give its release dates hours off from the others, e.g. its local time marked as UTC,
+        so a recent search keeps the newest date of each indexer, in the clock of that indexer
+
+        :return: the newest release date of each indexer at the last recent search
+        """
+        if None is self._hydra_dates:
+            self._hydra_dates = {}
+            prefix = f'{self.get_id()}::'
+            try:
+                with db.DBConnection('cache.db') as sg_db:
+                    for cur_row in sg_db.select('SELECT name, datetime FROM lastrecentsearch'
+                                                ' WHERE substr(name, 1, ?) = ?', [len(prefix), prefix]) or []:
+                        self._hydra_dates[cur_row['name'][len(prefix):]] = \
+                            SGDatetime.from_timestamp(int(cur_row['datetime']))
+            except (BaseException, Exception):
+                pass
+        return self._hydra_dates
+
+    def hydra_read_dates_save(self, newest):
+        # type: (Dict[AnyStr, datetime.datetime]) -> None
+        """
+        :param newest: the newest release date of each indexer in this recent search
+        """
+        read = self.hydra_read_dates()
+        try:
+            with db.DBConnection('cache.db') as sg_db:
+                sg_db.mass_action([['INSERT OR REPLACE INTO lastrecentsearch (name, datetime) VALUES (?,?)',
+                                    [f'{self.get_id()}::{cur_name}', SGDatetime.timestamp_near(cur_date)]]
+                                   for cur_name, cur_date in newest.items()])
+        except (BaseException, Exception):
+            pass
+        read.update(newest)
+
+    def hydra_page_behind(self, items, read, newest):
+        # type: (List[etree.Element], Dict[AnyStr, datetime.datetime], Dict[AnyStr, datetime.datetime]) -> Dict
+        """
+        each indexer is checked against its own date of the last recent search, an indexer new since then has none
+
+        :param items: a page of a recent search
+        :param read: the newest release date of each indexer at the last recent search
+        :param newest: the newest release date of each indexer in this search, updated here
+        :return: the oldest date on the page of each indexer not yet back to its date of the last recent search, the
+        search stops once there is none
+        """
+        oldest = {}
+        for cur_item in items:
+            name, date = self.item_source(cur_item), self._parse_pub_date(cur_item)
+            if name and date:
+                newest[name] = max(date, newest.get(name, date))
+                oldest[name] = min(date, oldest.get(name, date))
+        return {cur_name: cur_date for cur_name, cur_date in oldest.items()
+                if cur_name in read and read[cur_name] < cur_date}
+
+    def order_items(self, item_list, **kwargs):
+        # type: (List[etree.Element], Any) -> List[etree.Element]
+        """
+        NZBHydra 2 returns one item of each upload it finds at several indexers, picked by indexer priority, then
+        newest; the same order here picks among separate uploads of a release name
+
+        :return: NZBHydra 2 items by indexer priority, then newest first, else as given
+        """
+        if NewznabConstants.SERVER_HYDRA2 != self.server_type:
+            return item_list
+        return sorted(item_list, key=lambda cur_item: (
+            try_int(self._hydra_attr(cur_item, 'hydraIndexerScore'), 0),
+            self._parse_pub_date(cur_item, datetime.datetime.min)), reverse=True)
 
     def get_show(self,
                  item,  # type: etree.Element
@@ -891,6 +1192,19 @@ class NewznabProvider(generic.NZBProvider):
             base_params['attrs'] = ','.join([k for k, v in NewznabConstants.providerToIndexerMapping.items()
                                              if v in self.caps] + ['guid'])
 
+        if NewznabConstants.SERVER_HYDRA2 == self.server_type:
+            indexers = self.hydra_indexers_param()
+            if None is indexers:
+                logger.log(f'{self.name} has no indexer left to search, each is unticked, searched at a provider here,'
+                           f' or waits for its host')
+                return results, n_spaces
+            if indexers:
+                base_params['indexers'] = indexers
+            # each release is listed once per indexer, so a season search sized for one indexer pages through copies;
+            # a recent search reads up to 7 pages, as the releases of 10 minutes of several indexers can need more than
+            # 5, it stops sooner once each indexer is back to its date of the last search
+            max_items = (min(max_items, 400), 600)['Cache' in search_params]
+
         base_params_rss = {'num': self.limits, 'dl': '1'}
         rss_fallback = False
 
@@ -975,8 +1289,16 @@ class NewznabProvider(generic.NZBProvider):
                 # workaround a strange glitch
                 if sum([ord(i) for i in self.get_id()]) in [383] and 5 == 14 - request_params['maxage']:
                     request_params['maxage'] += 1
-                if self._no_maxage:
+                # NZBHydra 2 has its own "Maximum results age" setting, a search sends no usenet retention, a propers
+                # search still sends its few days
+                if self._no_maxage or (NewznabConstants.SERVER_HYDRA2 == self.server_type and 'Propers' != mode):
                     request_params.pop('maxage', None)
+
+                # a recent search at NZBHydra 2 stops by the dates of each indexer, not by the first and last of a page
+                hydra_read = hydra_behind = None
+                hydra_newest = {}
+                if 'Cache' == mode and not use_rss and NewznabConstants.SERVER_HYDRA2 == self.server_type:
+                    hydra_read = self.hydra_read_dates()
 
                 offset = 0
                 batch_count = not 0
@@ -1019,13 +1341,21 @@ class NewznabProvider(generic.NZBProvider):
 
                     i and time.sleep(2.1)
 
+                    hydra_hosts = {}
                     for item in items:
+
+                        # learn the host of each NZBHydra 2 indexer from its results
+                        name = self.item_source(item)
+                        if name:
+                            hydra_hosts[name] = self._hydra_attr(item, 'hydraIndexerHost') or hydra_hosts.get(name, '')
 
                         title, url = self._title_and_url(item)
                         if title and url:
                             results.append(item)
                         else:
                             logger.debug(f'The data returned from {self.name} is incomplete, this result is unusable')
+
+                    self._hydra_hosts_update(hydra_hosts)
 
                     # get total and offset attributes
                     try:
@@ -1049,7 +1379,11 @@ class NewznabProvider(generic.NZBProvider):
                     exit_log = exit_log and not batch_count
 
                     # Cache mode, prevent from doing another search
-                    if 'Cache' == mode:
+                    if None is not hydra_read:
+                        hydra_behind = self.hydra_page_behind(items, hydra_read, hydra_newest)
+                        if not hydra_behind:
+                            break
+                    elif 'Cache' == mode:
                         if items and len(items):
                             if not first_date:
                                 first_date = self._parse_pub_date(items[0])
@@ -1070,6 +1404,20 @@ class NewznabProvider(generic.NZBProvider):
                     items = total - request_params['offset']
                     logger.debug(f'{items} more item{helpers.maybe_plural(items)} to fetch from a batch of up to'
                                  f' {request_params["limit"]} items.')
+
+                if hydra_newest:
+                    if hydra_behind and max_items <= request_params['offset']:
+                        not_read = ', '.join(f'{cur_name} from {hydra_read[cur_name]} to {cur_date}'
+                                             for cur_name, cur_date in sorted(hydra_behind.items()))
+                        logger.warning(f'{self.name} recent search stopped at {request_params["offset"]} items,'
+                                       f' releases posted at {not_read} were not read')
+                    # an indexer with no date yet is read one page, the log says that it is not a fault
+                    new_names = sorted(set(hydra_newest) - set(hydra_read), key=str.lower)
+                    if new_names:
+                        logger.log(f'{self.name} recent search read one page for {", ".join(new_names)}, with no'
+                                   f' release date kept from an earlier search; from the next search on, each indexer'
+                                   f' is read back to its newest release of the search before')
+                    self.hydra_read_dates_save(hydra_newest)
 
                 if 'Cache' == mode and first_date:
                     if self.last_recent_search and last_date and self.last_recent_search < last_date \
@@ -1164,7 +1512,7 @@ class NewznabProvider(generic.NZBProvider):
                 if not search_date or search_date < result_date:
                     show_obj = self.get_show(item, name_space=n_space)
                     search_result = classes.Proper(title, url, result_date, self.show_obj, parsed_show_obj=show_obj,
-                                                   size=result_size, puid=result_uid)
+                                                   size=result_size, puid=result_uid, source=self.item_source(item))
                     results.append(search_result)
 
             time.sleep(0.5)
@@ -1244,12 +1592,18 @@ class NewznabCache(tvcache.TVCache):
             if items:
                 self.clear_cache(note_names=True)
 
-                # parse data
+                # parse data, the log lines of an item of NZBHydra 2 name its indexer, e.g. [Hydra::abNZB]
                 sql_l = []
-                for item in items:
-                    ci = self.parse_item(n_spaces, item)
-                    if None is not ci:
-                        sql_l.append(ci)
+                thread_name = threading.current_thread().name
+                try:
+                    for item in items:
+                        threading.current_thread().name = self.provider.source_thread_name(
+                            thread_name, self.provider.item_source(item))
+                        ci = self.parse_item(n_spaces, item)
+                        if None is not ci:
+                            sql_l.append(ci)
+                finally:
+                    threading.current_thread().name = thread_name
 
                 if sql_l:
                     with self.get_snatch_db() as sg_db:

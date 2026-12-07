@@ -1,4 +1,6 @@
 #import sickgear
+#from html import escape
+#from json_helper import json_dumps
 #from sickgear.clients import get_client_instance
 #from sickgear.providers.generic import GenericProvider
 #from sickgear.providers import thepiratebay
@@ -271,6 +273,19 @@
 								<span class="component-desc">
 									<input type="text" id="${cur_newznab_provider.get_id()}_hash" value="<%= starify(cur_newznab_provider.key) %>" newznab_name="${cur_newznab_provider.get_id()}_hash" class="newznab_key form-control input-sm input350" />
 									<div class="clear-left"><p><code>apikey</code> for API only or <code>i=num&r=key</code> for API + RSS cache fallback</p></div>
+								</span>
+							</label>
+						</div>
+    #end if
+    #if $NewznabConstants.SERVER_HYDRA2 == $getattr($cur_newznab_provider, 'server_type', None)
+						<div class="field-pair">
+							<label for="${cur_newznab_provider.get_id()}_hydra_indexers">
+								<span class="component-title">NZBHydra indexers</span>
+								<span class="component-desc">
+									<input type="text" name="${cur_newznab_provider.get_id()}_hydra_skip_indexers" id="${cur_newznab_provider.get_id()}_hydra_indexers" value="<%= escape(cur_newznab_provider.hydra_skip_indexers) %>" class="form-control input-sm input350" placeholder="(opt: name1,name2)">
+									<input class="btn hydra-indexers-fetch" type="button" value="Fetch" data-provider="${cur_newznab_provider.get_id()}">
+									<div class="clear-left"><p>comma separated NZBHydra indexer names not to search, blank searches all, or Fetch the names to tick; an indexer that is also an enabled provider here is searched here only, one with no known host waits until it is known</p></div>
+									<div class="hydra-indexers-list clear-left" id="${cur_newznab_provider.get_id()}_hydra_indexers_list" data-indexers="<%= '' if not (cur_newznab_provider.hydra_indexer_names or cur_newznab_provider.hydra_hosts) else escape(json_dumps(cur_newznab_provider.hydra_indexer_names or sorted(cur_newznab_provider.hydra_hosts, key=str.lower))) %>" data-local="<%= escape(json_dumps(dict([(cur_name, [cur_p.get_id(), cur_p.name]) for cur_name, cur_p in cur_newznab_provider.hydra_local_matches().items()]))) %>" data-any="<%= escape(json_dumps(dict([(cur_name, [cur_p.get_id(), cur_p.name]) for cur_name, cur_p in cur_newznab_provider.hydra_local_matches(enabled_only=False).items()]))) %>" data-unknown="<%= escape(json_dumps(cur_newznab_provider.hydra_unknown())) %>" data-unread="<%= escape(json_dumps(cur_newznab_provider.hydra_unread())) %>"></div>
 								</span>
 							</label>
 						</div>

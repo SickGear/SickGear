@@ -80,6 +80,12 @@
 * Fix map NZBHydra 2 TV category names of the form 'TV UHD' to SickGear search categories
 * Fix newznab categories to keep category numbers only, a name in them failed each NZBHydra 2 search
 * Change a newznab provider with an API key to send the key with its first caps request
+* Add NZBHydra 2 indexers setting to newznab provider config, tick the indexers to search from names Hydra returns
+* Change NZBHydra 2 to search once by name, season and episode, prefer indexer priority then newest, log the indexer
+* Change NZBHydra 2 searches to send no maxage, Hydra has its own "Maximum results age" setting
+* Add NZBHydra 2 indexers that are also an enabled provider here are searched here only, ticking one moves it
+* Change NZBHydra 2 to find the host of each new indexer and search it once known, unless unticked or searched here
+* Add a note on the provider page and in the log for NZBHydra 2 indexers that wait for their first recent search
 
 
 [develop]

@@ -579,6 +579,7 @@ def _download_propers(proper_list):
             if None is result:
                 continue
             result.name = cur_proper.name
+            result.source = cur_proper.source
             result.quality = cur_proper.quality
             result.version = cur_proper.version
             result.properlevel = cur_proper.proper_level

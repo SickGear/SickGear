@@ -1454,7 +1454,8 @@ def init_stage_1(console_logging):
             ('api_key', ''), ('digest', ''), ('username', ''),
             ('scene_only', False), ('scene_or_contain', ''), ('scene_loose', False), ('scene_loose_active', False),
             ('scene_rej_nuked', False), ('scene_nuked_active', False),
-            ('search_mode', 'eponly'), ('search_fallback', False), ('server_type', NewznabConstants.SERVER_DEFAULT)
+            ('search_mode', 'eponly'), ('search_fallback', False), ('server_type', NewznabConstants.SERVER_DEFAULT),
+            ('hydra_skip_indexers', ''), ('hydra_indexer_hosts', '')
         ]:
             if hasattr(nzb_prov, attr):
                 attr_check = f'{prov_id}_{attr.strip("_")}'
@@ -2165,9 +2166,9 @@ def _save_config(force=False, **kwargs):
             if (value and (attr not in default_not_zero)) or (not value and (attr in default_not_zero)):
                 new_config[src_id_uc][f'{src_id}_{attr}'] = value
 
-        attr = 'scene_or_contain'
-        if getattr(src, attr, None):
-            new_config[src_id_uc][f'{src_id}_{attr}'] = getattr(src, attr, '')
+        for attr in ('scene_or_contain', 'hydra_skip_indexers', 'hydra_indexer_hosts'):
+            if getattr(src, attr, None):
+                new_config[src_id_uc][f'{src_id}_{attr}'] = getattr(src, attr, '')
 
         if not new_config[src_id_uc]:
             del new_config[src_id_uc]
