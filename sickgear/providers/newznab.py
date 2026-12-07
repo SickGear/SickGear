@@ -60,16 +60,16 @@ class NewznabConstants(object):
     CAT_SPORT = -205
     CAT_WEBDL = -206
 
-    catSearchStrings = {r'^(TV\/)?Anime$': CAT_ANIME,
-                        r'^(TV\/)?Sport$': CAT_SPORT,
-                        r'^(TV\/)?SD$': CAT_SD,
+    catSearchStrings = {r'^(TV[\/ ])?Anime$': CAT_ANIME,
+                        r'^(TV[\/ ])?Sport$': CAT_SPORT,
+                        r'^(TV[\/ ])?SD$': CAT_SD,
                         r'^BoxSD$': CAT_SD,
-                        r'^(TV\/)?HD$': CAT_HD,
+                        r'^(TV[\/ ])?HD$': CAT_HD,
                         r'^BoxHD$': CAT_HD,
-                        r'^(TV\/)?UHD$': CAT_UHD,
+                        r'^(TV[\/ ])?UHD$': CAT_UHD,
                         r'^4K$': CAT_UHD,
-                        # r'^(TV\/)?(HEVC|X265)$': CAT_HEVC,
-                        r'^(TV\/)?WEB.?DL$': CAT_WEBDL}
+                        # r'^(TV[\/ ])?(HEVC|X265)$': CAT_HEVC,
+                        r'^(TV[\/ ])?WEB.?DL$': CAT_WEBDL}
 
     providerToIndexerMapping = {'tvdbid': TVINFO_TVDB,
                                 'rageid': TVINFO_TVRAGE,
@@ -352,7 +352,7 @@ class NewznabProvider(generic.NZBProvider):
             if NewznabConstants.SEARCH_SEASON not in caps or not caps.get(NewznabConstants.SEARCH_SEASON):
                 caps[NewznabConstants.SEARCH_SEASON] = 'season'
             if NewznabConstants.SEARCH_EPISODE not in caps or not caps.get(NewznabConstants.SEARCH_EPISODE):
-                caps[NewznabConstants.SEARCH_TEXT] = 'ep'
+                caps[NewznabConstants.SEARCH_EPISODE] = 'ep'
             if TVINFO_TVRAGE not in caps or not caps.get(TVINFO_TVRAGE):
                 caps[TVINFO_TVRAGE] = 'rid'
         if NewznabConstants.SEARCH_TEXT not in caps or not caps.get(NewznabConstants.SEARCH_TEXT):
@@ -376,13 +376,14 @@ class NewznabProvider(generic.NZBProvider):
                                  cats  # type: Union[List, AnyStr]
                                  ):  # type: (...) -> Union[List, AnyStr]
         """
-        Removes automatically mapped categories from the list
+        Removes automatically mapped categories from the list, and from text any part that is not a category number,
+        e.g. a name, that fails the whole search at a provider such as NZBHydra 2
         :param cats:
         :return:
         """
         if isinstance(cats, list):
             return [x for x in cats if x['id'] not in self.excludes]
-        return ','.join(set(cats.split(',')) - self.excludes)
+        return ','.join({cur_cat.strip() for cur_cat in cats.split(',') if cur_cat.strip().isdigit()} - self.excludes)
 
     def _check_auth(self, is_required=None):
         if self.should_skip():

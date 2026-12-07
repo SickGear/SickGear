@@ -76,6 +76,9 @@
 * Change the snatch cache to its own snatch.db, keeping links without the parts a provider repeats, 40% less space
 * Change the Cache page, renamed Snatch Cache, to open on wanted and today's releases, the rest a click away
 * Add to Snatch Cache the reason a search skips a release, with a FAQ link, the pick order and a snatch's rank
+* Fix newznab fallback caps set episode instead of text search when a provider returns no caps
+* Fix map NZBHydra 2 TV category names of the form 'TV UHD' to SickGear search categories
+* Fix newznab categories to keep category numbers only, a name in them failed each NZBHydra 2 search
 
 
 [develop]

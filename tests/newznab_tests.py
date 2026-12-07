@@ -326,7 +326,6 @@ class FakeProviderTests(test.SickbeardTestDBCase):
         for cur_test in caps_test_cases:
             newznab_provider = FakeNewznabProvider('test', 'https://fake.fake/', data_files_dict=cur_test['data_files'])
             newznab_provider.enabled = True
-            # TODO: This test is now failing, this next line returns data that does not match the test data
             newznab_provider.get_caps()
             msg = f'Test case: {cur_test["name"]}'
             self.assertEqual(cur_test['server_type'], newznab_provider.server_type, msg=msg)
@@ -448,6 +447,13 @@ class FakeProviderTests(test.SickbeardTestDBCase):
             provider._search_core({'Cache': [{}]}, needed=needed, base_params=dict(base_params), base_params_rss={})
         self.assertEqual(1, len(urls))
         self.assertEqual(0, warning.call_count)
+
+    def test_cat_ids_numbers_only(self):
+        provider = FakeNewznabProvider('test', 'https://fake.fake/', cat_ids='5030, DogNZB,nzb.su,,5040',
+                                       data_files_dict={})
+        self.assertEqual({'5030', '5040'}, set(provider.cat_ids.split(',')))
+        provider.cat_ids = 'NZBCat'
+        self.assertEqual('', provider.cat_ids)
 
 
 if '__main__' == __name__:
