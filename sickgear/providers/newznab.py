@@ -243,10 +243,12 @@ class NewznabProvider(generic.NZBProvider):
         """
         :rtype: AnyStr
         """
-        if self.server_type not in (NewznabConstants.SERVER_DEFAULT, NewznabConstants.SERVER_SPOTWEB):
-            return 'warning16.png'
+        # out of use, a NZBHydra provider shows its own icon and no warning
+        # if self.server_type not in (NewznabConstants.SERVER_DEFAULT, NewznabConstants.SERVER_SPOTWEB):
+        #     return 'warning16.png'
         return generic.GenericProvider.image_name(
-            self, ('newznab', 'spotweb')[self.server_type == NewznabConstants.SERVER_SPOTWEB])
+            self, {NewznabConstants.SERVER_SPOTWEB: 'spotweb',
+                   NewznabConstants.SERVER_HYDRA2: 'nzbhydra'}.get(self.server_type, 'newznab'))
 
     def check_cap_update(self):
         if self.enabled and not self.should_skip(log_warning=False) and \
