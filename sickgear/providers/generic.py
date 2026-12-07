@@ -2425,7 +2425,7 @@ class TorrentProvider(GenericProvider):
         if not self._last_recent_search:
             try:
                 with db.DBConnection('cache.db') as sg_db:
-                    res = sg_db.select("SELECT 'datetime' FROM 'lastrecentsearch' WHERE 'name'=?",
+                    res = sg_db.select('SELECT datetime FROM lastrecentsearch WHERE name=?',
                                        [self.get_id()])
                     if res:
                         self._last_recent_search = res[0]['datetime']

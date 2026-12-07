@@ -6,10 +6,12 @@ warnings.filterwarnings('ignore', module=r'.*', message=r'.*Python 2\.6.*')
 
 import datetime
 import random
+import re
 import sys
 import test_lib as test
 import unittest
 from os.path import abspath, dirname, isfile, join
+from unittest import mock
 
 sys.path.insert(1, abspath(join(dirname(__file__), '..')))
 sys.path.insert(1, abspath(join(dirname(__file__), '..', 'lib')))
@@ -356,6 +358,54 @@ class FakeProviderTests(test.SickbeardTestDBCase):
         provider._search_core({'Cache': [{}]}, needed=needed, base_params=base_params, base_params_rss={})
         self.assertEqual(3, len(urls))
         self.assertNotIn('maxage', urls[2])
+
+    def test_last_recent_search_read_back(self):
+        provider = FakeNewznabProvider('test', 'https://fake.fake/', data_files_dict={})
+        saved = datetime.datetime(2026, 12, 7, 0, 40, 5)
+        provider.last_recent_search = saved
+        provider._last_recent_search = None
+        self.assertEqual(saved, provider.last_recent_search)
+
+    def test_search_pages_stop_at_max_items(self):
+        urls = []
+        newest = datetime.datetime(2026, 12, 7, 1, 0, 0)
+
+        class Busy(FakeNewznabProvider):
+            def get_url(self, url, *args, **kwargs):
+                urls.append(url)
+                offset = int(re.search(r'offset=(\d+)', url).group(1))
+                items = ''.join(
+                    f'<item><title>Show.S01E01.720p.HDTV.x264-GRP{n}</title><link>https://fake.fake/{n}</link>'
+                    f'<pubDate>{(newest - datetime.timedelta(minutes=offset + n)):%a, %d %b %Y %H:%M:%S} +0000'
+                    f'</pubDate></item>' for n in range(100))
+                return ('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" '
+                        'xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>'
+                        f'<newznab:response offset="{offset}" total="2376"/>{items}</channel></rss>')
+
+        provider = Busy('test', 'https://fake.fake/', data_files_dict={})
+        base_params = {'t': 'tvsearch', 'limit': 100, 'offset': 0}
+        needed = sickgear.common.NeededQualities(need_all=True)
+        provider._search_core({'Propers': [{'q': '.proper.'}]}, needed=needed, base_params=dict(base_params),
+                              base_params_rss={})
+        self.assertEqual(5, len(urls))
+        self.assertIn('offset=400', urls[-1])
+
+        # a recent search reads back to the last one, at most 500 items, and warns of what it could not read
+        urls.clear()
+        provider._last_recent_search = None
+        provider.last_recent_search = newest - datetime.timedelta(days=1)
+        with mock.patch.object(newznab.logger, 'warning') as warning:
+            provider._search_core({'Cache': [{}]}, needed=needed, base_params=dict(base_params), base_params_rss={})
+        self.assertEqual(5, len(urls))
+        self.assertEqual(1, warning.call_count)
+        self.assertIn('stopped at 500 items', warning.call_args.args[0])
+
+        # a recent search with the last one in reach stops there, no warning
+        urls.clear()
+        with mock.patch.object(newznab.logger, 'warning') as warning:
+            provider._search_core({'Cache': [{}]}, needed=needed, base_params=dict(base_params), base_params_rss={})
+        self.assertEqual(1, len(urls))
+        self.assertEqual(0, warning.call_count)
 
 
 if '__main__' == __name__:

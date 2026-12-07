@@ -209,9 +209,9 @@ class NewznabProvider(generic.NZBProvider):
         if not self._last_recent_search:
             try:
                 with db.DBConnection('cache.db') as sg_db:
-                    res = sg_db.select("SELECT 'datetime'"
-                                       " FROM 'lastrecentsearch'"
-                                       " WHERE 'name'=?", [self.get_id()])
+                    res = sg_db.select('SELECT datetime'
+                                       ' FROM lastrecentsearch'
+                                       ' WHERE name=?', [self.get_id()])
                     if res:
                         self._last_recent_search = SGDatetime.from_timestamp(int(res[0]['datetime']))
             except (BaseException, Exception):
@@ -982,7 +982,7 @@ class NewznabProvider(generic.NZBProvider):
                 batch_count = not 0
                 first_date = last_date = None
 
-                # hardcoded to stop after a max of 4 hits (400 items) per query
+                # stop after the page at offset max_items, 500 items per query by default
                 while (offset <= total) and (offset < max_items) and batch_count:
                     cnt = len(results)
 
@@ -1071,6 +1071,10 @@ class NewznabProvider(generic.NZBProvider):
                     exit_log = False
 
                 if 'Cache' == mode and first_date:
+                    if self.last_recent_search and last_date and self.last_recent_search < last_date \
+                            and max_items <= request_params['offset']:
+                        logger.warning(f'{self.name} recent search stopped at {request_params["offset"]} items,'
+                                       f' releases posted from {self.last_recent_search} to {last_date} were not read')
                     self.last_recent_search = first_date
 
                 if exit_log:
