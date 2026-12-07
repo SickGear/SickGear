@@ -700,6 +700,7 @@ class GenericProvider(object):
             self._note_blocked(cause)
             raise cause
         sg_tunnel.load(self._provider_data())
+        endpoint_error = None
         for _ in range(3):
             proxy = sg_tunnel.proxy()
             if not proxy:
@@ -714,6 +715,12 @@ class GenericProvider(object):
                 raise
             except requests.exceptions.ConnectionError as e:
                 fault = sg_tunnel.endpoint_fault(e)
+                if sg_tunnel.ENDPOINT_ERROR == fault:
+                    # a server error of the endpoint, not of the site, it is often gone a moment later, so the
+                    # endpoint is not rested, it is tried again after a short wait
+                    endpoint_error = sg_tunnel.scrub(ex(e))
+                    time.sleep(2)
+                    continue
                 if fault:
                     sg_tunnel.failed(proxy, fault)  # an endpoint or login fault, try the next endpoint
                     continue
@@ -722,6 +729,9 @@ class GenericProvider(object):
             sg_tunnel.succeeded(proxy)
             self._tunnel_use()
             return data
+        if endpoint_error:
+            self._tunnel_log('tunnel route not usable, its endpoint answered with a server error', endpoint_error)
+            raise cause
         state, reason = sg_tunnel.state()
         self._tunnel_log(f'tunnel route not usable, {reason or state}')
         raise cause
@@ -2425,7 +2435,7 @@ class TorrentProvider(GenericProvider):
         if not self._last_recent_search:
             try:
                 with db.DBConnection('cache.db') as sg_db:
-                    res = sg_db.select("SELECT 'datetime' FROM 'lastrecentsearch' WHERE 'name'=?",
+                    res = sg_db.select('SELECT datetime FROM lastrecentsearch WHERE name=?',
                                        [self.get_id()])
                     if res:
                         self._last_recent_search = res[0]['datetime']

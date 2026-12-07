@@ -44,6 +44,8 @@ class NetworkTimezoneTests(test.SickbeardTestDBCase):
 
     def test_timezone(self):
         network_timezones.update_network_dict()
+        # put the zone back after, the tests run after this one in the same process read it
+        self.addCleanup(setattr, network_timezones, 'SG_TIMEZONE', network_timezones.SG_TIMEZONE)
         network_timezones.SG_TIMEZONE = tz.gettz('CET')
         d = datetime.date(2018, 9, 2).toordinal()
         t = 'Monday 9:00 PM'

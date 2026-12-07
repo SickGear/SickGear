@@ -545,6 +545,35 @@ class ProviderRetryTests(unittest.TestCase):
                 self.assertEqual(({}, {pid: ('TestProv', sg_ech.ECH_OFF)})[noted], sg.PROVIDER_TUNNEL_BLOCKED,
                                  (on, left_out, error))
 
+    def test_endpoint_server_error_tried_again_not_site_down(self):
+        # a 500 answer of the endpoint to the CONNECT is its own error, seen just after a new login, it is tried
+        # again after a short wait, the endpoint is not rested and the site is not called down
+        sg, tunnel = self.generic.sickgear, self.generic.sg_tunnel
+        server_error = requests.exceptions.ProxyError(
+            "ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 500 Internal Server Error'))")
+        cause = requests.exceptions.ConnectionError('refused')
+        self.provider._provider_data = lambda: {}
+        for results, data in (([server_error, 'tunnel data'], 'tunnel data'), ([server_error] * 3, None)):
+            self.provider._tunnel_note = None
+            with mock.patch.object(sg, 'PROVIDER_TUNNEL', True), mock.patch.object(sg, 'PROXY_SETTING', ''), \
+                    mock.patch.object(sg, 'PROVIDER_TUNNEL_EXCLUDE', []), \
+                    mock.patch.object(tunnel, 'load'), mock.patch.object(tunnel, 'succeeded'), \
+                    mock.patch.object(tunnel, 'proxy', return_value='https://u:p@192.0.2.1:443'), \
+                    mock.patch.object(tunnel, 'failed') as failed, \
+                    mock.patch.object(self.generic.time, 'sleep') as sleep, \
+                    mock.patch.object(self.generic.helpers, 'get_url', side_effect=results), \
+                    mock.patch.object(self.generic.logger, 'log') as log:
+                if data:
+                    self.assertEqual(data, self.provider._tunnel_get('https://blocked.example/', cause=cause))
+                else:
+                    with self.assertRaises(requests.exceptions.ConnectionError):
+                        self.provider._tunnel_get('https://blocked.example/', cause=cause)
+                    notes = ' '.join(str(cur_call.args[0]) for cur_call in log.call_args_list)
+                    self.assertIn('its endpoint answered with a server error', notes)
+                    self.assertNotIn('site down', notes)
+            failed.assert_not_called()
+            self.assertEqual(len([r for r in results if r is server_error]), sleep.call_count)
+
     def test_tunnel_choices_saved_where_they_differ_from_the_default(self):
         from sickgear.config import provider_tunnel_choices
         # a and b on by default, c off; listed a b c, ticked b c; z saved earlier and not listed

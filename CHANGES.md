@@ -1,4 +1,13 @@
-﻿### 3.37.9 (2026-12-03 14:25:00 UTC)
+﻿### 3.37.10 (2026-12-07 21:55:00 UTC)
+
+* Fix config.ini saving twice at the same time, which could skip config.bak or delete config.ini before a retry
+* Fix recent search reading only one page after a restart
+* Fix restore folder files to be restored before the database upgrades at start, and a restore failing on an old .bak
+* Fix a tunnel endpoint server error being logged as the site being down, and try again after 2 seconds
+* Fix the log filter masking a media app name, e.g. Kodi, when a stored login or key is that name
+
+
+### 3.37.9 (2026-12-03 14:25:00 UTC)
 
 * Fix the Emby watched check keeping only the older watched episodes of the last Emby user
 * Fix the Jellyfin 12 library update and watched check, which failed on its removed /emby routes and token header

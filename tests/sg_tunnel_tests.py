@@ -170,6 +170,10 @@ class FaultTests(unittest.TestCase):
             "ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 407 Proxy Auth'))")))
         self.assertFalse(sg_tunnel.endpoint_fault(proxy_error(
             "ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 502 Bad Gateway'))")))
+        # a server error of the endpoint itself, not of the site behind it
+        for cur_code in ('500 Internal Server Error', '503 Service Unavailable'):
+            self.assertEqual(sg_tunnel.ENDPOINT_ERROR, sg_tunnel.endpoint_fault(proxy_error(
+                f"ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: {cur_code}'))")))
         self.assertTrue(sg_tunnel.endpoint_fault(proxy_error(
             "ProxyError('Unable to connect to proxy', ConnectTimeoutError('timed out'))")))
         self.assertFalse(sg_tunnel.endpoint_fault(requests.exceptions.ConnectionError('refused')))
