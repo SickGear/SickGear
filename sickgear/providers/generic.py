@@ -1522,7 +1522,8 @@ class GenericProvider(object):
             if add_cache_entry:
                 logger.debug(f'Adding item from search to cache: {title}')
                 size = self.get_size_uid(item, **kwargs)[0]
-                ci = self.cache.add_cache_entry(title, url, parse_result=parse_result, size=(None, size)[0 < size])
+                ci = self.cache.add_cache_entry(title, url, parse_result=parse_result, size=(None, size)[0 < size],
+                                                source=source)
                 if None is not ci:
                     sql_l.append(ci)
                 continue

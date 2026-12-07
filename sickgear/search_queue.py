@@ -440,7 +440,8 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
                         Proper(cur_result['name'], cur_result['url'],
                                datetime.datetime.fromtimestamp(cur_result['time']), show_obj, parsed_show_obj=show_obj,
                                size=cur_result['size'], puid=cur_result['uid'],
-                               season=cur_result['season'], episode=ep_nb, episode_numbers=ep_nbs))
+                               season=cur_result['season'], episode=ep_nb, episode_numbers=ep_nbs,
+                               source=cur_result['source']))
 
         if propers:
             logger.log('Found Proper/Repack/Real in recent search, sending data to properfinder')

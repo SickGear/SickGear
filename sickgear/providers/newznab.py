@@ -1651,6 +1651,7 @@ class NewznabCache(tvcache.TVCache):
         parsed_size, uid = NewznabProvider.parse_size_uid(item, ns)
 
         if title and url:
-            return self.add_cache_entry(title, url, tvid_prodid=ids, size=parsed_size, uid=uid)
+            return self.add_cache_entry(title, url, tvid_prodid=ids, size=parsed_size, uid=uid,
+                                        source=self.provider.item_source(item))
 
         logger.debug(f'Data returned from the {self.provider.name} feed is incomplete, this result is unusable')

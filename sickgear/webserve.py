@@ -12099,6 +12099,9 @@ class Cache(MainHandler):
             # a provider turned off keeps its releases for the days of the cache, one gone keeps them until
             # clear_unused_providers runs; recent search uses neither, so their rows are marked off
             cur_row['prov_name'], cur_row['prov_image'], cur_row['prov_off'] = prov_by_id[pid]
+            # the indexer behind an aggregating provider, e.g. NZBHydra 2, its name comes from that provider
+            cur_row['source_attr'] = helpers.xhtml_escape(cur_row.get('source') or '', br=False)
+            cur_row['prov_label'] = '::'.join(filter(None, (cur_row['prov_name'], cur_row['source_attr'])))
             tvid = cur_row['indexer']
             if tvid not in slug_by_tvid:
                 slug_by_tvid[tvid] = (tvid in sickgear.TVInfoAPI().all_sources

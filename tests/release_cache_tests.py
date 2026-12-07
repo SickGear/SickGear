@@ -8,8 +8,8 @@ import test_lib as test  # must be before import sickgear
 
 from sickgear import db
 from sickgear.databases import snatch_db
-from sickgear.tvcache import ReleaseLinks, ReleaseProviders, ReleaseTrackers, export_provider_cache, fill_ranking, \
-    import_provider_cache, link_for_display, release_id, split_link
+from sickgear.tvcache import ReleaseLinks, ReleaseProviders, ReleaseSources, ReleaseTrackers, TVCache, \
+    export_provider_cache, fill_ranking, import_provider_cache, link_for_display, release_id, split_link
 
 # the link forms of providers, two releases each; the key or token is the same in both links of a provider
 LINKS = {
@@ -70,6 +70,45 @@ class ReleaseLinksTest(test.SickbeardTestDBCase):
             for n in range(20):
                 ReleaseLinks.split(sg_db, 'y', f'https://host{n}.example/path/to/file/{n}?key=SECRET{n}')
             self.assertGreaterEqual(ReleaseLinks.cap, len(ReleaseLinks.load(sg_db, 'y')))
+
+
+class ReleaseSourcesTest(test.SickbeardTestDBCase):
+    """ the indexer behind an aggregating provider is kept once, a row holds its source_id """
+
+    def setUp(self):
+        super(ReleaseSourcesTest, self).setUp()
+        ReleaseSources.reset()
+        with db.DBConnection('snatch.db') as sg_db:
+            sg_db.mass_action([['DELETE FROM release_cache'], ['DELETE FROM release_source']])
+
+    def test_once_per_name_and_view(self):
+        with db.DBConnection('snatch.db') as sg_db:
+            self.assertIsNone(ReleaseSources.get_id(sg_db, 'hydra', ''))
+            first = ReleaseSources.get_id(sg_db, 'hydra', 'abNZB')
+            ReleaseSources.reset()
+            self.assertEqual(first, ReleaseSources.get_id(sg_db, 'hydra', 'abNZB'))
+            self.assertNotEqual(first, ReleaseSources.get_id(sg_db, 'hydra', 'altHUB'))
+            self.assertEqual(2, sg_db.select('SELECT COUNT(*) AS n FROM release_source')[0]['n'])
+            for cur_id, cur_source in ((1, first), (2, None)):
+                sg_db.action('INSERT INTO release_cache (id, provider, name, link_id, link, source_id)'
+                             ' VALUES (?,?,?,0,?,?)', [cur_id, ReleaseProviders.get_id(sg_db, 'hydra'),
+                                                      'Show.S01E0%d' % cur_id, 'u%d' % cur_id, cur_source])
+            self.assertEqual(['abNZB', ''], [r['source'] for r in sg_db.select(
+                'SELECT source FROM release_cache_url ORDER BY id')])
+
+    def test_kept_row_gets_its_indexer(self):
+        # a release still in the feed fills in the indexer of a row stored before the indexer was kept
+        cache = TVCache(SimpleNamespace(get_id=lambda: 'hydra'))
+        url = 'https://hydra.fake/getnzb/1'
+        with db.DBConnection('snatch.db') as sg_db:
+            sg_db.action('INSERT INTO release_cache (id, provider, name, link_id, link) VALUES (?,?,?,0,?)',
+                         [release_id(url), ReleaseProviders.get_id(sg_db, 'hydra'), 'Show.S01E01', url])
+            cache.names_kept = {'Show.S01E01': {release_id(url)}}
+            sg_db.mass_action([cache.add_cache_entry('Show.S01E01', url, source='abNZB')])
+            self.assertEqual('abNZB', sg_db.select('SELECT source FROM release_cache_url')[0]['source'])
+            # a row that has its indexer keeps it
+            sg_db.mass_action([cache.add_cache_entry('Show.S01E01', url, source='altHUB')])
+            self.assertEqual('abNZB', sg_db.select('SELECT source FROM release_cache_url')[0]['source'])
 
 
 
@@ -245,23 +284,26 @@ class HandOverToOlderCodeTest(ImportProviderCacheTest):
             sickgear.PROG_DIR = old_dir
 
 
-# the layout of a version 1 snatch.db before release_provider and seq
+# a layout a version 1 snatch.db before release_provider and seq may have
 OLD_LAYOUT = [
     'CREATE TABLE release_cache(id INTEGER PRIMARY KEY, provider TEXT, name TEXT, season NUMERIC, episodes TEXT,'
     ' indexer NUMERIC, indexerid NUMERIC, link_id INTEGER, link TEXT, trackers TEXT, time NUMERIC, quality TEXT,'
-    ' release_group TEXT, version NUMERIC, size INTEGER, uid TEXT)',
+    ' release_group TEXT, version NUMERIC, size INTEGER, uid TEXT, source_id INTEGER)',
     'CREATE INDEX idx_release_cache_show ON release_cache (provider, indexer, indexerid, season)',
     'CREATE TABLE release_link(link_id INTEGER PRIMARY KEY, provider TEXT, prefix TEXT, suffix TEXT,'
     ' UNIQUE (provider, prefix, suffix))',
     'CREATE TABLE release_tracker(provider TEXT, code TEXT, url TEXT, PRIMARY KEY (provider, code),'
     ' UNIQUE (provider, url))',
+    'CREATE TABLE release_source(source_id INTEGER PRIMARY KEY, provider TEXT, name TEXT, UNIQUE (provider, name))',
     'CREATE VIEW release_cache_url AS SELECT c.*,'
     " COALESCE(l.prefix, '') || c.link || COALESCE(l.suffix, '')"
     " || COALESCE((WITH RECURSIVE k(i, u) AS (SELECT 0, '' UNION ALL SELECT i + 2, u || '&tr=' ||"
     ' (SELECT t.url FROM release_tracker t WHERE t.provider = c.provider'
     ' AND t.code = substr(c.trackers, i + 1, 2))'
-    " FROM k WHERE i < length(c.trackers)) SELECT u FROM k ORDER BY i DESC LIMIT 1), '') AS url"
-    ' FROM release_cache c LEFT JOIN release_link l ON l.link_id = c.link_id']
+    " FROM k WHERE i < length(c.trackers)) SELECT u FROM k ORDER BY i DESC LIMIT 1), '') AS url,"
+    " COALESCE(s.name, '') AS source"
+    ' FROM release_cache c LEFT JOIN release_link l ON l.link_id = c.link_id'
+    ' LEFT JOIN release_source s ON s.source_id = c.source_id']
 
 
 class SnatchLayoutTest(test.SickbeardTestDBCase):
@@ -272,30 +314,32 @@ class SnatchLayoutTest(test.SickbeardTestDBCase):
         ReleaseProviders.reset()
         ReleaseLinks.reset()
         ReleaseTrackers.reset()
+        ReleaseSources.reset()
 
     @staticmethod
     def old_db():
-        # rows added out of time order, a link pattern and trackers each of a provider
+        # rows added out of time order, a link pattern, trackers and a source each of a provider
         with db.DBConnection('snatch.db') as sg_db:
             sg_db.mass_action([['DROP VIEW release_cache_url']] + [
                 ['DROP TABLE %s' % _t] for _t in ('release_cache', 'release_link', 'release_tracker',
-                                                  'release_provider')] + [[_s] for _s in OLD_LAYOUT])
+                                                  'release_source', 'release_provider')] + [[_s] for _s in OLD_LAYOUT])
             sg_db.mass_action([
                 ["INSERT INTO release_link VALUES (7, 'nzb', 'https://nzb.example/get/', '.nzb')"],
-                ["INSERT INTO release_tracker VALUES ('tor', '00', 'udp://one:80'), ('tor', '01', 'udp://two:80')"]]
-                + [['INSERT INTO release_cache (id, provider, name, season, episodes, indexer, indexerid, link_id,'
-                    ' link, trackers, time) VALUES (?,?,?,1,?,1,1,?,?,?,?)',
-                    [cur_id, cur_p, 'Show.S01E%02d' % cur_id, '|%d|' % cur_id, *cur_link, cur_time]]
-                   for cur_id, cur_p, cur_link, cur_time in (
-                       (50, 'nzb', (7, 'a', None), 300), (-9, 'tor', (0, 'magnet:?xt=urn:btih:b', '0100'), 100),
-                       (20, 'nzb', (0, 'https://other/c', None), 200),
-                       (10, 'tor', (0, 'magnet:?xt=urn:btih:d', '00'), 300))])
+                ["INSERT INTO release_tracker VALUES ('tor', '00', 'udp://one:80'), ('tor', '01', 'udp://two:80')"],
+                ["INSERT INTO release_source VALUES (3, 'nzb', 'abNZB')"]] + [
+                ['INSERT INTO release_cache (id, provider, name, season, episodes, indexer, indexerid, link_id, link,'
+                 ' trackers, time, source_id) VALUES (?,?,?,1,?,1,1,?,?,?,?,?)',
+                 [cur_id, cur_p, 'Show.S01E%02d' % cur_id, '|%d|' % cur_id, *cur_link, cur_time, cur_source]]
+                for cur_id, cur_p, cur_link, cur_time, cur_source in (
+                    (50, 'nzb', (7, 'a', None), 300, 3), (-9, 'tor', (0, 'magnet:?xt=urn:btih:b', '0100'), 100, None),
+                    (20, 'nzb', (0, 'https://other/c', None), 200, None),
+                    (10, 'tor', (0, 'magnet:?xt=urn:btih:d', '00'), 300, None))])
 
     @staticmethod
     def state():
         with db.DBConnection('snatch.db') as sg_db:
             return ([tuple(_r) for _r in sg_db.select(
-                'SELECT id, provider, url, time FROM release_cache_url ORDER BY id')],
+                'SELECT id, provider, url, source, time FROM release_cache_url ORDER BY id')],
                 sorted(_r['name'] for _r in sg_db.select('SELECT name FROM sqlite_master')))
 
     def test_fresh_db(self):
@@ -324,6 +368,21 @@ class SnatchLayoutTest(test.SickbeardTestDBCase):
             snatch_db.update_layout(sg_db)
             self.assertEqual([(None, None)], [tuple(_r) for _r in sg_db.select(
                 'SELECT is_repack, properlevel FROM release_cache_url')])
+
+    def test_source_column_added(self):
+        # a db made before the indexer of a release was kept gets its column and table at the start, its rows have none
+        with db.DBConnection('snatch.db') as sg_db:
+            test.add_cache_row(sg_db, provider='p', name='Show.S01E01', url='http://x/1', time=1)
+            sg_db.mass_action([['DROP VIEW release_cache_url'], ['DROP TABLE release_source'],
+                               ['ALTER TABLE release_cache DROP COLUMN source_id'],
+                               [snatch_db.VIEW.replace(' c.source_id,', '').replace(
+                                   ", COALESCE(s.name, '') AS source", '').replace(
+                                   ' LEFT JOIN release_source s ON s.source_id = c.source_id', '')]])
+            self.assertFalse(sg_db.has_column('release_cache', 'source_id'))
+            snatch_db.update_layout(sg_db)
+            self.assertTrue(sg_db.has_table('release_source'))
+            self.assertEqual([(None, '')], [tuple(_r) for _r in sg_db.select(
+                'SELECT source_id, source FROM release_cache_url')])
 
     def test_ranking_filled_once(self):
         # releases kept with no ranking get one in the background, a release that has one keeps it
@@ -359,11 +418,11 @@ class SnatchLayoutTest(test.SickbeardTestDBCase):
                 'SELECT id FROM release_cache ORDER BY seq')])
             self.assertEqual({'nzb', 'tor'}, {_r['provider'] for _r in sg_db.select(
                 'SELECT provider FROM release_provider')})
-            for cur_table in ('release_cache', 'release_link', 'release_tracker'):
+            for cur_table in ('release_cache', 'release_link', 'release_tracker', 'release_source'):
                 self.assertEqual({'integer'}, {_r['t'] for _r in sg_db.select(
                     f'SELECT typeof(provider) AS t FROM {cur_table}')}, cur_table)
             self.assertFalse(sg_db.select("SELECT name FROM sqlite_master WHERE name LIKE '%old%'"))
-        # the view gives the same links and providers back
+        # the view gives the same links, providers and sources back
         self.assertEqual(rows, self.state()[0])
         self.assertEqual(['https://nzb.example/get/a.nzb', 'magnet:?xt=urn:btih:b&tr=udp://two:80&tr=udp://one:80'],
                          [rows[3][2], rows[0][2]])
@@ -387,6 +446,7 @@ class SnatchLayoutTest(test.SickbeardTestDBCase):
                  [has, 'used', '', has, 'unused', '', has_not, 'other', '']],
                 ['INSERT INTO release_tracker VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?)',
                  [has, '00', 'udp://used', has, '01', 'udp://unused', has_not, '00', 'udp://other']],
+                ['INSERT INTO release_source VALUES (1, ?, ?), (2, ?, ?)', [has, 'unused', has_not, 'other']],
                 ['INSERT INTO release_cache (id, provider, name, link_id, link, trackers)'
                  " VALUES (1, ?, 'n', 1, 'x', '00')", [has]]])
             snatch_db.update_layout(sg_db)
@@ -395,6 +455,7 @@ class SnatchLayoutTest(test.SickbeardTestDBCase):
             self.assertEqual(['00', '01'], [_r[0] for _r in sg_db.select(
                 'SELECT code FROM release_tracker ORDER BY code')])
             self.assertEqual({has}, {_r[0] for _r in sg_db.select('SELECT provider FROM release_tracker')})
+            self.assertEqual(['unused'], [_r[0] for _r in sg_db.select('SELECT name FROM release_source')])
 
 
 class CachePageBase(test.SickbeardTestDBCase):
