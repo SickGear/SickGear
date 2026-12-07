@@ -62,6 +62,7 @@ TIMEOUT = 15
 REFRESH = 4 * 60 * 60  # shortcut: the reference client refreshes each 4 h, revisit with the measured login lifetime
 RETRY_AFTER = 600  # seconds before a failed route is tried again
 ENDPOINT_BACKOFF = (60, 300, 900)  # seconds an endpoint rests after its 1st, 2nd, 3rd and later failure
+ENDPOINT_ERROR = 'endpoint error'  # the endpoint answered with a server error of its own, often gone a moment later
 
 OFF, NO_DATA, READY, FAILED = 'off', 'no data', 'ready', 'failed'
 
@@ -445,12 +446,14 @@ def failed(proxy_url, status_code=None):
 def endpoint_fault(error):
     # type: (BaseException) -> Any
     """
-    :return: 407 for a login fault, True when the endpoint itself failed, False when the endpoint answered and the
-     site failed behind it (the CONNECT answer code shows which), a site fault must not rest a good endpoint
+    :return: 407 for a login fault, ENDPOINT_ERROR when the endpoint answered with a server error of its own (500,
+     503), as seen just after a new login, True when the endpoint itself failed, False when the endpoint answered and
+     the site failed behind it (the CONNECT answer code shows which, e.g. 502, 504), a site fault must not rest a good
+     endpoint
     """
     code = re.search(r'Tunnel connection failed: (\d{3})', str(error))
     if code:
-        return '407' == code.group(1) and 407
+        return {'407': 407, '500': ENDPOINT_ERROR, '503': ENDPOINT_ERROR}.get(code.group(1), False)
     return isinstance(error, requests.exceptions.ProxyError)
 
 
