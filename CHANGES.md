@@ -2,6 +2,7 @@
 
 * Fix config.ini saving twice at the same time, which could skip config.bak or delete config.ini before a retry
 * Fix recent search reading only one page after a restart
+* Fix restore folder files to be restored before the database upgrades at start, and a restore failing on an old .bak
 
 
 ### 3.37.9 (2026-12-03 14:25:00 UTC)
