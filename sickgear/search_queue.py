@@ -410,11 +410,18 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
             return
 
         propers = {}
+        # only the releases of a provider that recent search uses, not those of one turned off, gone, or with recent
+        # search off
+        provider_ids = [cur_p.get_id() for cur_p in sickgear.providers.sorted_sources()
+                        if cur_p.is_active() and cur_p.enable_recentsearch]
+        if not provider_ids:
+            return
         with db.DBConnection('snatch.db') as sg_db:
             # the names that may be a proper, the regex below then takes the whole words
-            sql_result = sg_db.select("SELECT * FROM release_cache_url WHERE name LIKE '%repack%'"
+            sql_result = sg_db.select(f'SELECT * FROM release_cache_url WHERE provider IN'
+                                      f' ({",".join(["?"] * len(provider_ids))}) AND (name LIKE \'%repack%\''
                                       " OR name LIKE '%proper%' OR name LIKE '%real%'"
-                                      + ('', " OR name LIKE '%v_%'")[needed.need_anime])
+                                      + ('', " OR name LIKE '%v_%'")[needed.need_anime] + ')', provider_ids)
             # a whole word between dots, spaces or underscores, not a part of a word as a show name of "Improper"
             re_p = r'(?<![a-z0-9])(?:repack|proper|real)(?![a-z0-9])' + ('', r'|v[2-9]\b')[needed.need_anime]
 

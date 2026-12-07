@@ -11734,8 +11734,15 @@ class Cache(MainHandler):
             pid = cur_row['provider']
             if pid not in prov_by_id:
                 prov_obj = sickgear.providers.get_by_id(pid)
-                prov_by_id[pid] = (prov_obj and prov_obj.name or pid, prov_obj and prov_obj.image_name() or '')
-            cur_row['prov_name'], cur_row['prov_image'] = prov_by_id[pid]
+                # a provider that is gone has no object, its image is the one of its id, or of the kind its links show
+                tip = cur_row['link_tip'] or ''
+                prov_image = prov_obj and prov_obj.image_name() or sickgear.GenericProvider.image_name_of(
+                    pid, ('newznab', 'torrent')[tip.startswith('magnet:') or '.torrent' in tip])
+                prov_by_id[pid] = (prov_obj and prov_obj.name or pid, prov_image,
+                                   not (prov_obj and prov_obj.is_active()))
+            # a provider turned off keeps its releases for the days of the cache, one gone keeps them until
+            # clear_unused_providers runs; recent search uses neither, so their rows are marked off
+            cur_row['prov_name'], cur_row['prov_image'], cur_row['prov_off'] = prov_by_id[pid]
             tvid = cur_row['indexer']
             if tvid not in slug_by_tvid:
                 slug_by_tvid[tvid] = (tvid in sickgear.TVInfoAPI().all_sources
@@ -11765,6 +11772,7 @@ class Cache(MainHandler):
         t.cacheResults = sql_result
         t.cache_shown = self.shown
         t.cache_providers = providers
+        t.cache_prov = prov_by_id
         t.cache_total = sum(cur_p['n'] for cur_p in providers)
         cache_file = db.db_filename('snatch.db')
         t.cache_mb = os.path.getsize(cache_file) / 1048576 if os.path.isfile(cache_file) else 0

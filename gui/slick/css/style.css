@@ -3467,6 +3467,11 @@ td.col-cache{
 	margin:-2px 3px 0 0
 }
 
+/* a provider turned off, recent search does not use its releases */
+.cache-off{
+	font-style:italic
+}
+
 .cache-provider:hover,
 .cache-provider[aria-pressed="true"]{
 	border-color:currentColor

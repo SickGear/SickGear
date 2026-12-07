@@ -383,13 +383,26 @@ class SnatchLayoutTest(test.SickbeardTestDBCase):
             old_providers = [tuple(_r) for _r in sg_db.select(
                 'SELECT provider, COUNT(*) AS n, MIN(time) AS oldest FROM release_cache_url'
                 ' GROUP BY provider ORDER BY n DESC, provider')]
-        with mock.patch.object(webserve, 'PageTemplate') as page:
+        with mock.patch.object(webserve, 'PageTemplate') as page, \
+                mock.patch.object(tvcache, 'note_snatch_cache_since', return_value=False):
             webserve.Cache.index(SimpleNamespace(shown=2))
         t = page.return_value
         self.assertEqual(old_rows, [_r['id'] for _r in t.cacheResults])
         self.assertEqual(old_providers, sorted(((_p['provider'], _p['n'], _p['oldest']) for _p in t.cache_providers),
                                                key=lambda _p: (-_p[1], _p[0])))
         self.assertEqual({'a': 1008, 'b': 1010, 'c': 1011}, {_p['provider']: _p['newest'] for _p in t.cache_providers})
+
+
+class GoneProviderImageTest(unittest.TestCase):
+    """ a provider that is gone has no object, the Cache page finds its image by its id or by its kind """
+
+    def test_image_of_id_or_kind(self):
+        from sickgear.providers.generic import GenericProvider
+        self.assertEqual('nzbs_in.png', GenericProvider.image_name_of('nzbs_in'))
+        self.assertEqual('nzbs_in.png', GenericProvider.image_name_of('nzbs_in', 'torrent'))
+        self.assertEqual('torrent.png', GenericProvider.image_name_of('gone_tracker', 'torrent'))
+        self.assertEqual('newznab.png', GenericProvider.image_name_of('gone_indexer'))
+        self.assertEqual('newznab.png', GenericProvider.image_name_of('gone_indexer', 'newznab'))
 
 
 class LinkForDisplayTest(unittest.TestCase):
@@ -549,6 +562,48 @@ class SnatchCacheSinceTest(ImportProviderCacheTest):
         sickgear.SNATCH_CACHE_DAYS = 0
         self.assertTrue(note_snatch_cache_since())
         self.assertEqual(0, sickgear.SNATCH_CACHE_SINCE)
+
+
+class ClearUnusedProvidersTest(ImportProviderCacheTest):
+    """ a provider turned off keeps its releases for the days of the snatch cache, a removed one loses them """
+
+    def test_turned_off_keeps_releases(self):
+        import time
+        from types import SimpleNamespace
+        from unittest import mock
+
+        import sickgear
+        from sickgear import helpers
+
+        now = int(time.time())
+        with db.DBConnection('snatch.db') as sg_db:
+            for cur_id, (cur_provider, cur_age) in enumerate((('on', 1), ('off', 1), ('off', 9), ('gone', 1)), 1):
+                sg_db.action('INSERT INTO release_cache (id, provider, name, link_id, link, time) VALUES (?,?,?,0,?,?)',
+                             [cur_id, ReleaseProviders.get_id(sg_db, cur_provider), 'Show.S01E0%d' % cur_id,
+                              'u%d' % cur_id, now - cur_age * 86400])
+
+        def source(provider_id, active):
+            return SimpleNamespace(cache=SimpleNamespace(providerID=provider_id), is_active=lambda: active)
+
+        def left():
+            with db.DBConnection('snatch.db') as sg_db:
+                return sorted((r['provider'], r['id'])
+                              for r in sg_db.select('SELECT provider, id FROM release_cache_url'))
+
+        days = sickgear.SNATCH_CACHE_DAYS
+        try:
+            with mock.patch.object(sickgear.providers, 'sorted_sources',
+                                   return_value=[source('on', True), source('off', False)]):
+                sickgear.SNATCH_CACHE_DAYS = 7
+                helpers.clear_unused_providers()
+                # the removed provider and the old release of the one turned off go
+                self.assertEqual([('off', 2), ('on', 1)], left())
+                # with the snatch cache off, a provider turned off loses its releases
+                sickgear.SNATCH_CACHE_DAYS = 0
+                helpers.clear_unused_providers()
+                self.assertEqual([('on', 1)], left())
+        finally:
+            sickgear.SNATCH_CACHE_DAYS = days
 
 
 class BackupSnatchDbTest(test.SickbeardTestDBCase):

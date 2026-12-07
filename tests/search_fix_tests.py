@@ -26,6 +26,31 @@ class ProperListTest(test.SickbeardTestDBCase):
         self.assertEqual(['Show.S01E01.PROPER.720p'], found)
 
 
+class ProperFromCacheTest(test.SickbeardTestDBCase):
+    """a proper in the snatch cache of a provider turned off or gone is not sent to the proper search"""
+
+    def test_only_providers_of_recent_search(self):
+        import sickgear
+        from sickgear import common, search_queue
+        cache = tvcache.TVCache(types.SimpleNamespace(get_id=lambda: 'on'))
+        with cache.get_snatch_db() as sg_db:
+            for cur_provider in ('on', 'off', 'gone'):
+                name = f'Show.S01E01.PROPER.720p-{cur_provider}'
+                test.add_cache_row(sg_db, provider=cur_provider, name=name, season=1, episodes='|1|', indexer=1,
+                                   indexerid=1, url=name, time=2000000000)
+        sources = [types.SimpleNamespace(get_id=lambda p=cur_p: p, is_active=lambda a=cur_a: a,
+                                         enable_recentsearch=True) for cur_p, cur_a in (('on', True), ('off', False))]
+        sent = []
+        with mock.patch.object(sickgear, 'DOWNLOAD_PROPERS', True), \
+                mock.patch.object(sickgear.providers, 'sorted_sources', return_value=sources), \
+                mock.patch.object(search_queue.helpers, 'find_show_by_id', return_value=mock.MagicMock()), \
+                mock.patch.object(search_queue, 'ProperSearchQueueItem',
+                                  side_effect=lambda provider_proper_obj: sent.append(provider_proper_obj)), \
+                mock.patch.object(sickgear, 'search_queue_scheduler', mock.MagicMock()):
+            search_queue.RecentSearchQueueItem._check_for_propers(common.NeededQualities(need_all=True))
+        self.assertEqual([['on']], [list(cur) for cur in sent])
+
+
 class ProperWordTest(unittest.TestCase):
     """repack, proper and real are found as whole words only"""
 
