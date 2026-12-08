@@ -442,3 +442,93 @@ td.meta img[src$="/tbn-no.gif"]{
 #log-pane mark.log-hit-now{
 	box-shadow:0 0 0 1px #c88a2a
 }
+
+/* the open list of a menu as the select2 lists, e.g. View on the show page: a browser with the customizable select
+   draws it in the page, so it takes a dark scroll bar, rows on #121212, the chosen row in light red and the row under
+   the pointer dark blue with white text; any other browser keeps its own list in its dark form */
+select{
+	color-scheme:dark
+}
+
+/* a browser without the customizable select, e.g. Firefox: the box gets the same light arrow, and the rows of its own
+   list the same colours where it lets a page set them */
+@supports not (appearance:base-select){
+	select:not([multiple]):not([size]):not(#pickShow){
+		appearance:none;
+		/* without the native look a line height of the box height, as select.input-sm sets, puts the text low */
+		line-height:normal;
+		padding-right:24px;
+		background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%23ddd'/%3E%3C/svg%3E");
+		background-repeat:no-repeat;
+		background-position:right 8px center
+	}
+
+	select:not([multiple]):not([size]):not(#pickShow) option{
+		color:var(--text);
+		background-color:#121212
+	}
+
+	select:not([multiple]):not([size]):not(#pickShow) option:checked{
+		color:#ff8a8a
+	}
+}
+
+@supports (appearance:base-select){
+	/* not the show picker, select2 sizes its box from the width of the menu, which the customizable form makes that of
+	   the chosen show, not the widest */
+	select:not([multiple]):not([size]):not(#pickShow),
+	select:not([multiple]):not([size]):not(#pickShow)::picker(select){
+		appearance:base-select
+	}
+
+	/* the box keeps its look: the chosen text and the arrow on one line */
+	select:not([multiple]):not([size]):not(#pickShow){
+		display:inline-flex;
+		align-items:center;
+		gap:8px;
+		white-space:nowrap
+	}
+
+	select:not([multiple]):not([size]):not(#pickShow)::picker-icon{
+		color:var(--text);
+		font-size:0.8em
+	}
+
+	select:not([multiple]):not([size]):not(#pickShow)::picker(select){
+		background-color:#121212;
+		border:1px solid #666;
+		max-height:min(24em, 60vh);
+		overflow-y:auto;
+		scrollbar-color:#5a5a5a #1e1e1e
+	}
+
+	select:not([multiple]):not([size]):not(#pickShow) option{
+		padding:2px 6px;
+		color:var(--text);
+		background-color:#121212
+	}
+
+	select:not([multiple]):not([size]):not(#pickShow) option::checkmark{
+		display:none
+	}
+
+	select:not([multiple]):not([size]):not(#pickShow) option:checked{
+		color:#ff8a8a
+	}
+
+	select:not([multiple]):not([size]):not(#pickShow) option:hover,
+	select:not([multiple]):not([size]):not(#pickShow) option:focus-visible{
+		background-color:#15528f;
+		color:#fff
+	}
+
+	select:not([multiple]):not([size]):not(#pickShow) optgroup{
+		font-weight:bold;
+		color:var(--text)
+	}
+
+	select:not([multiple]):not([size]):not(#pickShow) optgroup option{
+		padding-left:18px;
+		font-weight:normal
+	}
+}

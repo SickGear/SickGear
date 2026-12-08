@@ -63,6 +63,8 @@
 * Fix a newznab search sending a show name with a quote or non-ASCII letter encoded twice, e.g. %2522 for "
 * Fix the log of a newznab search of more than one page, the last page was not logged and each line came a page late
 * Add a setting to look for new fanart of each show weekly or monthly, a new image replaces the oldest unrated one
+* Change the show page episode status label to "Set selected to"
+* Change the show picker on the show page to keep each name on one line
 
 
 [develop]
@@ -81,6 +83,7 @@
 * Change NoGlare buttons to a dark blue fill with light text
 * Fix the view-log events menu stuck at 200 px tall, and use one name for post-processing
 * Fix view-log showing no restart divider or shutdown band on a page left open over a restart
+* Change NoGlare menus to open a dark list with a dark scroll bar, like the show picker
 
 
 ### 3.37.10 (2026-12-07 21:55:00 UTC)
