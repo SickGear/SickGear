@@ -35,7 +35,8 @@ class ThePirateBayProvider(generic.TorrentProvider):
                          'search2': 'search.php?q=%s&video=on&search=Pirate+Search&page=0&orderby='}
         self.url_tmpl = {'config_provider_home_uri': '%(home)s',
                          'search': '%(home)s%(vars)s', 'search2': '%(home)s%(vars)s'}
-        self.urls = {'api': 'https://apibay.org/q.php?q=%s'}
+        # its own attribute, a failed check of the home page empties self.urls
+        self.url_apibay = 'https://apibay.org/q.php?q=%s'
 
         self.proper_search_terms = None
 
@@ -81,10 +82,10 @@ class ThePirateBayProvider(generic.TorrentProvider):
             for search_string in search_params[mode]:
 
                 if 'Cache' != mode:
-                    search_url = self.urls['api'] % search_string
+                    search_url = self.url_apibay % search_string
                     pages = [self.get_url(search_url, parse_json=True)]
                 else:
-                    urls = [self.urls['api'] % 'category:%s' % cur_cat for cur_cat in (205, 208)]
+                    urls = [self.url_apibay % 'category:%s' % cur_cat for cur_cat in (205, 208)]
                     search_url = ', '.join(urls)
                     pages = [self.get_url(cur_url, parse_json=True) for cur_url in urls]
 
@@ -116,7 +117,9 @@ class ThePirateBayProvider(generic.TorrentProvider):
                 if seen_not_found and not len(items[mode]):
                     continue
 
-                html = self.get_url(self.urls['config_provider_home_uri'])
+                # the site search, its addresses are gone after a failed check of the home page
+                home = self.urls.get('config_provider_home_uri')
+                html = home and self.get_url(home)
                 if self.should_skip() or not html:
                     return results
 
