@@ -81,6 +81,7 @@
 * Change NoGlare buttons to a dark blue fill with light text
 * Fix the view-log events menu stuck at 200 px tall, and use one name for post-processing
 * Fix view-log showing no restart divider or shutdown band on a page left open over a restart
+* Change NoGlare menus to open a dark list with a dark scroll bar, like the show picker
 
 
 ### 3.37.10 (2026-12-07 21:55:00 UTC)
