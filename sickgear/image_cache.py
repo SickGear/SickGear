@@ -21,6 +21,7 @@ __lazy_modules__ = ['hachoir.metadata', 'hachoir.metadata.metadata_item', 'hacho
 import datetime
 import glob
 import os.path
+import random
 import re
 import zlib
 
@@ -447,45 +448,32 @@ class ImageCache(object):
         else:
             logger.warning(f'Skipped image with useless ratio {img_ratio}')
 
-    def should_refresh(self, image_type=None, provider='local'):
-        # type: (int, Optional[AnyStr]) -> bool
+    def should_refresh(self, show_obj):
+        # type: (TVShow) -> bool
         """
-
-        :param image_type: image type
-        :type image_type: int
-        :param provider: provider name
-        :type provider: AnyStr
-        :return:
-        :rtype: bool
+        :param show_obj: show to check
+        :return: True if the fanart refresh of the show is due
         """
+        provider = f'imsg_fanart_{show_obj.tvid_prodid}'
+        period = sickgear.FANART_REFRESH * 86400
+        now_stamp = SGDatetime.timestamp_near()
         with db.DBConnection('cache.db', row_type='dict') as sg_db:
+            sql_result = sg_db.select('SELECT time FROM lastUpdate WHERE provider = ?', [provider])
+            # a record older than the period and two days missed a refresh, the setting was off or the period
+            # shorter, then like a missing record a random age spreads the refresh of all shows over the period
+            if not sql_result or now_stamp - int(sql_result[0]['time']) > period + 2 * 86400:
+                sg_db.upsert('lastUpdate', {'time': now_stamp - random.randint(0, period)}, {'provider': provider})
+                return False
+        return now_stamp - int(sql_result[0]['time']) > period
 
-            sql_result = sg_db.select('SELECT time FROM lastUpdate WHERE provider = ?',
-                                      [f'imsg_{(image_type, self.FANART)[None is image_type]}_{provider}'])
-
-            if sql_result:
-                minutes_iv = 60 * 3
-                # daily_interval = 60 * 60 * 23
-                iv = minutes_iv
-                now_stamp = SGDatetime.timestamp_near()
-                the_time = int(sql_result[0]['time'])
-                return now_stamp - the_time > iv
-
-        return True
-
-    def set_last_refresh(self, image_type=None, provider='local'):
-        # type: (int, Optional[AnyStr]) -> None
+    def set_last_refresh(self, show_obj):
+        # type: (TVShow) -> None
         """
-
-        :param image_type: image type
-        :type image_type: int or None
-        :param provider: provider name
-        :type provider: AnyStr
+        :param show_obj: show to set the fanart refresh time of
         """
         with db.DBConnection('cache.db') as sg_db:
-            sg_db.upsert('lastUpdate',
-                         {'time': SGDatetime.timestamp_near()},
-                         {'provider': f'imsg_{(image_type, self.FANART)[None is image_type]}_{provider}'})
+            sg_db.upsert('lastUpdate', {'time': SGDatetime.timestamp_near()},
+                         {'provider': f'imsg_fanart_{show_obj.tvid_prodid}'})
 
     def _cache_image_from_file(self, image_path, img_type, tvid, prodid, prefix='', move_file=False):
         # type: (AnyStr, int, int, int, Optional[AnyStr], Optional[bool]) -> Union[AnyStr, bool]
@@ -581,6 +569,9 @@ class ImageCache(object):
 
         # retrieve the image from TV info source using the generic metadata class
         metadata_generator = GenericMetadata()
+        if not force and metadata_generator.image_missed(show_obj, img_type_name):
+            return False
+
         if self.FANART == img_type:
             image_urls = metadata_generator.retrieve_show_image(img_type_name, show_obj, show_infos=show_infos)
             if None is image_urls:
@@ -593,13 +584,14 @@ class ImageCache(object):
                 if crc not in crcs:
                     crcs += [crc]
 
-            success = 0
+            success = failed = 0
             sources = []
             sickgear.MEMCACHE.setdefault('cookies', {})
             for image_url in image_urls or []:
                 img_data = sg_helpers.get_url(image_url, nocache=True, as_binary=True,
                                               url_solver=sickgear.FLARESOLVERR_HOST,
                                               memcache_cookies=sickgear.MEMCACHE['cookies'])
+                failed += None is img_data
                 if None is img_data or self.FANART != self.which_type(img_data, is_binary=True):
                     continue
 
@@ -607,17 +599,7 @@ class ImageCache(object):
                 if crc in crcs:
                     continue
                 crcs += [crc]
-                img_source = ((((('', 'tvdb')['thetvdb.com' in image_url],
-                                'tvrage')['tvrage.com' in image_url],
-                               'fatv')['fanart.tv' in image_url],
-                              'tmdb')['tmdb' in image_url],
-                              'tvmaze')['tvmaze.com' in image_url]
-                img_xtra = ''
-                if 'tmdb' == img_source:
-                    match = re.search(r'(?:.*\?(\d+$))?', image_url, re.I | re.M)
-                    if match and None is not match.group(1):
-                        img_xtra = match.group(1)
-                file_desc = '%03d%s.%s.' % (num_files, ('.%s%s' % (img_source, img_xtra), '')['' == img_source], crc)
+                img_source, file_desc = self._fanart_file_desc(num_files, image_url, crc)
                 cur_file_path = self.fanart_path(show_obj.tvid, show_obj.prodid, file_desc)
                 result = metadata_generator.write_image(img_data, cur_file_path)
                 if img_source:
@@ -630,6 +612,9 @@ class ImageCache(object):
             logger.log(f'Saved {success} fanart images'
                        f'{("", " from " + ", ".join([x for x in list(set(sources))]))[0 < len(sources)]}.'
                        f' Cached {total} of max {sickgear.FANART_LIMIT} fanart file{sg_helpers.maybe_plural(total)}')
+            # a failed download is not a miss, the next look can get it
+            if not success and not failed:
+                metadata_generator.set_image_missed(show_obj, img_type_name)
             return bool(success)
 
         image_urls = metadata_generator.retrieve_show_image(img_type_name, show_obj, return_links=True,
@@ -637,13 +622,14 @@ class ImageCache(object):
         if None is image_urls:
             return False
 
-        result = None
+        result = failed = None
         for image_url in image_urls or []:
             if isinstance(image_url, tuple) and img_type in (self.BANNER, self.POSTER):
                 img_url, thumb_url = image_url
             else:
                 img_url, thumb_url = image_url, None
             img_data = sg_helpers.get_url(img_url, nocache=True, as_binary=True)
+            failed = failed or None is img_data
             if None is img_data or img_type != self.which_type(img_data, is_binary=True):
                 continue
             result = metadata_generator.write_image(img_data, dest_path, force=force)
@@ -658,7 +644,96 @@ class ImageCache(object):
 
         if result:
             logger.log(f'Saved image type {img_type_name}')
+        elif not failed:
+            metadata_generator.set_image_missed(show_obj, img_type_name)
         return result
+
+    @staticmethod
+    def _fanart_file_desc(num, image_url, crc):
+        # type: (int, AnyStr, AnyStr) -> Tuple[AnyStr, AnyStr]
+        """
+        :return: image source name, and file name prefix for a fanart image
+        """
+        img_source = ((((('', 'tvdb')['thetvdb.com' in image_url],
+                        'tvrage')['tvrage.com' in image_url],
+                       'fatv')['fanart.tv' in image_url],
+                      'tmdb')['tmdb' in image_url],
+                      'tvmaze')['tvmaze.com' in image_url]
+        img_xtra = ''
+        if 'tmdb' == img_source:
+            match = re.search(r'(?:.*\?(\d+$))?', image_url, re.I | re.M)
+            if match and None is not match.group(1):
+                img_xtra = match.group(1)
+        return img_source, '%03d%s.%s.' % (num, ('.%s%s' % (img_source, img_xtra), '')['' == img_source], crc)
+
+    def _refresh_fanart(self, show_obj, show_infos=None):
+        # type: (TVShow, ShowInfosDict) -> None
+        """
+        Add fanart not fetched before without removing the cache. With the cache full, a new image replaces
+        the oldest image that has no user rating.
+
+        :param show_obj: show to refresh fanart for
+        :param show_infos: dict of showinfo objects to use
+        """
+        try:
+            metadata_generator = GenericMetadata()
+            image_urls = metadata_generator.retrieve_show_image('fanart_all', show_obj, show_infos=show_infos)
+            seen_file = os.path.join(self.shows_dir, f'{show_obj.tvid}-{show_obj.prodid}', 'fanart_seen.txt')
+            seen = []
+            if os.path.isfile(seen_file):
+                with open(seen_file, encoding='utf-8') as fh:
+                    seen = fh.read().splitlines()
+            new_urls = [_u for _u in image_urls or [] if _u not in seen]
+            if not new_urls:
+                return
+
+            dest_path = self.fanart_path(show_obj.tvid, show_obj.prodid).replace('fanart.jpg', '*')
+            ratings = sickgear.FANART_RATINGS.get(show_obj.tvid_prodid, {})
+            # a rating is keyed by file name without '.fanart.jpg', e.g. '001.fatv.1A2B3C4D'
+            crcs = [os.path.basename(_f).split('.')[-3] for _f in glob.glob(dest_path)]
+            written = []
+            fetched = []
+            for image_url in new_urls:
+                cur_files = glob.glob(dest_path)
+                # a file copied from the show folder can have no number, try_int then gives 0
+                used = [sg_helpers.try_int(os.path.basename(_f).split('.')[0]) for _f in cur_files]
+                num = next(_n for _n in range(1, len(cur_files) + 2) if _n not in used)
+                old_file = None
+                if len(cur_files) >= sickgear.FANART_LIMIT:
+                    unrated = [_f for _f in cur_files if _f not in written
+                               and os.path.basename(_f)[:-len('.fanart.jpg')] not in ratings]
+                    if not unrated:
+                        break
+                    old_file = min(unrated, key=os.path.getmtime)
+                    num = sg_helpers.try_int(os.path.basename(old_file).split('.')[0]) or num
+
+                fetched += [image_url]
+                img_data = sg_helpers.get_url(image_url, nocache=True, as_binary=True,
+                                              url_solver=sickgear.FLARESOLVERR_HOST,
+                                              memcache_cookies=sickgear.MEMCACHE.setdefault('cookies', {}))
+                if None is img_data or self.FANART != self.which_type(img_data, is_binary=True):
+                    continue
+                crc = f'{zlib.crc32(img_data) & 4294967295:05X}'
+                if crc in crcs:
+                    continue
+                crcs += [crc]
+                cur_file_path = self.fanart_path(show_obj.tvid, show_obj.prodid,
+                                                 self._fanart_file_desc(num, image_url, crc)[1])
+                if metadata_generator.write_image(img_data, cur_file_path):
+                    written += [cur_file_path]
+                    if old_file:
+                        sg_helpers.remove_file_perm(old_file)
+
+            if fetched:
+                with open(seen_file, 'a', encoding='utf-8') as fh:
+                    fh.write(''.join(f'{_u}\n' for _u in fetched))
+            logger.log(f'{show_obj.tvid_prodid}: Fanart refresh saved {len(written)} new image'
+                       f'{sg_helpers.maybe_plural(len(written))}')
+        except (BaseException, Exception) as e:
+            # a failed look for new fanart must not fail the refresh of the show
+            logger.warning(f'{show_obj.tvid_prodid}: Fanart refresh failed: {ex(e)}')
+        finally:
+            self.set_last_refresh(show_obj)
 
     def fill_cache(self, show_obj, force=False):
         # type: (TVShow, Optional[bool]) -> Optional[bool]
@@ -683,7 +758,10 @@ class ImageCache(object):
                        self.POSTER_THUMB: not self.has_poster_thumbnail(*arg_tvid_prodid) or force,
                        self.BANNER_THUMB: not self.has_banner_thumbnail(*arg_tvid_prodid) or force}
 
-        if not any(need_images.values()):
+        refresh_fanart = not force and not need_images[self.FANART] and 0 < sickgear.FANART_LIMIT \
+            and 0 < sickgear.FANART_REFRESH and self.should_refresh(show_obj)
+
+        if not any(need_images.values()) and not refresh_fanart:
             logger.log(f'{show_obj.tvid_prodid}: No new cache images needed. Done.')
             return
 
@@ -772,5 +850,8 @@ class ImageCache(object):
                 if file_num <= max_files:
                     self._cache_info_source_images(show_obj, image_type, file_num, max_files, force=force,
                                                    show_infos=show_infos)
+
+        if refresh_fanart:
+            self._refresh_fanart(show_obj, show_infos)
 
         logger.log('Done cache check')
