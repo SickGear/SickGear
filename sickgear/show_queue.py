@@ -16,7 +16,9 @@
 
 import datetime
 import os
+import random
 import traceback
+import zlib
 
 from dateutil.parser import parser
 from six import integer_types
@@ -27,16 +29,16 @@ from tvinfo_base.exceptions import *
 from exceptions_helper import ex
 from . import logger, ui, db, generic_queue, name_cache, notifiers
 from .anime import AniGroupList
-from .common import SKIPPED, WANTED, UNAIRED, Quality, statusStrings
+from .common import SKIPPED, SNATCHED_ANY, WANTED, UNAIRED, Quality, statusStrings
 from .helpers import should_delete_episode, find_show_by_id, split_word_str
 from .indexermapper import clean_show_name, map_indexers_to_show
 from .indexers.indexer_config import TVINFO_TVDB, TVINFO_TVRAGE
 from .name_parser.parser import NameParser
-from .sgdatetime import Stopwatch
+from .sgdatetime import SGDatetime, Stopwatch
 from .tv import TVidProdid, TVShow, TVSWITCH_DUPLICATE_SHOW, TVSWITCH_EP_DELETED, TVSWITCH_ID_CONFLICT, \
     TVSWITCH_NO_NEW_ID, TVSWITCH_NORMAL, TVSWITCH_NOT_FOUND_ERROR, TVSWITCH_SAME_ID, TVSWITCH_SOURCE_NOT_FOUND_ERROR, \
     TVSWITCH_VERIFY_ERROR
-from sg_helpers import maybe_plural, try_int
+from sg_helpers import maybe_plural, scantree, try_int
 
 # noinspection PyUnreachableCode
 if False:
@@ -55,6 +57,77 @@ def bool_none(val):
     if None is val:
         return None
     return bool(val)
+
+
+def dir_signature(path):
+    # type: (AnyStr) -> Optional[int]
+    """
+    :param path: show folder
+    :return: checksum of the name, size and modified time of each file in the folder tree and of the metadata
+     settings, None if the folder can not be listed
+    """
+    if not os.path.isdir(path):
+        return None
+    # a folder modified time on a network share can miss a change deep in the tree, a listing of the files does not
+    try:
+        listing = sorted(f'{_e.path}|{_s.st_size}|{int(_s.st_mtime)}'
+                         for _e in scantree(path, filter_kind=False) for _s in [_e.stat()])
+    except OSError:
+        return None
+    listing += [_p.get_config() for _p in sickgear.metadata_provider_dict.values()]
+    return zlib.crc32('\n'.join(listing).encode('utf-8', 'surrogateescape'))
+
+
+def refresh_kind(sig_now, sig_last, in_play, rotation_due):
+    # type: (Optional[int], Optional[int], bool, bool) -> str
+    """
+    :param sig_now: folder signature now
+    :param sig_last: folder signature after the last full refresh
+    :param in_play: show has an episode wanted, snatched, or aired near today
+    :param rotation_due: the weekly full refresh of the show is due
+    :return: 'full', 'rotation' for the weekly full refresh, or 'light' to skip the folder scan and metadata check
+    """
+    if None is sig_now or sig_now != sig_last or in_play:
+        return 'full'
+    return ('light', 'rotation')[rotation_due]
+
+
+def full_refresh_due(show_obj, period=7 * 86400):
+    # type: (TVShow, int) -> bool
+    """
+    :param show_obj: show to check
+    :param period: seconds between full refreshes of an unchanged show
+    :return: True if the full refresh of an unchanged show is due
+    """
+    provider = f'refresh_full_{show_obj.tvid_prodid}'
+    now_stamp = SGDatetime.timestamp_near()
+    with db.DBConnection('cache.db', row_type='dict') as sg_db:
+        sql_result = sg_db.select('SELECT time FROM lastUpdate WHERE provider = ?', [provider])
+        # like the fanart refresh, a random age spreads the full refresh of all shows over the period
+        if not sql_result or now_stamp - int(sql_result[0]['time']) > period + 2 * 86400:
+            sg_db.upsert('lastUpdate', {'time': now_stamp - random.randint(0, period)}, {'provider': provider})
+            return False
+    return now_stamp - int(sql_result[0]['time']) > period
+
+
+def show_in_play(show_obj, days=14):
+    # type: (TVShow, int) -> bool
+    """
+    :param show_obj: show to check
+    :param days: days either side of today for an episode air date to count
+    :return: True if the show has an episode wanted or snatched, or aired or due within days of today
+    """
+    today = datetime.date.today().toordinal()
+    with db.DBConnection() as sg_db:
+        sql_result = sg_db.select(
+            """
+            SELECT 1
+            FROM tv_episodes
+            WHERE indexer = ? AND showid = ?
+            AND (status % 100 IN (?,?,?,?) OR airdate BETWEEN ? AND ?)
+            LIMIT 1
+            """, [show_obj.tvid, show_obj.prodid, WANTED] + SNATCHED_ANY + [today - days, today + days])
+    return bool(sql_result)
 
 
 class ShowQueue(generic_queue.GenericQueue):
@@ -85,8 +158,10 @@ class ShowQueue(generic_queue.GenericQueue):
             # an update of a show queues its refresh, so this is when the last of them has ended
             updated = self.daily_update_done.get(ShowQueueActions.UPDATE, 0)
             refreshed = self.daily_update_done.get(ShowQueueActions.REFRESH, 0)
+            full, light, rotation = [self.daily_update_done.get(_k, 0) for _k in ('full', 'light', 'rotation')]
             logger.log(f'Daily show update finished in {(self.daily_update_watch or Stopwatch()).text()}:'
-                       f' {updated} show{maybe_plural(updated)} updated, {refreshed} refreshed')
+                       f' {updated} show{maybe_plural(updated)} updated, {refreshed} refreshed'
+                       f' ({full} full, {light} with an unchanged folder skipped, {rotation} weekly full)')
 
     def load_queue(self):
         try:
@@ -1314,11 +1389,35 @@ class QueueItemRefresh(ShowQueueItem):
 
         logger.log(f'Performing refresh on {self.show_obj.unique_name}')
 
-        self.show_obj.refresh_dir()
-        # the daily update forces the refresh of each show that it does not update, to get it into the queue.
-        # that is no reason to fetch the show from its TV info source and to write each of its metadata files
-        # again, every day. A metadata file that is missing is still made
-        self.show_obj.write_metadata(force=self.force and not self.scheduled_update)
+        kind = rotation_due = None
+        if self.scheduled_update:
+            sig_provider = f'refresh_sig_{self.show_obj.tvid_prodid}'
+            with db.DBConnection('cache.db', row_type='dict') as sg_db:
+                sql_result = sg_db.select('SELECT time FROM lastUpdate WHERE provider = ?', [sig_provider])
+            rotation_due = full_refresh_due(self.show_obj)
+            kind = refresh_kind(dir_signature(self.show_obj.location),
+                                sql_result and int(sql_result[0]['time']) or None,
+                                self.kwargs.get('full_refresh') or show_in_play(self.show_obj), rotation_due)
+            sickgear.show_queue_scheduler.action.count_daily_update(kind)
+
+        if 'light' == kind:
+            logger.debug(f'Skipping folder scan and metadata check of {self.show_obj.unique_name},'
+                         f' its folder is unchanged since the last full refresh')
+        else:
+            self.show_obj.refresh_dir()
+            # the daily update forces the refresh of each show that it does not update, to get it into the queue.
+            # that is no reason to fetch the show from its TV info source and to write each of its metadata files
+            # again, every day. A metadata file that is missing is still made
+            self.show_obj.write_metadata(force=self.force and not self.scheduled_update)
+            if self.scheduled_update:
+                # the refresh makes metadata files, so the signature to compare tomorrow is the one after it
+                sig_now = dir_signature(self.show_obj.location)
+                with db.DBConnection('cache.db') as sg_db:
+                    if None is not sig_now:
+                        sg_db.upsert('lastUpdate', {'time': sig_now}, {'provider': sig_provider})
+                    if rotation_due:
+                        sg_db.upsert('lastUpdate', {'time': SGDatetime.timestamp_near()},
+                                     {'provider': f'refresh_full_{self.show_obj.tvid_prodid}'})
         # if self.force:
         #    self.show_obj.update_metadata()
         self.show_obj.populate_cache(self.force_image_cache)
@@ -1509,10 +1608,13 @@ class QueueItemUpdate(ShowQueueItem):
                            f' for show: {self.show_obj.unique_name}')
         else:
             # for each ep we found on TVDB delete it from the DB list
+            new_episode = False
             for cur_season in tvinfo_ep_list:
                 for cur_episode in tvinfo_ep_list[cur_season]:
                     if cur_season in db_ep_obj_list and cur_episode in db_ep_obj_list[cur_season]:
                         del db_ep_obj_list[cur_season][cur_episode]
+                    else:
+                        new_episode = True
 
             sql_l = []
             # for the remaining episodes in the DB list just delete them from the DB
@@ -1536,6 +1638,10 @@ class QueueItemUpdate(ShowQueueItem):
             if sql_l:
                 with db.DBConnection() as sg_db:
                     sg_db.mass_action(sql_l)
+
+            # a new or removed episode can match a file that is already in the folder
+            if sql_l or new_episode:
+                self.kwargs['full_refresh'] = True
 
             # update indexer mapper once a month (using the day of the first ep as random date)
             update_over_month = (datetime.date.today() - last_update).days > 31
