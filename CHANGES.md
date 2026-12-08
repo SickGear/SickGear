@@ -1,4 +1,9 @@
-﻿### 3.37.10 (2026-12-07 21:55:00 UTC)
+﻿### 3.37.11 (2026-12-08 20:35:00 UTC)
+
+* Change add support for Python 3.15.3, 3.14.11
+
+
+### 3.37.10 (2026-12-07 21:55:00 UTC)
 
 * Fix config.ini saving twice at the same time, which could skip config.bak or delete config.ini before a retry
 * Fix recent search reading only one page after a restart
