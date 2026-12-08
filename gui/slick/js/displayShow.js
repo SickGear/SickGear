@@ -97,7 +97,7 @@ $(document).ready(function() {
 		return null;
 	}
 
-	select$.select2({templateResult: populateItem, templateSelection:populateItem, matcher: sel_matcher});
+	select$.select2({templateResult: populateItem, templateSelection:populateItem, matcher: sel_matcher, dropdownAutoWidth: !0});
 
 	$('#prevShow, #nextShow').on('click', function() {
 		var select$ = $('#pickShow'),
