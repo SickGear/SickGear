@@ -11798,6 +11798,8 @@ class Cache(MainHandler):
     reason_columns = 'indexer, indexerid, provider, name, season, episodes, quality, release_group, size, time'
     # the page of the wiki that tells why a search does not pick a release, a note of the page links to its part
     faq = 'https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found#'
+    # a snatched release links to the history page, not a part of the FAQ
+    history_link = '/history/'
 
     @staticmethod
     def ignored(sql_result):
@@ -11808,6 +11810,8 @@ class Cache(MainHandler):
          provider of anime only, an episode not in the show or a quality the show does not want (want_episode of
          TVShow), the release groups of an anime show and failed downloads (pick_best_result in search.py); a release
          with none is a candidate while its episode is not wanted now, a search takes it once the episode is wanted.
+         A release that history has as snatched is noted, before any reject but a failed download, with a link to
+         history in place of the FAQ part and the time of the snatch as a 4th item; a snatch that failed is a reject.
          A removed show has no lists or episodes, the global word lists alone decide
         """
         show_objs = {}
@@ -11833,8 +11837,39 @@ class Cache(MainHandler):
                     failed.setdefault(cur_failed['release'], []).append(
                         (helpers.try_int(cur_failed['size']), (cur_failed['provider'] or '').lower()))
         prov_objs = {_p: sickgear.providers.get_by_id(_p) for _p in {_r['provider'] for _r in sql_result}}
-        return [Cache.ignored_reason(_r, *show_objs[(_r['indexer'], _r['indexerid'])], episodes, failed,
-                                     prov_objs[_r['provider']]) for _r in sql_result]
+        # the snatches of the shows in history, by show, season, release name and provider name as log_snatch of
+        # history.py writes them, the time of the last of each episode
+        snatches = {}
+        if show_objs:
+            with db.DBConnection() as my_db:
+                for cur_snatch in my_db.select(
+                        'SELECT indexer, showid, season, episode, resource, provider, date FROM history'
+                        ' WHERE (indexer, showid) IN (VALUES %s) AND action IN (%s)' % (
+                            ','.join('(%d,%d)' % _k for _k in show_objs),
+                            ','.join('%d' % _a for _a in Quality.SNATCHED_ANY))):
+                    eps = snatches.setdefault((cur_snatch['indexer'], cur_snatch['showid'], cur_snatch['season'],
+                                               cur_snatch['resource'], (cur_snatch['provider'] or '').lower()), {})
+                    eps[cur_snatch['episode']] = max(eps.get(cur_snatch['episode'], 0), cur_snatch['date'])
+        reasons = []
+        for cur_row in sql_result:
+            prov_obj = prov_objs[cur_row['provider']]
+            # a release snatched before, of an episode it is of, or a season pack of any of its season
+            eps = snatches.get((cur_row['indexer'], cur_row['indexerid'], cur_row['season'], cur_row['name'],
+                                (prov_obj and prov_obj.name or cur_row['provider'] or '').lower()), {})
+            numbers = {helpers.try_int(_e) for _e in (cur_row['episodes'] or '').split('|') if _e}
+            when = max([_d for _e, _d in eps.items() if not numbers or _e in numbers] or [0])
+            reason = Cache.ignored_reason(cur_row, *show_objs[(cur_row['indexer'], cur_row['indexerid'])],
+                                          episodes, failed, prov_obj)
+            # a snatch that failed is a reject, as a search skips it
+            if when and not (reason and 'failed-before' == reason[1]):
+                # history keeps the local time of a snatch, the time of a release is an epoch of the same clock
+                when = datetime.strptime(str(when), '%Y%m%d%H%M%S').timestamp()
+                age = int(time.time() - when)
+                reasons.append(('snatched %s' % ('now' if 60 > age else Cache.age_text(age) + ' ago'),
+                                Cache.history_link, False, when))
+                continue
+            reasons.append(reason)
+        return reasons
 
     @staticmethod
     def not_rejected(sql_result):
@@ -11905,7 +11940,9 @@ class Cache(MainHandler):
          providers in their order, by best_candidate as pick_best_result does, then a provider after one with a result
          only for a better quality, as better_than_found decides; ranked over each release of the episode in the cache,
          so a place is the same on any page. A season pack has none, as recent search does not take one from the cache.
-         And by episode, its releases not rejected, of any provider, and the name and provider of its 1st pick, or ''
+         And by episode, its releases not rejected, of any provider, and the name and provider of its 1st pick, or ''.
+         And by seq of a snatched release sent, its place among the releases in the cache at the time of the snatch, and
+         how many that rank above it now came after
         """
         from .search import best_candidate, better_than_found
         from .tvcache import proper_level
@@ -11916,13 +11953,13 @@ class Cache(MainHandler):
         keys = {(_r['indexer'], _r['indexerid'], _r['season'], _r['episodes']) for _r in sql_result
                 if (_r['episodes'] or '').strip('|')}
         if not keys:
-            return {}, {}
+            return {}, {}, {}
         cutoff = sickgear.SNATCH_CACHE_DAYS and int(time.time()) - sickgear.SNATCH_CACHE_DAYS * 86400 or 0
         with db.DBConnection('snatch.db') as sg_db:
             rows = sg_db.select(f'SELECT seq, {Cache.reason_columns} FROM release_cache_url'
                                 f' WHERE (indexer, indexerid, season, episodes) IN (VALUES %s) ORDER BY seq'
                                 % ','.join(['(?,?,?,?)'] * len(keys)), [_v for _k in keys for _v in _k])
-        memo, by_key, counts = Cache.proper_memo, {}, collections.Counter()
+        memo, by_key, counts, sent = Cache.proper_memo, {}, collections.Counter(), {_r['seq'] for _r in sql_result}
         for cur_row, cur_reason in zip(rows, Cache.ignored(rows)):
             if cur_reason and cur_reason[2]:
                 continue
@@ -11940,11 +11977,12 @@ class Cache(MainHandler):
             by_key.setdefault(key, {}).setdefault(order[cur_row['provider']], []).append(SimpleNamespace(
                 seq=cur_row['seq'], name=cur_row['name'], quality=helpers.try_int(cur_row['quality']),
                 release_group=cur_row['release_group'], is_repack=is_repack, properlevel=properlevel,
-                provider=cur_row['provider']))
-        places, firsts = {}, {}
-        for cur_key, cur_providers in by_key.items():
-            left = [cur_providers[_n] for _n in sorted(cur_providers)]
-            place = 0
+                provider=cur_row['provider'], time=cur_row['time'],
+                snatched=cur_reason and 3 < len(cur_reason) and cur_row['seq'] in sent and cur_reason[3] or 0))
+
+        def rank(providers):
+            # the results in the order a search takes them, each next as if the one before failed
+            left, ranked = [list(providers[_n]) for _n in sorted(providers)], []
             while any(left):
                 found = None
                 for cur_results in left:
@@ -11953,14 +11991,30 @@ class Cache(MainHandler):
                         best = best_candidate(best, cur_result, log=False)
                     if best and better_than_found(best, found):
                         found = best
-                place += 1
-                places[found.seq] = place
-                firsts.setdefault(cur_key, found)
-                # the next place is taken as if this one failed, it is left out
+                ranked.append(found)
                 for cur_results in left:
                     found in cur_results and cur_results.remove(found)
+            return ranked
+
+        places, firsts, then = {}, {}, {}
+        for cur_key, cur_providers in by_key.items():
+            ranked = rank(cur_providers)
+            places.update((_r.seq, _n) for _n, _r in enumerate(ranked, 1))
+            firsts[cur_key] = ranked[0]
+            # a snatched release, its place among those in the cache at the time of the snatch, and those that rank
+            # above it now and came after
+            for cur_result in [_r for _r in ranked if _r.snatched]:
+                before = rank({_n: [_r for _r in _l if _r.time <= cur_result.snatched]
+                               for _n, _l in cur_providers.items()})
+                if cur_result in before:
+                    then[cur_result.seq] = (before.index(cur_result) + 1, sum(
+                        cur_result.snatched < _r.time for _r in ranked[:ranked.index(cur_result)]))
         return places, {_k: (_n, firsts.get(_k) and (firsts[_k].name, Cache.prov_info(firsts[_k].provider)[0]) or '')
-                        for _k, _n in counts.items()}
+                        for _k, _n in counts.items()}, then
+
+    @staticmethod
+    def ordinal(n):
+        return '%d%s' % (n, 'th' if 10 < n % 100 < 14 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th'))
 
     @staticmethod
     def age_text(seconds):
@@ -11971,7 +12025,7 @@ class Cache(MainHandler):
     @staticmethod
     def page_rows(sql_result):
         from .tvcache import links_for_display
-        places, lines = Cache.picks(sql_result)
+        places, lines, then = Cache.picks(sql_result)
         # the page gets the form of each link with placeholders for keys, the whole link is only fetched to copy it
         sql_result = [dict([(k, cur_row[k]) for k in cur_row.keys() if k not in ('url', 'link', 'link_id')]
                            + [('id', str(cur_row['id'])), ('link_tip', cur_tip)])
@@ -11987,8 +12041,16 @@ class Cache(MainHandler):
             cur_row['cands'], cur_row['first'] = lines.get(
                 (cur_row['indexer'], cur_row['indexerid'], cur_row['season'], cur_row['episodes']), (0, ''))
             cur_row['first'] = cur_row['first'] and '%s (%s)' % cur_row['first']
-            # a reject, or the status of a candidate, and the part of the FAQ that tells of it
-            cur_row['ignored'], cur_row['if_wanted'], cur_row['ignored_link'] = cur_ignored and (
+            # when snatched before, when, else a reject or the status of a candidate and the part of the FAQ that tells
+            # of it
+            snatched = cur_ignored and Cache.history_link == cur_ignored[1]
+            cur_row['snatched'] = snatched and cur_ignored[0] or ''
+            # its place at the time it was snatched, and how many better came after
+            if snatched and cur_row['seq'] in then:
+                place_then, better = then[cur_row['seq']]
+                cur_row['snatched'] += ', %s pick then%s' % (
+                    Cache.ordinal(place_then), better and ', %d better came after' % better or '')
+            cur_row['ignored'], cur_row['if_wanted'], cur_row['ignored_link'] = cur_ignored and not snatched and (
                 cur_ignored[2] and cur_ignored[0] or '', not cur_ignored[2] and cur_ignored[0] or '',
                 Cache.faq + cur_ignored[1]) or ('', '', '')
             pid = cur_row['provider']
@@ -12027,8 +12089,7 @@ class Cache(MainHandler):
             cur_row['group_key'] = '%s:%s:%s:%s' % (tvid, cur_row['indexerid'], cur_row['season'], cur_row['episodes'])
             # the place a search takes it in among the releases of its episode, e.g. 1st, see picks
             cur_row['place'] = place = places.get(cur_row['seq'], 0)
-            cur_row['pick'] = place and '%d%s' % (place, 'th' if 10 < place % 100 < 14
-                                                 else {1: 'st', 2: 'nd', 3: 'rd'}.get(place % 10, 'th')) or ''
+            cur_row['pick'] = place and Cache.ordinal(place) or ''
         return sql_result, prov_by_id
 
     @staticmethod
@@ -12081,6 +12142,9 @@ class Cache(MainHandler):
                 when, e(r['name']),
                 '.<wbr>'.join(e(r['name']).split('.'))),
             r.get('source') and ' <span class="cache-source grey-text">via %s</span>' % e(r['source']) or '',
+            # a note of when it was snatched, a link to history
+            r['snatched'] and ' <a class="cache-snatched-note" href="%s%s" tabindex="-1">%s</a>' % (
+                root, Cache.history_link, e(r['snatched'])) or '',
             # a note of why a search would not pick it, or of the status that keeps it from a search for now, a link
             # to the part of the FAQ that tells of it
             (r['ignored'] or r['if_wanted']) and ' <a class="%s" href="%s" target="_blank" rel="noopener noreferrer"'

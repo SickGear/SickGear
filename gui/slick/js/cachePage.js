@@ -35,6 +35,7 @@ $(document).ready(function()
 				+ '<td class="col-cache col-sn col-wide" data-text="' + esc(r.sxe_sort) + '">' + esc(r.sxe) + '</td>'
 				+ '<td class="col-name-cache" data-text="' + esc(r.name) + '"' + (r.place ? ' data-pick="' + esc(r.place) + '"' : '') + '><button type="button" class="cache-name addQTip" tabindex="-1" data-id="' + esc(r.id) + '" data-tip="' + esc(r.link_tip) + '" data-when="' + when + '" aria-label="copy the link of ' + esc(r.name) + '">'
 				+ esc(r.name).split('.').join('.<wbr>') + '</button>' + (r.source ? ' <span class="cache-source grey-text">via ' + esc(r.source) + '</span>' : '')
+				+ (r.snatched ? ' <a class="cache-snatched-note" href="' + root + '/history/" tabindex="-1">' + esc(r.snatched) + '</a>' : '')
 				+ (r.ignored || r.if_wanted ? ' <a class="' + (r.ignored ? 'cache-ignored-note' : 'cache-wanted-note') + '" href="' + esc(r.ignored_link) + '" target="_blank" rel="noopener noreferrer" tabindex="-1">'
 					+ (r.ignored ? 'not snatchable: ' + esc(r.ignored) : 'if wanted (' + esc(r.if_wanted) + ')') + '</a>' : '')
 				+ (r.pick ? ' <span class="cache-pick" data-hint="the order a search takes the releases of this episode in, once the 1st is set failed the 2nd comes next">' + esc(r.pick) + ' pick</span>' : '')

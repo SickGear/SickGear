@@ -420,6 +420,7 @@ class CachePageBase(test.SickbeardTestDBCase):
                                               'age_text',
                                               'filter_words', 'words_match', 'words_sql', 'ignored', 'ignored_reason',
                                               'show_obj', 'reason_columns', 'faq', 'not_rejected', 'picks',
+                                              'history_link',
                                               'proper_memo')})
         handler.set_status = lambda code: setattr(handler, 'status', code)
         return handler
@@ -800,6 +801,36 @@ class CacheIgnoredTest(CachePageBase):
         webserve.Cache.counts(handler)
         self.assertEqual(400, handler.status)
 
+    def test_snatched(self):
+        # a release history has as snatched is noted with when, and never hidden
+        import datetime
+        from sickgear import common
+        from sickgear.common import Quality
+        from sickgear.webserve import Cache
+        when = (datetime.datetime.now() - datetime.timedelta(hours=2)).strftime('%Y%m%d%H%M%S')
+        with db.DBConnection() as my_db:
+            # as log_snatch writes them: the release name, the provider name, a snatch action with its quality
+            for cur_action, cur_season, cur_resource, cur_provider in (
+                    (Quality.composite_status(common.SNATCHED, Quality.HDTV), 3, 'Show1.S03E01.253-GRP_1', 'b'),
+                    (Quality.composite_status(common.SNATCHED_PROPER, Quality.HDTV), 1, 'Show1.S01E01.251-GRP_2',
+                     'B'),
+                    (Quality.composite_status(common.DOWNLOADED, Quality.HDTV), 2, 'Show1.S02E01.252-GRP_0', 'a'),
+                    (Quality.composite_status(common.SNATCHED, Quality.HDTV), 2, 'Show1.S02E01.252-GRP_0', 'b')):
+                my_db.action('INSERT INTO history (action, date, showid, season, episode, quality, resource, provider,'
+                             ' version, indexer, hide) VALUES (?, ?, 1, ?, 1, 0, ?, ?, -1, 1, 0)',
+                             [cur_action, when, cur_season, cur_resource, cur_provider])
+        status, data = self.fetch(sid='1:1')
+        # the ignored release of s3 was snatched, it is not hidden; a download, or a snatch at another provider, is not;
+        # the show is removed, so a release has no reason but its words
+        self.assertEqual({'Show1.S03E01.253-GRP_1': ('snatched 2 h ago', ''), 'Show1.S01E01.251-GRP_2':
+                          ('snatched 2 h ago', ''), 'Show1.S02E01.252-GRP_0': ('', '')},
+                         {_r['name']: (_r['snatched'], _r['if_wanted'] or _r['ignored']) for _r in data['rows']})
+        self.assertEqual((3, 3), (data['total'], data['total_all']))
+        row = [_r for _r in data['rows'] if _r['snatched']][0]
+        self.assertIn('<a class="cache-snatched-note" href="/history/" tabindex="-1">snatched 2 h ago</a>',
+                      Cache.row_html(row, ''))
+        self.assertNotIn('cache-ignored', Cache.row_html(row, ''))
+
 
 class CacheReasonTest(CachePageBase):
     """ the first reason a search would not pick a release, in the order a search checks them """
@@ -914,6 +945,26 @@ class CacheReasonTest(CachePageBase):
         self.assertEqual(['on failed downloads', '', 'on failed downloads', 'on failed downloads', ''],
                          self.reasons(rows, prov_obj=prov))
 
+    def test_failed_snatch(self):
+        # a release snatched before is noted as snatched, unless its download failed, then it is a reject
+        import datetime
+        import sickgear
+        from sickgear import common, db
+        from sickgear.common import Quality
+        when = (datetime.datetime.now() - datetime.timedelta(hours=2)).strftime('%Y%m%d%H%M%S')
+        with db.DBConnection() as my_db:
+            for cur_resource in ('Show.S01E01.a-GRP', 'Show.S01E01.b-GRP'):
+                my_db.action('INSERT INTO history (action, date, showid, season, episode, quality, resource, provider,'
+                             ' version, indexer, hide) VALUES (?, ?, 1, 1, 1, 0, ?, ?, -1, 1, 0)',
+                             [Quality.composite_status(common.SNATCHED, Quality.HDTV), when, cur_resource, 'prov'])
+        with db.DBConnection('failed.db') as failed_db:
+            failed_db.action('INSERT INTO failed (release, size, provider) VALUES (?, ?, ?)',
+                             ['Show_S01E01_a_GRP', 100, 'Prov'])
+        prov = SimpleNamespace(anime_only=False, name='prov')
+        rows = [dict(quality=Quality.HDTV, name=_n, size=100) for _n in ('Show.S01E01.a-GRP', 'Show.S01E01.b-GRP')]
+        sickgear.USE_FAILED_DOWNLOADS = True
+        self.assertEqual(['on failed downloads', 'if wanted (snatched 2 h ago)'], self.reasons(rows, prov_obj=prov))
+
 
 class CachePickTest(CachePageBase):
     """ the place a search takes a release in among the releases of its episode, by the ranking of search """
@@ -974,7 +1025,7 @@ class CachePickTest(CachePageBase):
         with db.DBConnection('snatch.db') as sg_db:
             sent = sg_db.select("SELECT * FROM release_cache_url WHERE name LIKE 'Pick.%' ORDER BY seq")
         places = {_r['seq']: _n for _n, _r in enumerate(sent, 1)}
-        with mock.patch.object(Cache, 'picks', return_value=(places, {(1, 1, 1, '|1|'): (13, ('Pick.A0', 'a'))})):
+        with mock.patch.object(Cache, 'picks', return_value=(places, {(1, 1, 1, '|1|'): (13, ('Pick.A0', 'a'))}, {})):
             rows = Cache.page_rows(sent)[0]
         self.assertEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th'],
                          [rows[_n]['pick'] for _n in (0, 1, 2, 3, 10, 11, 12)])
@@ -985,6 +1036,55 @@ class CachePickTest(CachePageBase):
         self.assertIn('<td class="col-name-cache" data-text="Pick.A10" data-pick="11">', Cache.row_html(rows[10], ''))
         self.assertEqual((13, 'Pick.A0 (a)'), (rows[5]['cands'], rows[5]['first']))
         self.assertIn(' data-cands="13" data-first="Pick.A0 (a)">', Cache.row_html(rows[5], ''))
+
+
+class CacheSnatchedPlaceTest(CachePageBase):
+    """ a snatched release says its place at the time of the snatch, and how many better came after it """
+
+    def test_place_then(self):
+        import datetime
+        from unittest import mock
+        from sickgear import common
+        from sickgear.common import Quality as Q
+        from sickgear.webserve import Cache
+        provs = [SimpleNamespace(get_id=lambda _p=_p: _p, is_active=lambda: True, enable_recentsearch=True)
+                 for _p in ('a', 'b')]
+        with db.DBConnection('snatch.db') as sg_db:
+            sg_db.action('DELETE FROM release_cache WHERE indexerid = 1 AND season = 1')
+            # two of SD and HD TV before the snatches, two of a better quality after them
+            for cur_n, (cur_provider, cur_name, cur_quality, cur_hours) in enumerate((
+                    ('a', 'Pick.A0', Q.SDTV, 30), ('a', 'Pick.A1', Q.HDTV, 20), ('b', 'Pick.B2', Q.HDWEBDL, 10),
+                    ('a', 'Pick.A4', Q.HDWEBDL, 9))):
+                test.add_cache_row(sg_db, provider=cur_provider, name=cur_name, season=1, episodes='|1|', indexer=1,
+                                   indexerid=1, url='http://s/%d' % cur_n, time=self.now - cur_hours * 3600,
+                                   quality=cur_quality, release_group='GRP')
+            sent = sg_db.select("SELECT * FROM release_cache_url WHERE name LIKE 'Pick.%' ORDER BY seq")
+        # history keeps the local time of a snatch
+        when = (datetime.datetime.fromtimestamp(self.now) - datetime.timedelta(hours=16)).strftime('%Y%m%d%H%M%S')
+        with db.DBConnection() as my_db:
+            for cur_name in ('Pick.A1', 'Pick.A0'):
+                my_db.action('INSERT INTO history (action, date, showid, season, episode, quality, resource, provider,'
+                             ' version, indexer, hide) VALUES (?, ?, 1, 1, 1, 0, ?, ?, -1, 1, 0)',
+                             [Q.composite_status(common.SNATCHED, Q.HDTV), when, cur_name, 'a'])
+        with mock.patch.object(Cache, 'show_obj', return_value=CacheReasonTest.show(unique_name='Show One')), \
+                mock.patch('sickgear.providers.sorted_sources', return_value=provs), \
+                mock.patch('sickgear.providers.get_by_id', return_value=None), \
+                mock.patch('sickgear.tvcache.proper_level', return_value=(False, 0)):
+            rows = {_r['name']: (_r['pick'], _r['snatched']) for _r in Cache.page_rows(sent)[0]}
+        # now A4 then B2 rank first; at the time of the snatches only A1 and A0 were in the cache
+        self.assertEqual({'Pick.A4': ('1st', ''), 'Pick.B2': ('2nd', ''),
+                          'Pick.A1': ('3rd', 'snatched 16 h ago, 1st pick then, 2 better came after'),
+                          'Pick.A0': ('4th', 'snatched 16 h ago, 2nd pick then, 2 better came after')}, rows)
+        # with nothing better after, the place then alone
+        with db.DBConnection('snatch.db') as sg_db:
+            sg_db.action("DELETE FROM release_cache WHERE name IN ('Pick.B2', 'Pick.A4')")
+        with mock.patch.object(Cache, 'show_obj', return_value=CacheReasonTest.show(unique_name='Show One')), \
+                mock.patch('sickgear.providers.sorted_sources', return_value=provs), \
+                mock.patch('sickgear.providers.get_by_id', return_value=None), \
+                mock.patch('sickgear.tvcache.proper_level', return_value=(False, 0)):
+            rows = {_r['name']: _r['snatched'] for _r in Cache.page_rows(sent[:2])[0]}
+        self.assertEqual({'Pick.A0': 'snatched 16 h ago, 2nd pick then', 'Pick.A1': 'snatched 16 h ago, 1st pick then'},
+                         rows)
 
 
 class SearchRankingSharedTest(unittest.TestCase):

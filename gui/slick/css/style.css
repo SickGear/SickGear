@@ -3484,9 +3484,11 @@ td.col-cache{
 	font-weight:bold
 }
 
-/* a note of a release, why it is rejected or the status of its episode, on one line and underlined as a link */
+/* a note of a release, why it is rejected, the status of its episode, or its snatch, on one line and underlined as
+   a link */
 #cacheTable .cache-ignored-note,
-#cacheTable .cache-wanted-note{
+#cacheTable .cache-wanted-note,
+#cacheTable .cache-snatched-note{
 	white-space:nowrap;
 	text-decoration:underline
 }
