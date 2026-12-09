@@ -39,6 +39,16 @@ $(document).ready(function()
 			return n.toLocaleString() + ' ' + word + (1 === n ? '' : 's');
 		},
 		age = function (row) { return +row.cells[5].getAttribute('data-text'); },
+		// a text filter of words, each must be in the cell, one that starts with ! must not; a ! alone is no word; as
+		// filter_words of Cache in webserve.py takes them, so the table and the rows fetched agree
+		wordsMatch = function (text, f) {
+			text = String(text).toLowerCase();
+			return !$.grep(f.toLowerCase().split(/\s+/), function (w) {
+				var not = '!' === w.charAt(0);
+				w = not ? w.slice(1) : w;
+				return !!w && not === -1 < text.indexOf(w);
+			}).length;
+		},
 		// one line for each episode, or season pack, of a show, its releases are rows under it shown once it is
 		// pressed; an episode with one release is that row alone. New today has one line for each show over its
 		// episodes, a show of one episode is that episode alone. A line sorts by the cells of its newest release, the
@@ -380,7 +390,14 @@ $(document).ready(function()
 		headers: {0: {sorter: 'text'}, 1: {sorter: 'text'}, 3: {sorter: 'text'}, 6: {sorter: 'text'}, 7: {sorter: 'text'},
 			8: {sorter: 'text'}},
 		// a filter matches the rows under a line, the line shows with those that match
-		widgetOptions: {filter_cellFilter: narrow, filter_childRows: !0, filter_childByColumn: !0, filter_childWithSibs: !1}
+		widgetOptions: {filter_cellFilter: narrow, filter_childRows: !0, filter_childByColumn: !0, filter_childWithSibs: !1,
+			// the words of a filter in place of the sorter's own forms; a show picked from the list is its whole name in
+			// quotes, the sorter matches that; a longer word with ! can show rows a shorter one hid, so each filter
+			// searches all rows, not only those shown
+			filter_functions: {1: function (e, n, f) { return /^".+"$/.test(f) ? null : wordsMatch(e, f); },
+				3: function (e, n, f) { return wordsMatch(e, f); }, 6: function (e, n, f) { return wordsMatch(e, f); },
+				7: function (e, n, f) { return wordsMatch(e, f); }},
+			filter_searchFiltered: !1}
 	});
 
 	$('.cache-reset').on('click', function () {

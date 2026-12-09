@@ -417,7 +417,8 @@ class CachePageFocusTest(test.SickbeardTestDBCase):
         handler = SimpleNamespace(request=SimpleNamespace(method=method), status=200, set_header=lambda *a: None, **{
             _k: getattr(Cache, _k) for _k in ('page_size', 'recent_size', 'in_view_keys', 'in_view_seqs', 'in_view',
                                               'in_view_sql', 'page_rows', 'prov_info', 'row_html', 'show_name',
-                                              'age_text')})
+                                              'age_text',
+                                              'filter_words', 'words_match', 'words_sql')})
         handler.set_status = lambda code: setattr(handler, 'status', code)
         return handler
 
@@ -583,6 +584,40 @@ class CachePageFocusTest(test.SickbeardTestDBCase):
         # a quoted name is the whole name, as the table filter takes it
         sickgear.showList += [SimpleNamespace(tvid=1, prodid=3, unique_name='Show One More')]
         self.assertEqual((3, 254), (names(show='"show one"')[0], names(show='show one')[0]))
+
+    def test_filter_words(self):
+        from sickgear.webserve import Cache
+        # words of a filter, each to match, one with ! not to, a ! alone is no word
+        self.assertEqual((['1080p'], ['french', 'dubbed']), Cache.filter_words(' 1080P  !French ! !dubbed '))
+        self.assertEqual(([], []), Cache.filter_words('!'))
+        self.assertTrue(Cache.words_match('Show One', ['one', 'sho'], ['more']))
+        self.assertFalse(Cache.words_match('Show One More', ['one'], ['more']))
+        # each word its own LIKE, joined by the caller with AND, a wildcard matched as text
+        self.assertEqual(([r"name LIKE ? ESCAPE '\'", r"COALESCE(name, '') NOT LIKE ? ESCAPE '\'"],
+                          ['%s02e%', r'%fr\_ench%']), Cache.words_sql('name', 'S02E !fr_ench'))
+        self.assertEqual(([], []), Cache.words_sql('name', ''))
+
+    def test_rows_filter_words(self):
+        import sickgear
+        from sickgear.common import Quality
+
+        def total(**kwargs):
+            status, data = self.fetch(**kwargs)
+            self.assertEqual(200, status)
+            return data['total']
+
+        self.assertEqual(3, total(name='show1 S0'))
+        self.assertEqual(2, total(name='show1 !S02E'))
+        self.assertEqual(251, total(name='!show1'))
+        self.assertEqual(254, total(name='!'))
+        self.assertEqual(254 - 85, total(group='!grp_1'))
+        self.assertEqual(0, total(group='grp_1 grp_2'))
+        hd_web = Quality.get_quality_ui(Quality.HDWEBDL)
+        self.assertEqual((2, 252), (total(quality=hd_web), total(quality='!' + hd_web.split()[-1])))
+        sickgear.showList = [SimpleNamespace(tvid=1, prodid=1, unique_name='Show One'),
+                             SimpleNamespace(tvid=1, prodid=3, unique_name='Show One More')]
+        self.assertEqual((3, 251, 254), (total(show='one !more'), total(show='show more'), total(show='show !')))
+        self.assertEqual(3, total(show='"show one"'))
 
     def test_provider_names_without_rows(self):
         # a provider with no row on the page gets the name and image its fetched rows show, so its button filter matches

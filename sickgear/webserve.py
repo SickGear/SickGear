@@ -11768,6 +11768,28 @@ class Cache(MainHandler):
         return seqs and 'seq IN (%s)' % ','.join('%d' % _s for _s in sorted(seqs)) or '0'
 
     @staticmethod
+    def filter_words(text):
+        # the words of a filter, each must match, one that starts with ! must not; a ! alone is no word; as
+        # wordsMatch of cachePage.js takes them, so the table and the rows fetched agree
+        words = [_w.lower() for _w in text.split() if '!' != _w]
+        return [_w for _w in words if '!' != _w[0]], [_w[1:] for _w in words if '!' == _w[0]]
+
+    @staticmethod
+    def words_match(text, yes, no):
+        text = text.lower()
+        return all(_w in text for _w in yes) and not any(_w in text for _w in no)
+
+    @staticmethod
+    def words_sql(column, text):
+        # the words of a filter as sql of a text column, each a LIKE of its own; a column with no text has none of
+        # a word
+        def like(word):
+            return '%' + re.sub(r'([\\%_])', r'\\\1', word) + '%'
+        yes, no = Cache.filter_words(text)
+        return ([f"{column} LIKE ? ESCAPE '\\'"] * len(yes)
+                + [f"COALESCE({column}, '') NOT LIKE ? ESCAPE '\\'"] * len(no), [like(_w) for _w in yes + no])
+
+    @staticmethod
     def age_text(seconds):
         seconds = max(0, seconds)
         return ('now' if 60 > seconds else f'{seconds // 60} m' if 3600 > seconds
@@ -11968,9 +11990,6 @@ class Cache(MainHandler):
             self.set_status(400)
             return json_dumps({'rows': [], 'more': False, 'total': 0})
 
-        def like(text):
-            return '%' + re.sub(r'([\\%_])', r'\\\1', text) + '%'
-
         # a removed show has no name to match, the page names it by its id
         removed = re.fullmatch(r'"?removed show ([0-9]{1,9}:[0-9]{1,19})"?', show)
         if removed:
@@ -11986,18 +12005,21 @@ class Cache(MainHandler):
             # snatch.db has no show names, a name is matched to the ids of the show list, the whole name when quoted, as
             # the table filter takes it
             exact = 2 < len(show) and show.startswith('"') and show.endswith('"')
-            show = show[1:-1].lower() if exact else show.lower()
-            ids = ','.join('(%d,%d)' % (_so.tvid, _so.prodid) for _so in sickgear.showList or []
-                           if (show == _so.unique_name.lower() if exact else show in _so.unique_name.lower()))
-            where.append(ids and f'(indexer, indexerid) IN (VALUES {ids})' or '0')
-        if quality:
+            words = self.filter_words(show)
+            if exact or any(words):
+                ids = ','.join('(%d,%d)' % (_so.tvid, _so.prodid) for _so in sickgear.showList or []
+                               if (show[1:-1].lower() == _so.unique_name.lower() if exact
+                                   else self.words_match(_so.unique_name, *words)))
+                where.append(ids and f'(indexer, indexerid) IN (VALUES {ids})' or '0')
+        words = self.filter_words(quality)
+        if any(words):
             where.append('quality IN (%s)' % ','.join(
-                [str(_q) for _q in Quality.qualityStrings if quality.lower() in Quality.get_quality_ui(_q).lower()]
+                [str(_q) for _q in Quality.qualityStrings if self.words_match(Quality.get_quality_ui(_q), *words)]
                 or ['NULL']))
         for cur_col, cur_text in (('release_group', group), ('name', name)):
-            if cur_text:
-                where.append(f"{cur_col} LIKE ? ESCAPE '\\'")
-                params.append(like(cur_text))
+            cur_where, cur_params = self.words_sql(cur_col, cur_text)
+            where += cur_where
+            params += cur_params
         if age:
             where.append('time >= ?')
             params.append(int(time.time()) - int(age))
