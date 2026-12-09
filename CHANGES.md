@@ -87,6 +87,7 @@
 * Change NZBHydra 2 to find the host of each new indexer and search it once known, unless unticked or searched here
 * Add a note on the provider page and in the log for NZBHydra 2 indexers that wait for their first recent search
 * Change a NZBHydra 2 provider to show the NZBHydra icon, not the warning icon and the "read this" link
+* Add the Snatch Cache page to the Manage menu
 
 
 [develop]
