@@ -29,6 +29,8 @@ class Notifications(object):
     def __init__(self):
         self._messages = []
         self._errors = []
+        # callbacks that wake the open notification streams of pages, called in the thread that adds a notification
+        self.waiters = set()
 
     def __del__(self):
         pass
@@ -41,6 +43,7 @@ class Notifications(object):
         message: The message portion of the notification
         """
         self._messages.append(Notification(title, message, MESSAGE))
+        self.wake()
 
     def error(self, title, message=''):
         """
@@ -50,6 +53,11 @@ class Notifications(object):
         message: The message portion of the notification
         """
         self._errors.append(Notification(title, message, ERROR))
+        self.wake()
+
+    def wake(self):
+        for cur_waiter in list(self.waiters):
+            cur_waiter()
 
     def get_notifications(self, remote_ip='127.0.0.1'):
         """

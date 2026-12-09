@@ -52,7 +52,7 @@ import rarfile.rarfile as rarfile
 # noinspection PyPackageRequirements
 from Cheetah.Template import Template
 from unidecode import unidecode
-from tornado import gen, iostream
+from tornado import gen, iostream, locks
 from tornado.escape import utf8
 from tornado.web import RequestHandler, StaticFileHandler, authenticated
 from tornado.concurrent import run_on_executor
@@ -1178,6 +1178,66 @@ class LogStreamLoadingHandler(BaseHandler):
         self.set_header('Content-Type', 'text/event-stream; charset=utf-8')
         self.set_header('Cache-Control', 'no-cache')
         self.write('retry: 1000\n\n')
+
+
+class NotifyStreamHandler(BaseHandler):
+    """
+    push the notifications of the ui to a page as server-sent events as they are added, in place of a poll; an open
+    stream waits on the IOLoop, not in a thread
+    """
+    max_streams = 20  # the pages over this poll
+    keep_alive = 25  # seconds, under the 60 s read timeout of a common proxy
+    open_streams = 0
+
+    def on_connection_close(self):
+        self.page_gone = True
+        if hasattr(self, 'woken'):
+            self.woken.set()
+
+    # noinspection PyUnusedLocal
+    @authenticated
+    @gen.coroutine
+    def get(self, *args, **kwargs):
+        if NotifyStreamHandler.max_streams <= NotifyStreamHandler.open_streams:
+            # this status stops the browser from trying again, the page polls
+            self.set_status(503)
+            self.finish()
+            return
+        NotifyStreamHandler.open_streams += 1
+        self.woken = locks.Event()
+        io_loop = IOLoop.current()
+
+        def waiter():
+            # notifications are added in worker threads, a tornado Event is set only on the IOLoop thread
+            io_loop.add_callback(self.woken.set)
+
+        ui.notifications.waiters.add(waiter)
+        try:
+            self.set_header('Content-Type', 'text/event-stream; charset=utf-8')
+            self.set_header('Cache-Control', 'no-cache')
+            self.set_header('X-Accel-Buffering', 'no')
+            # the page polls if the ready event does not arrive, as behind a proxy that buffers
+            event = 'retry: 1000\nevent: ready\ndata: 1\n\n'
+            while not getattr(self, 'page_gone', False):
+                self.woken.clear()
+                messages = UI.get_messages(self)
+                if '{}' != messages:
+                    event += f'data: {messages}\n\n'
+                if event:
+                    self.write(event)
+                    try:
+                        yield self.flush()
+                    except iostream.StreamClosedError:
+                        return
+                try:
+                    yield self.woken.wait(timeout=timedelta(seconds=self.keep_alive))
+                    event = ''
+                except gen.TimeoutError:
+                    # a comment line keeps the connection open through a proxy, and finds a page that is gone
+                    event = ': keep-alive\n\n'
+        finally:
+            ui.notifications.waiters.discard(waiter)
+            NotifyStreamHandler.open_streams -= 1
 
 
 class LoadingWebHandler(BaseHandler):
