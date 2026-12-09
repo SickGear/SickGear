@@ -3478,6 +3478,12 @@ td.col-cache{
 	font-style:italic
 }
 
+/* the place a search takes a release in among those of its episode */
+#cacheTable .cache-pick{
+	white-space:nowrap;
+	font-weight:bold
+}
+
 /* a note of a release, why it is rejected or the status of its episode, on one line and underlined as a link */
 #cacheTable .cache-ignored-note,
 #cacheTable .cache-wanted-note{

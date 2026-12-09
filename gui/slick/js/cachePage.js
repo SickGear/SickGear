@@ -28,15 +28,16 @@ $(document).ready(function()
 		rowHtml = function (r) {
 			var when = esc([r.prov_name, r.source].filter(Boolean).join('::') + (r.prov_off ? ' (off)' : '') + ' @ ' + r.when),
 				show = esc(r.show_name || 'removed show ' + r.indexer + ':' + r.indexerid);
-			return '<tr class="cache-fetched' + (r.ignored ? ' cache-ignored' : '') + '" data-key="' + esc(r.group_key) + '" data-q="' + esc(r.quality) + '"><td class="col-cache" data-text="' + esc(r.provider) + '">' + (r.prov_image
+			return '<tr class="cache-fetched' + (r.ignored ? ' cache-ignored' : '') + '" data-key="' + esc(r.group_key) + '" data-q="' + esc(r.quality) + '"' + (r.cands ? ' data-cands="' + esc(r.cands) + '" data-first="' + esc(r.first) + '"' : '') + '><td class="col-cache" data-text="' + esc(r.provider) + '">' + (r.prov_image
 					? '<img src="' + root + '/images/providers/' + esc(r.prov_image) + '" class="addQTip" alt="' + esc(r.prov_name) + '" data-hint="' + when + '" width="16" height="16">'
 					: '<span class="addQTip" data-hint="' + when + '">' + esc(r.prov_name) + '</span>') + '</td>'
 				+ '<td class="col-show col-wide">' + (r.show_name ? '<a tabindex="-1" href="' + root + '/home/view-show?tvid_prodid=' + esc(r.indexer + ':' + r.indexerid) + '#season-' + esc(r.season) + '" data-hint="' + show + '">' + show + '</a>' : '<span class="grey-text">' + show + '</span>') + '</td>'
 				+ '<td class="col-cache col-sn col-wide" data-text="' + esc(r.sxe_sort) + '">' + esc(r.sxe) + '</td>'
-				+ '<td class="col-name-cache" data-text="' + esc(r.name) + '"><button type="button" class="cache-name addQTip" tabindex="-1" data-id="' + esc(r.id) + '" data-tip="' + esc(r.link_tip) + '" data-when="' + when + '" aria-label="copy the link of ' + esc(r.name) + '">'
+				+ '<td class="col-name-cache" data-text="' + esc(r.name) + '"' + (r.place ? ' data-pick="' + esc(r.place) + '"' : '') + '><button type="button" class="cache-name addQTip" tabindex="-1" data-id="' + esc(r.id) + '" data-tip="' + esc(r.link_tip) + '" data-when="' + when + '" aria-label="copy the link of ' + esc(r.name) + '">'
 				+ esc(r.name).split('.').join('.<wbr>') + '</button>' + (r.source ? ' <span class="cache-source grey-text">via ' + esc(r.source) + '</span>' : '')
 				+ (r.ignored || r.if_wanted ? ' <a class="' + (r.ignored ? 'cache-ignored-note' : 'cache-wanted-note') + '" href="' + esc(r.ignored_link) + '" target="_blank" rel="noopener noreferrer" tabindex="-1">'
 					+ (r.ignored ? 'not snatchable: ' + esc(r.ignored) : 'if wanted (' + esc(r.if_wanted) + ')') + '</a>' : '')
+				+ (r.pick ? ' <span class="cache-pick" data-hint="the order a search takes the releases of this episode in, once the 1st is set failed the 2nd comes next">' + esc(r.pick) + ' pick</span>' : '')
 				+ '<span class="cache-show-under grey-text">' + show + '</span></td>'
 				+ '<td class="col-cache col-tvinfo col-xwide"><i class="icon16 ' + esc(r.slug) + '"></i> ' + esc(r.indexerid) + '</td>'
 				+ '<td class="col-cache col-age" data-text="' + esc(r.age_secs) + '" data-hint="' + esc(r.when) + '">' + esc(r.age_text) + '</td>'
@@ -62,10 +63,57 @@ $(document).ready(function()
 				return !!w && not === -1 < text.indexOf(w);
 			}).length;
 		},
+		// the place a search takes a release in, 0 for none; a line sorts by the 1st place of its releases
+		place = function (row) { return +row.cells[3].getAttribute('data-pick') || 0; },
+		firstPlace = function (rows) {
+			var p = Math.min.apply(null, $.map(rows, function (r) { return place(r) || Infinity; }));
+			return isFinite(p) ? p : 0;
+		},
+		// the sort value of a row in a column: a place, a release with none after those with one by its name in any
+		// direction; a number of data-text, else the text
+		sortVal = function (row, col) {
+			var cell = row.cells[col], text = cell.getAttribute('data-text');
+			text = null === text ? cell.textContent.trim() : text;
+			if (3 === col) return place(row) ? [0, place(row)] : [1, text.toLowerCase()];
+			return [0, /^-?\d+(\.\d+)?$/.test(text) ? +text : text.toLowerCase()];
+		},
+		byList = function (a, b) {
+			var list = (table$[0].config || {}).sortList || [[5, 0]];
+			for (var i = 0, n; i < list.length; i++) {
+				var va = sortVal(a, list[i][0]), vb = sortVal(b, list[i][0]),
+					desc = list[i][1] && !(3 === list[i][0] && va[0] && vb[0]);
+				n = va[0] - vb[0] || (va[1] < vb[1] ? -1 : va[1] > vb[1] ? 1 : 0) * (desc ? -1 : 1);
+				if (n) return n;
+			}
+			return 0;
+		},
+		// the sorter keeps the rows of a line under it as they were, so each line orders its rows, and a show line its
+		// episodes, by the sort of the table
+		orderChildren = function () {
+			var tbody = table$.children('tbody')[0], blocks = [], cur;
+			$(tbody).children('tr').each(function () {
+				this.classList.contains('tablesorter-childRow') ? cur.push(this) : blocks.push(cur = [this]);
+			});
+			$.each(blocks, function (i, block) {
+				var head = block.shift(), units = [];
+				// a unit is an episode line with its rows, or a row alone
+				$.each(block, function () {
+					this.classList.contains('cache-sub') ? units[units.length - 1].push(this) : units.push([this]);
+				});
+				units.sort(function (a, b) { return byList(a[0], b[0]); });
+				tbody.appendChild(head);
+				$.each(units, function (j, unit) {
+					var line = unit.shift();
+					tbody.appendChild(line);
+					$.each(unit.sort(byList), function () { tbody.appendChild(this); });
+				});
+			});
+			shut();
+		},
 		// one line for each episode, or season pack, of a show, its releases are rows under it shown once it is
 		// pressed; an episode with one release is that row alone. New today has one line for each show over its
-		// episodes, a show of one episode is that episode alone. A line sorts by the cells of its newest release, the
-		// sorter keeps the rows of a line under it, newest first
+		// episodes, a show of one episode is that episode alone. A line sorts by the cells of its newest release, and
+		// in the release column by the 1st place of its releases
 		grouped = function () {
 			var tbody = table$.children('tbody')[0], by = {}, keys = [], shows = {}, order = [];
 			$(tbody).children('tr.cache-grp').remove();
@@ -82,10 +130,10 @@ $(document).ready(function()
 			});
 			$.each(order, function (i, show) {
 				var eps = shows[show].sort(function (a, b) { return age(by[a][0]) - age(by[b][0]); }), deep = 1 < eps.length;
-				deep && tbody.appendChild(groupLine(show, by[eps[0]][0], !0));
+				deep && tbody.appendChild(groupLine(show, by[eps[0]][0], !0, firstPlace([].concat.apply([], $.map(eps, function (k) { return [by[k]]; })))));
 				$.each(eps, function (j, key) {
 					var rows = by[key], many = 1 < rows.length;
-					many && $(tbody.appendChild(groupLine(key, rows[0]))).toggleClass('tablesorter-childRow cache-in-show', deep);
+					many && $(tbody.appendChild(groupLine(key, rows[0], !1, firstPlace(rows)))).toggleClass('tablesorter-childRow cache-in-show', deep);
 					$.each(rows, function () {
 						this.classList.toggle('tablesorter-childRow', many || deep);
 						this.classList.toggle('cache-sub', many && deep);
@@ -119,7 +167,7 @@ $(document).ready(function()
 				this.classList.toggle('cache-shut', off);
 			});
 		},
-		groupLine = function (key, newest, show) {
+		groupLine = function (key, newest, show, first) {
 			var line = newest.cloneNode(true), sxe = newest.cells[2].textContent;
 			line.className = 'cache-grp' + (show ? ' cache-grp-show' : '');
 			line.setAttribute('data-key', key);
@@ -131,6 +179,7 @@ $(document).ready(function()
 				line.cells[n].textContent = '';
 				line.cells[n].removeAttribute('data-hint');
 			});
+			first ? line.cells[3].setAttribute('data-pick', first) : line.cells[3].removeAttribute('data-pick');
 			$(line.cells[3]).empty().append(
 				$('<button type="button" class="cache-grp-btn" tabindex="-1">').attr('aria-expanded', String(isOpen(key))),
 				$('<span class="cache-show-under grey-text">').text($(newest).find('.cache-show-under').text()
@@ -173,8 +222,19 @@ $(document).ready(function()
 			line.cells[5].textContent = top.cells[5].textContent;
 			line.cells[5].setAttribute('data-hint', top.cells[5].getAttribute('data-hint'));
 			line.cells[6].innerHTML = hi.cells[6].innerHTML;
-			$(line).find('.cache-grp-btn').text(text).attr('aria-label', [$(line).find('.cache-show-under').text(), text,
-				'newest ' + top.cells[5].textContent].join(', '));
+			// an episode with releases not rejected that the line does not show, as of another tab or a filter, says how
+			// many and names its 1st pick; show all lists the episode in the by show tab
+			var cands = show ? 0 : +all[0].getAttribute('data-cands') || 0, shownCands = $(rows).not('.cache-ignored').length,
+				first = all[0].getAttribute('data-first') || '', more = '';
+			$(line).find('.cache-grp-more, .cache-grp-all').remove();
+			if (shownCands < cands) {
+				more = shownCands.toLocaleString() + ' of ' + plural(cands, 'candidate') + ' shown' + (first ? ', 1st: ' + first : '');
+				$(line).find('.cache-grp-btn').after($('<span class="cache-grp-more grey-text">').text(' ' + more),
+					pick$ && pick$.find('option[value="' + key.split(':', 2).join(':') + '"]').length
+						? ' <button type="button" class="cache-grp-all btn btn-xs" tabindex="-1">show all</button>' : '');
+			}
+			$(line).find('.cache-grp-btn').text(text).attr('aria-label', [$(line).find('.cache-show-under').text(), text]
+				.concat(more ? [more] : [], ['newest ' + top.cells[5].textContent]).join(', '));
 		},
 		stripes = function () {
 			// stripes in one pass by the filter's class, the zebra widget tests each row for :visible, a layout of a
@@ -298,6 +358,14 @@ $(document).ready(function()
 
 	fill();
 
+	// a release sorts by the place a search takes it in as a number, one with none after those with one; the sorter
+	// filters a row under a line by the value of this parser, so such a row keeps the name to filter by, and the
+	// release filter matches the name of a row in data-text, as the parser is not marked parsed
+	$.tablesorter.addParser({id: 'cache-pick', is: function () { return !1; }, parsed: !1, type: 'numeric',
+		format: function (s, table, cell) {
+			return cell.parentNode.classList.contains('tablesorter-childRow') ? s : place(cell.parentNode) || '';
+		}});
+
 	// each text filter has a clear button inside it while it has text, and Esc clears it, as the find box of view-log
 	var clearIcon = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
 		clearFilter = function (input$) {
@@ -394,7 +462,7 @@ $(document).ready(function()
 		});
 		clearTimeout(timer);
 		timer = setTimeout(function () { fetchFiltered(filters); }, 400);
-	}).on('tablesorter-initialized sortEnd filterEnd', function () {
+	}).on('tablesorter-initialized sortEnd', orderChildren).on('tablesorter-initialized sortEnd filterEnd', function () {
 		stripes();
 		firstStop();
 	}).tablesorter({
@@ -404,8 +472,8 @@ $(document).ready(function()
 		// the provider cell holds an image, the sorter would read its alt, the provider name, not the id in data-text that
 		// the provider buttons filter by; a name of digits, as a show 12 12 12, would make the sorter read a column of
 		// names as numbers, and a release under a line is filtered by that number
-		headers: {0: {sorter: 'text'}, 1: {sorter: 'text'}, 3: {sorter: 'text'}, 6: {sorter: 'text'}, 7: {sorter: 'text'},
-			8: {sorter: 'text'}},
+		headers: {0: {sorter: 'text'}, 1: {sorter: 'text'}, 3: {sorter: 'cache-pick'}, 6: {sorter: 'text'},
+			7: {sorter: 'text'}, 8: {sorter: 'text'}},
 		// a filter matches the rows under a line, the line shows with those that match
 		widgetOptions: {filter_cellFilter: narrow, filter_childRows: !0, filter_childByColumn: !0, filter_childWithSibs: !1,
 			// the words of a filter in place of the sorter's own forms; a show picked from the list is its whole name in
@@ -531,12 +599,15 @@ $(document).ready(function()
 	});
 
 	// a show picked from the list over the table narrows the table to it, by the whole name, as a typed filter does
-	var pick$ = $('#cache-group-pick'), pickOpts = {width: '100%', dropdownAutoWidth: !0};
+	var pick$ = $('#cache-group-pick'), pickOpts = {width: '100%', dropdownAutoWidth: !0}, pendingRelease = '';
 	// a set width, the select2 box takes the width of the menu, which a browser with the customizable select makes that of
 	// the chosen text
 	pick$.select2(pickOpts).on('change', function () {
 		var filters = $.tablesorter.getFilters(table$) || [], name = pick$.find('option:selected').attr('data-name');
 		filters[1] = name ? '"' + $('<span>').html(name).text() + '"' : '';
+		// show all of a line sets the release filter to its episode
+		pendingRelease && (filters[3] = pendingRelease);
+		pendingRelease = '';
 		'show' === tab && keep('show', pick$.val() || '');
 		setFilters(filters);
 	});
@@ -575,6 +646,18 @@ $(document).ready(function()
 	$('.cache-skip').on('click', function (e) {
 		e.preventDefault();
 		table$.find('tbody [tabindex="0"]').trigger('focus');
+	});
+
+	// show all of a line lists each release of its episode, its show picked in the by show tab and the release filter set
+	// to the episode as its 1st pick names it, e.g. s02e02 or 2x02, else as s02e02
+	table$.on('click', '.cache-grp-all', function () {
+		var line$ = $(this).closest('tr'), key = line$.attr('data-key').split(':'), show = key.slice(0, 2).join(':'),
+			first = line$.nextAll('tr[data-first]').first().attr('data-first') || '',
+			pad = function (n) { return (10 > +n ? '0' : '') + +n; };
+		pendingRelease = ((/s\d+e\d+/i.exec(first) || /\b\d+x\d+\b/i.exec(first)
+			|| ['s' + pad(key[2]) + 'e' + pad(key[3].split(',')[0])])[0]).toLowerCase();
+		keep('show', show);
+		'show' === tab ? pick$.val(show).trigger('change') : pickTab(tabs$.filter('[data-tab="show"]'));
 	});
 
 	table$.on('click', '.cache-grp-btn', function () {

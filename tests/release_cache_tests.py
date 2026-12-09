@@ -383,6 +383,7 @@ class CachePageBase(test.SickbeardTestDBCase):
         from sickgear.webserve import Cache
         Cache.in_view_memo = (0, set(), set(), set())
         Cache.ignored_memo = {}
+        Cache.proper_memo = {}
         q = Quality.combine_qualities([Quality.SDTV, Quality.HDTV], [Quality.HDWEBDL])
         ss = Quality.composite_status
         with db.DBConnection() as sg_db:
@@ -418,7 +419,8 @@ class CachePageBase(test.SickbeardTestDBCase):
                                               'in_view_sql', 'page_rows', 'prov_info', 'row_html', 'show_name',
                                               'age_text',
                                               'filter_words', 'words_match', 'words_sql', 'ignored', 'ignored_reason',
-                                              'show_obj', 'reason_columns', 'faq', 'not_rejected')})
+                                              'show_obj', 'reason_columns', 'faq', 'not_rejected', 'picks',
+                                              'proper_memo')})
         handler.set_status = lambda code: setattr(handler, 'status', code)
         return handler
 
@@ -495,8 +497,9 @@ class CachePageFocusTest(CachePageBase):
         self.assertEqual(3, t.cache_rows_html.count('<tr '))
         # each row names its group, the line of its show, season and episodes on the page
         self.assertEqual(['1:3:1:1', '1:1:3:1', '1:1:1:1'], [_r['group_key'] for _r in t.cacheResults])
-        self.assertIn('<tr data-key="1:3:1:1" data-q="%s" data-cat="r">' % t.cacheResults[0]['quality'],
-                      t.cache_rows_html)
+        # with the releases not rejected of its episode, those of show 3, removed, have no reason
+        self.assertIn('<tr data-key="1:3:1:1" data-q="%s" data-cat="r" data-cands="251" data-first="">'
+                      % t.cacheResults[0]['quality'], t.cache_rows_html)
         self.assertIn('Show1.<wbr>S03E01.<wbr>253-GRP_1', t.cache_rows_html)
         # the cells in the order of the headings, the show and episode before the release, as rowHtml of cachePage.js
         self.assertEqual(['col-cache', 'col-show col-wide', 'col-cache col-sn col-wide', 'col-name-cache',
@@ -910,6 +913,115 @@ class CacheReasonTest(CachePageBase):
         sickgear.USE_FAILED_DOWNLOADS = True
         self.assertEqual(['on failed downloads', '', 'on failed downloads', 'on failed downloads', ''],
                          self.reasons(rows, prov_obj=prov))
+
+
+class CachePickTest(CachePageBase):
+    """ the place a search takes a release in among the releases of its episode, by the ranking of search """
+
+    def picks(self, rows, providers=('a', 'b')):
+        from unittest import mock
+        from sickgear.webserve import Cache
+        provs = [SimpleNamespace(get_id=lambda _p=_p: _p, is_active=lambda: True, enable_recentsearch=_p in providers)
+                 for _p in ('a', 'b', 'c')]
+        with db.DBConnection('snatch.db') as sg_db:
+            # the episode, show 1 s1e1, holds only these releases
+            sg_db.action('DELETE FROM release_cache WHERE indexerid = 1 AND season = 1')
+            for cur_n, (cur_provider, cur_name, cur_quality, cur_episodes) in enumerate(rows):
+                test.add_cache_row(sg_db, provider=cur_provider, name=cur_name, season=1, episodes=cur_episodes,
+                                   indexer=1, indexerid=1, url='http://p/%d' % cur_n, time=self.now - 60,
+                                   quality=cur_quality, release_group='GRP')
+            sent = sg_db.select("SELECT * FROM release_cache_url WHERE name LIKE 'Pick.%' ORDER BY seq")
+        names = {_r['seq']: _r['name'] for _r in sent}
+
+        def places(some, lines=False):
+            # the places of the releases sent, all or some, or the line of each episode
+            with mock.patch.object(Cache, 'show_obj', return_value=CacheReasonTest.show()), \
+                    mock.patch('sickgear.providers.sorted_sources', return_value=provs), \
+                    mock.patch('sickgear.providers.get_by_id', return_value=None), \
+                    mock.patch('sickgear.tvcache.proper_level', side_effect=lambda name, show_obj: (
+                        False, int('PROPER' in name))):
+                found = Cache.picks([_r for _r in sent if _r['name'] in some] if some else sent)
+            return found[1] if lines else {names[_s]: _n for _s, _n in found[0].items()}
+        return places
+
+    def test_order(self):
+        from sickgear.common import Quality as Q
+        picks = self.picks([('a', 'Pick.A1', Q.SDTV, '|1|'), ('a', 'Pick.A2', Q.HDTV, '|1|'),
+                            ('b', 'Pick.B1.PROPER', Q.HDTV, '|1|'), ('b', 'Pick.B2', Q.HDWEBDL, '|1|'),
+                            ('c', 'Pick.C1', Q.HDWEBDL, '|1|'),  # a provider recent search does not use
+                            ('a', 'Pick.A3', Q.FULLHDTV, '|1|'),  # a reject, of a quality the show does not want
+                            ('a', 'Pick.Pack', Q.HDTV, '')])  # a season pack
+        # the best of each provider, a later provider for a better quality only; then as if the one before failed
+        expected = {'Pick.B2': 1, 'Pick.A2': 2, 'Pick.B1.PROPER': 3, 'Pick.A1': 4}
+        self.assertEqual(expected, picks(None))
+        # a page with one release of the episode gets the places of all of them, the same on any page
+        self.assertEqual(expected, picks({'Pick.A1'}))
+        # the line of the episode: its releases not rejected, of any provider, and its 1st pick; a pack has none
+        self.assertEqual({(1, 1, 1, '|1|'): (5, ('Pick.B2', 'b'))}, picks({'Pick.A1', 'Pick.Pack'}, lines=True))
+
+    def test_proper_and_provider_order(self):
+        from sickgear.common import Quality as Q
+        # of one provider a proper first, of two at one quality the provider searched first
+        picks = self.picks([('b', 'Pick.B1', Q.HDTV, '|1|'), ('b', 'Pick.B2.PROPER', Q.HDTV, '|1|'),
+                            ('a', 'Pick.A1', Q.HDTV, '|1|')])
+        self.assertEqual({'Pick.A1': 1, 'Pick.B2.PROPER': 2, 'Pick.B1': 3}, picks(None))
+
+    def test_page_rows_place(self):
+        from sickgear.common import Quality as Q
+        from unittest import mock
+        from sickgear.webserve import Cache
+        self.picks([('a', 'Pick.A%d' % _n, Q.SDTV, '|1|') for _n in range(13)])
+        with db.DBConnection('snatch.db') as sg_db:
+            sent = sg_db.select("SELECT * FROM release_cache_url WHERE name LIKE 'Pick.%' ORDER BY seq")
+        places = {_r['seq']: _n for _n, _r in enumerate(sent, 1)}
+        with mock.patch.object(Cache, 'picks', return_value=(places, {(1, 1, 1, '|1|'): (13, ('Pick.A0', 'a'))})):
+            rows = Cache.page_rows(sent)[0]
+        self.assertEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th'],
+                         [rows[_n]['pick'] for _n in (0, 1, 2, 3, 10, 11, 12)])
+        self.assertIn('<span class="cache-pick" data-hint="the order a search takes', Cache.row_html(rows[0], ''))
+        self.assertIn('>1st pick</span>', Cache.row_html(rows[0], ''))
+        # the release cell holds the place as a number, the column sorts by it, and the name it filters by
+        self.assertEqual([1, 11], [rows[_n]['place'] for _n in (0, 10)])
+        self.assertIn('<td class="col-name-cache" data-text="Pick.A10" data-pick="11">', Cache.row_html(rows[10], ''))
+        self.assertEqual((13, 'Pick.A0 (a)'), (rows[5]['cands'], rows[5]['first']))
+        self.assertIn(' data-cands="13" data-first="Pick.A0 (a)">', Cache.row_html(rows[5], ''))
+
+
+class SearchRankingSharedTest(unittest.TestCase):
+    """ the ranking the cache page uses is that of search, which is unchanged """
+
+    def test_best_candidate_and_log(self):
+        from unittest import mock
+        from sickgear import search
+        from sickgear.common import Quality as Q
+
+        def result(name, quality, properlevel=0, is_repack=False, group='GRP'):
+            return SimpleNamespace(name=name, quality=quality, properlevel=properlevel, is_repack=is_repack,
+                                   release_group=group)
+        cases = [
+            (result('a', Q.SDTV), result('b', Q.HDTV), 'b'), (result('a', Q.HDTV), result('b', Q.SDTV), 'a'),
+            (result('a', Q.HDTV), result('b', Q.UNKNOWN), 'a'), (None, result('b', Q.UNKNOWN), 'b'),
+            (result('a', Q.HDTV), result('b', Q.HDTV, 1), 'b'),
+            (result('a', Q.HDTV), result('b', Q.HDTV, 1, True, 'OTHER'), 'a'),
+            (result('a.xvid', Q.HDTV), result('b.x264', Q.HDTV), 'b.x264'),
+            (result('a.x264', Q.HDTV), result('b.hevc', Q.HDTV), 'b.hevc'),
+            (result('a.INTERNAL', Q.HDTV), result('b', Q.HDTV), 'b'), (result('a', Q.HDTV), result('b', Q.HDTV), 'a')]
+        for cur_best, cur_result, cur_name in cases:
+            with mock.patch.object(search.logger, 'log') as log:
+                self.assertEqual(cur_name, search.best_candidate(cur_best, cur_result).name)
+                lines = log.call_count
+            with mock.patch.object(search.logger, 'log') as log:
+                self.assertEqual(cur_name, search.best_candidate(cur_best, cur_result, log=False).name)
+                self.assertEqual(0, log.call_count)
+            self.assertTrue(lines)
+
+    def test_better_than_found(self):
+        from sickgear.search import better_than_found
+        from sickgear.common import Quality as Q
+        # as the check of search_for_needed_episodes was: found and best.quality <= found.quality skips
+        for cur_best, cur_found in ((Q.HDTV, None), (Q.HDTV, Q.SDTV), (Q.HDTV, Q.HDTV), (Q.SDTV, Q.HDTV)):
+            best, found = SimpleNamespace(quality=cur_best), cur_found and SimpleNamespace(quality=cur_found)
+            self.assertEqual(not (found and best.quality <= found.quality), better_than_found(best, found))
 
 
 class GoneProviderImageTest(unittest.TestCase):

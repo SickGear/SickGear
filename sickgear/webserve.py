@@ -39,6 +39,7 @@ import zipfile
 from datetime import date as dt_date, datetime, time as dt_time, timedelta, timezone
 from functools import cmp_to_key
 from mimetypes import MimeTypes
+from types import SimpleNamespace
 from urllib.parse import urljoin, quote as url_quote
 try:
     from multiprocessing import cpu_count
@@ -11893,6 +11894,74 @@ class Cache(MainHandler):
                         or statusStrings[cur_status].lower()), 'episode-not-wanted', False
         return ''
 
+    # the proper level of a release name, a name is parsed for it once
+    proper_memo = {}
+
+    @staticmethod
+    def picks(sql_result):
+        """
+        :return: by seq, the place a search takes a release in among the releases of its episode that are not rejected,
+         1 the first, once the one before it is set failed the next; recent search takes the best result of each of its
+         providers in their order, by best_candidate as pick_best_result does, then a provider after one with a result
+         only for a better quality, as better_than_found decides; ranked over each release of the episode in the cache,
+         so a place is the same on any page. A season pack has none, as recent search does not take one from the cache.
+         And by episode, its releases not rejected, of any provider, and the name and provider of its 1st pick, or ''
+        """
+        from .search import best_candidate, better_than_found
+        from .tvcache import proper_level
+        # the providers of recent search in its order; a release of another provider, or older than the days of the
+        # snatch cache, counts as a candidate but is not ranked
+        order = {_p.get_id(): _n for _n, _p in enumerate(
+            _p for _p in sickgear.providers.sorted_sources() if _p.is_active() and _p.enable_recentsearch)}
+        keys = {(_r['indexer'], _r['indexerid'], _r['season'], _r['episodes']) for _r in sql_result
+                if (_r['episodes'] or '').strip('|')}
+        if not keys:
+            return {}, {}
+        cutoff = sickgear.SNATCH_CACHE_DAYS and int(time.time()) - sickgear.SNATCH_CACHE_DAYS * 86400 or 0
+        with db.DBConnection('snatch.db') as sg_db:
+            rows = sg_db.select(f'SELECT seq, {Cache.reason_columns} FROM release_cache_url'
+                                f' WHERE (indexer, indexerid, season, episodes) IN (VALUES %s) ORDER BY seq'
+                                % ','.join(['(?,?,?,?)'] * len(keys)), [_v for _k in keys for _v in _k])
+        memo, by_key, counts = Cache.proper_memo, {}, collections.Counter()
+        for cur_row, cur_reason in zip(rows, Cache.ignored(rows)):
+            if cur_reason and cur_reason[2]:
+                continue
+            key = (cur_row['indexer'], cur_row['indexerid'], cur_row['season'], cur_row['episodes'])
+            counts[key] += 1
+            if cur_row['provider'] not in order or cutoff > cur_row['time']:
+                continue
+            memo_key = (cur_row['name'], cur_row['indexer'], cur_row['indexerid'])
+            if memo_key not in memo:
+                if 500000 < len(memo):
+                    memo.clear()
+                memo[memo_key] = proper_level(cur_row['name'], Cache.show_obj(cur_row['indexer'], cur_row['indexerid']))
+            # a result with what best_candidate compares
+            is_repack, properlevel = memo[memo_key]
+            by_key.setdefault(key, {}).setdefault(order[cur_row['provider']], []).append(SimpleNamespace(
+                seq=cur_row['seq'], name=cur_row['name'], quality=helpers.try_int(cur_row['quality']),
+                release_group=cur_row['release_group'], is_repack=is_repack, properlevel=properlevel,
+                provider=cur_row['provider']))
+        places, firsts = {}, {}
+        for cur_key, cur_providers in by_key.items():
+            left = [cur_providers[_n] for _n in sorted(cur_providers)]
+            place = 0
+            while any(left):
+                found = None
+                for cur_results in left:
+                    best = None
+                    for cur_result in cur_results:
+                        best = best_candidate(best, cur_result, log=False)
+                    if best and better_than_found(best, found):
+                        found = best
+                place += 1
+                places[found.seq] = place
+                firsts.setdefault(cur_key, found)
+                # the next place is taken as if this one failed, it is left out
+                for cur_results in left:
+                    found in cur_results and cur_results.remove(found)
+        return places, {_k: (_n, firsts.get(_k) and (firsts[_k].name, Cache.prov_info(firsts[_k].provider)[0]) or '')
+                        for _k, _n in counts.items()}
+
     @staticmethod
     def age_text(seconds):
         seconds = max(0, seconds)
@@ -11901,8 +11970,9 @@ class Cache(MainHandler):
 
     @staticmethod
     def page_rows(sql_result):
-        # the page gets the form of each link with placeholders for keys, the whole link is only fetched to copy it
         from .tvcache import links_for_display
+        places, lines = Cache.picks(sql_result)
+        # the page gets the form of each link with placeholders for keys, the whole link is only fetched to copy it
         sql_result = [dict([(k, cur_row[k]) for k in cur_row.keys() if k not in ('url', 'link', 'link_id')]
                            + [('id', str(cur_row['id'])), ('link_tip', cur_tip)])
                       for cur_row, cur_tip in zip(sql_result, links_for_display([_r['url'] for _r in sql_result]))]
@@ -11913,6 +11983,10 @@ class Cache(MainHandler):
         slug_by_tvid = {}
         show_names = {}
         for cur_row, cur_ignored in zip(sql_result, Cache.ignored(sql_result)):
+            # the releases not rejected of its episode, and its 1st pick, for the line of the episode, see picks
+            cur_row['cands'], cur_row['first'] = lines.get(
+                (cur_row['indexer'], cur_row['indexerid'], cur_row['season'], cur_row['episodes']), (0, ''))
+            cur_row['first'] = cur_row['first'] and '%s (%s)' % cur_row['first']
             # a reject, or the status of a candidate, and the part of the FAQ that tells of it
             cur_row['ignored'], cur_row['if_wanted'], cur_row['ignored_link'] = cur_ignored and (
                 cur_ignored[2] and cur_ignored[0] or '', not cur_ignored[2] and cur_ignored[0] or '',
@@ -11951,6 +12025,10 @@ class Cache(MainHandler):
             cur_row['sxe_sort'] = helpers.try_int(cur_row['season']) * 10000 + (episodes and episodes[0] or 0)
             # the releases of one show, season and episodes are one line of the page, a season pack is one of its own
             cur_row['group_key'] = '%s:%s:%s:%s' % (tvid, cur_row['indexerid'], cur_row['season'], cur_row['episodes'])
+            # the place a search takes it in among the releases of its episode, e.g. 1st, see picks
+            cur_row['place'] = place = places.get(cur_row['seq'], 0)
+            cur_row['pick'] = place and '%d%s' % (place, 'th' if 10 < place % 100 < 14
+                                                 else {1: 'st', 2: 'nd', 3: 'rd'}.get(place % 10, 'th')) or ''
         return sql_result, prov_by_id
 
     @staticmethod
@@ -11980,9 +12058,12 @@ class Cache(MainHandler):
         return ''.join([
             # the tabs of the page a release of the first view is in, w wanted, r new today, n newest
             # a release a search would not pick is greyed, and left off the page unless the page shows those
-            '<tr%s data-key="%s" data-q="%s"%s><td class="col-cache" data-text="%s">' % (
+            '<tr%s data-key="%s" data-q="%s"%s%s><td class="col-cache" data-text="%s">' % (
                 r['ignored'] and ' class="cache-ignored"' or '', e(r['group_key']), e(r['quality']),
-                r.get('cat') and ' data-cat="%s"' % e(r['cat']) or '', e(r['provider'])),
+                r.get('cat') and ' data-cat="%s"' % e(r['cat']) or '',
+                # the releases not rejected of its episode, and its 1st pick, for the line of the episode
+                r['cands'] and ' data-cands="%s" data-first="%s"' % (e(r['cands']), e(r['first'])) or '',
+                e(r['provider'])),
             ('<img src="%s/images/providers/%s" class="addQTip" alt="%s" data-hint="%s" width="16" height="16">'
              % (root, e(r['prov_image']), e(r['prov_name']), when)) if r['prov_image']
             else '<span class="addQTip" data-hint="%s">%s</span>' % (when, e(r['prov_name'])),
@@ -11993,9 +12074,11 @@ class Cache(MainHandler):
             or '<span class="grey-text">%s</span>' % show,
             '</td><td class="col-cache col-sn col-wide" data-text="%s">%s</td>' % (e(r['sxe_sort']), e(r['sxe'])),
             # the release filter matches the name in data-text, not the show under it on a narrow screen
-            '<td class="col-name-cache" data-text="%s"><button type="button" class="cache-name addQTip"'
+            # the release column sorts by the place a search takes it in, see data-pick in cachePage.js
+            '<td class="col-name-cache" data-text="%s"%s><button type="button" class="cache-name addQTip"'
             ' tabindex="-1" data-id="%s" data-tip="%s" data-when="%s" aria-label="copy the link of %s">%s</button>' % (
-                e(r['name']), e(r['id']), e(r['link_tip']), when, e(r['name']),
+                e(r['name']), r.get('place') and ' data-pick="%d"' % r['place'] or '', e(r['id']), e(r['link_tip']),
+                when, e(r['name']),
                 '.<wbr>'.join(e(r['name']).split('.'))),
             r.get('source') and ' <span class="cache-source grey-text">via %s</span>' % e(r['source']) or '',
             # a note of why a search would not pick it, or of the status that keeps it from a search for now, a link
@@ -12004,6 +12087,9 @@ class Cache(MainHandler):
             ' tabindex="-1">%s</a>' % (('cache-wanted-note', 'cache-ignored-note')[bool(r['ignored'])],
                                        e(r['ignored_link']), r['ignored'] and 'not snatchable: %s' % e(r['ignored'])
                                        or 'if wanted (%s)' % e(r['if_wanted'])) or '',
+            r['pick'] and ' <span class="cache-pick" data-hint="the order a search takes the releases of this'
+                          ' episode in, once the 1st is set failed the 2nd comes next">%s pick</span>' % e(r['pick'])
+            or '',
             '<span class="cache-show-under grey-text">%s</span></td>' % show,
             '<td class="col-cache col-tvinfo col-xwide"><i class="icon16 %s"></i> %s</td>' % (
                 e(r['slug']), e(r['indexerid'])),

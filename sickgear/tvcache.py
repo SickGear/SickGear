@@ -46,6 +46,25 @@ def release_id(url):
     return int.from_bytes(hashlib.blake2b((url or '').encode('utf-8'), digest_size=8).digest(), 'big', signed=True)
 
 
+def proper_level(title, show_obj):
+    """
+    :param title: a release name
+    :param show_obj: the show of the release
+    :return: whether the release is a repack, and its proper level, as a search result of the cache gets them
+    """
+    np = NameParser(False, show_obj=show_obj)
+    try:
+        parsed_result = np.parse(title)
+        extra_info_no_name = parsed_result.extra_info_no_name()
+        version = parsed_result.version
+        is_anime = parsed_result.is_anime
+    except (BaseException, Exception):
+        extra_info_no_name = None
+        version = -1
+        is_anime = False
+    return Quality.get_proper_level(extra_info_no_name, version, is_anime, check_is_repack=True)
+
+
 class ReleaseProviders(object):
     """
     a provider kept as a small number in the tables of snatch.db, its pid in release_provider
@@ -922,18 +941,7 @@ class TVCache(object):
             result.size = size
             result.puid = uid
             result.content = None
-            np = NameParser(False, show_obj=show_obj)
-            try:
-                parsed_result = np.parse(title)
-                extra_info_no_name = parsed_result.extra_info_no_name()
-                version = parsed_result.version
-                is_anime = parsed_result.is_anime
-            except (BaseException, Exception):
-                extra_info_no_name = None
-                version = -1
-                is_anime = False
-            result.is_repack, result.properlevel = Quality.get_proper_level(extra_info_no_name, version, is_anime,
-                                                                            check_is_repack=True)
+            result.is_repack, result.properlevel = proper_level(title, show_obj)
 
             # add it to the list
             if (ep_obj := ep_obj_list[0]) not in needed_eps:
