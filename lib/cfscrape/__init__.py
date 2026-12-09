@@ -105,17 +105,20 @@ class CloudflareScraper(Session):
 
     def test_flaresolverr(self, url_solver):
         # test if FlareSolverr software is running
-        fs_ver = None
+        fs_ver = why = None
         try:
             response_test = super(CloudflareScraper, self).request('GET', url_solver)
+            why = 'HTTP %s' % response_test.status_code
             if 200 == response_test.status_code and response_test.ok:
                 json_data = response_test.json()
                 if any([json_data.get('version')]):
                     fs_ver = json_data.get('version')
-        except (RequestException, ValueError, AttributeError):
-            pass
+                else:
+                    why = 'no version in reply'
+        except (RequestException, ValueError, AttributeError) as e:
+            why = type(e).__name__  # no detail, it holds object addresses that defeat the same-line log check
         if None is fs_ver:
-            raise FlareSolverrError('FlareSolverr software not found at %s (is it running?)' % url_solver)
+            raise FlareSolverrError('FlareSolverr software not found at %s (is it running?), %s' % (url_solver, why))
         return fs_ver
 
     def get_content(self, method, url, url_solver, user_agent, proxy_browser=False, **kwargs):
