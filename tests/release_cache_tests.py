@@ -439,8 +439,8 @@ class CachePageFocusTest(CachePageBase):
 
     def test_in_view_keys(self):
         from sickgear.webserve import Cache
-        # wanted, and downloaded below the target; not at the target, not paused, not skipped
-        self.assertEqual({(1, 1, 1): {1}, (1, 1, 3): {1}}, Cache.in_view_keys())
+        # wanted, and downloaded below the target, of a paused show too; not at the target, not skipped
+        self.assertEqual({(1, 1, 1): {1}, (1, 1, 3): {1}, (1, 2, 1): {1}}, Cache.in_view_keys())
 
     def test_in_view_episode_and_recent_cap(self):
         from sickgear import db
@@ -488,9 +488,9 @@ class CachePageFocusTest(CachePageBase):
         self.assertEqual([('w', 'Wanted', 2), ('r', 'New today', 1), ('show', 'By show', 254),
                           ('prov', 'By provider', 254)], t.cache_tabs)
         self.assertEqual(['r', 'w', 'w'], [_r['cat'] for _r in t.cacheResults])
-        # all shows first in the list, counted as a show is
+        # the list asks for a pick first, then each show counted
         self.assertTrue(t.cache_group_options.startswith(
-            '<option value="" data-head="all shows, 254 releases" data-tail="">all shows, 254 releases<'))
+            '<option value="">pick a show\u2026</option><option value="1:1"'))
         self.assertEqual({'a': self.now - 3600, 'b': self.now - 5 * 86400},
                          {_p['provider']: _p['newest'] for _p in t.cache_providers})
         self.assertEqual('1 h', t.cacheResults[0]['age_text'])
@@ -498,8 +498,9 @@ class CachePageFocusTest(CachePageBase):
         self.assertEqual(3, t.cache_rows_html.count('<tr '))
         # each row names its group, the line of its show, season and episodes on the page
         self.assertEqual(['1:3:1:1', '1:1:3:1', '1:1:1:1'], [_r['group_key'] for _r in t.cacheResults])
-        # with the releases not rejected of its episode, those of show 3, removed, have no reason
-        self.assertIn('<tr data-key="1:3:1:1" data-q="%s" data-cat="r" data-cands="251" data-first="">'
+        # with the candidates of its episode, those of show 3, removed, have no reason
+        self.assertIn('<tr data-key="1:3:1:1" data-q="%s" data-cat="r" data-cands="251" data-cands-if="0"'
+                      ' data-first="">'
                       % t.cacheResults[0]['quality'], t.cache_rows_html)
         self.assertIn('Show1.<wbr>S03E01.<wbr>253-GRP_1', t.cache_rows_html)
         # the cells in the order of the headings, the show and episode before the release, as rowHtml of cachePage.js
@@ -511,9 +512,9 @@ class CachePageFocusTest(CachePageBase):
     def test_first_load_nothing_wanted_or_new(self):
         # with nothing wanted and nothing of the last day, the first view is the newest releases, not an empty table
         from unittest import mock
-        from sickgear import db, tvcache, webserve
+        from sickgear import common, db, tvcache, webserve
         with db.DBConnection() as my_db:
-            my_db.action('UPDATE tv_shows SET paused = 1')
+            my_db.action('UPDATE tv_episodes SET status = %d' % common.SKIPPED)
         with db.DBConnection('snatch.db') as sg_db:
             sg_db.action('UPDATE release_cache SET time = time - 86400')
         with mock.patch.object(webserve, 'PageTemplate') as page, \
@@ -531,9 +532,9 @@ class CachePageFocusTest(CachePageBase):
     def test_first_load_nothing_wanted(self):
         # with nothing wanted, the page opens on new today
         from unittest import mock
-        from sickgear import db, tvcache, webserve
+        from sickgear import common, db, tvcache, webserve
         with db.DBConnection() as my_db:
-            my_db.action('UPDATE tv_shows SET paused = 1')
+            my_db.action('UPDATE tv_episodes SET status = %d' % common.SKIPPED)
         with mock.patch.object(webserve, 'PageTemplate') as page, \
                 mock.patch.object(tvcache, 'note_snatch_cache_since', return_value=False):
             webserve.Cache.index(self.handler())
@@ -786,17 +787,18 @@ class CacheIgnoredTest(CachePageBase):
         self.assertEqual(['', 'ignore word GRP_1', ''], [_r['ignored'] for _r in t.cacheResults])
         self.assertIn('<tr class="cache-ignored" data-key="1:1:3:1"', t.cache_rows_html)
         self.assertIn('<a class="cache-ignored-note" href="https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found'
-                      '#ignore-word" target="_blank" rel="noopener noreferrer" tabindex="-1">not snatchable: ignore'
+                      '#ignore-word" target="_blank" rel="noopener noreferrer" tabindex="-1">rejected: ignore'
                       ' word GRP_1</a>', t.cache_rows_html)
         self.assertEqual([('w', 'Wanted', 2), ('r', 'New today', 1), ('show', 'By show', 254),
                           ('prov', 'By provider', 254)], t.cache_tabs)
         self.assertEqual({'a': 127, 'b': 127}, {_p['provider']: _p['n'] for _p in t.cache_providers})
-        self.assertIn('<option value="" data-head="all shows, 254 releases" data-tail="">all shows, 254 releases<',
-                      t.cache_group_options)
-        # the releases not rejected, counted apart
+        self.assertIn('data-head="removed show 1:3, 251 releases" data-tail=", season 1">', t.cache_group_options)
+        # the candidates, counted apart
         data = json.loads(webserve.Cache.counts(self.handler()))
-        self.assertEqual({'w': 1, 'r': 1, 'n': 169, 'show': 169, 'prov': 169}, data['tabs'])
-        self.assertEqual(({'a': 85, 'b': 84}, {'1:1': 2, '1:3': 167}), (data['provs'], data['shows']))
+        # each in two, those a search takes now and those it takes if wanted; of removed shows all now
+        self.assertEqual({'w': [1, 0], 'r': [1, 0], 'n': [169, 0], 'show': [169, 0], 'prov': [169, 0]}, data['tabs'])
+        self.assertEqual(({'a': [85, 0], 'b': [84, 0]}, {'1:1': [2, 0], '1:3': [167, 0]}),
+                         (data['provs'], data['shows']))
         handler = self.handler('GET')
         webserve.Cache.counts(handler)
         self.assertEqual(400, handler.status)
@@ -861,8 +863,8 @@ class CacheReasonTest(CachePageBase):
                           size=100, name='Show.S01E01-GRP'), **_r) for _r in rows]
         with mock.patch.object(Cache, 'show_obj', side_effect=lambda tvid, prodid: show_obj), \
                 mock.patch('sickgear.providers.get_by_id', side_effect=lambda pid: prov_obj):
-            # a reject by its note, a candidate, whose episode is not wanted now, by its status
-            return [_r and (_r[0] if _r[2] else 'if wanted (%s)' % _r[0]) for _r in Cache.ignored(rows)]
+            # the note of each release, a reject or a candidate not taken now, '' for one a search takes
+            return [_r and _r[0] for _r in Cache.ignored(rows)]
 
     def test_episode_and_quality(self):
         from sickgear.common import Quality
@@ -870,16 +872,16 @@ class CacheReasonTest(CachePageBase):
         self.assertEqual([
             '',  # wanted
             'quality not wanted (%s)' % q.get_quality_ui(q.FULLHDTV),
-            'if wanted (downloaded)',  # at the best quality wanted
+            'not wanted: downloaded',  # at the best quality wanted
             '',  # an upgrade
-            'if wanted (downloaded)',  # lower than the quality it has
-            'if wanted (skipped)',
-            'episode not in show',
+            'not wanted: downloaded',  # lower than the quality it has
+            'not wanted: skipped',
+            'episode not listed by TheTVDB',
             '',  # a season pack of the wanted season
-            'episode not in show',  # a pack of a season with no episode
-            'episode not in show',  # the second of two episodes
+            'episode not listed by TheTVDB',  # a pack of a season with no episode
+            'episode not listed by TheTVDB',  # the second of two episodes
             'quality not wanted (%s)' % q.get_quality_ui(q.FULLHDTV),  # a reject before an episode not wanted
-            'if wanted (upgrade only)',  # a wanted episode takes an upgrade quality once it has a first quality
+            'not wanted: upgrade only',  # a wanted episode takes an upgrade quality once it has a first quality
         ], self.reasons([
             dict(quality=q.HDTV), dict(quality=q.FULLHDTV), dict(season=2, quality=q.HDWEBDL),
             dict(season=3, quality=q.HDWEBDL), dict(season=3, quality=q.SDTV),
@@ -887,6 +889,24 @@ class CacheReasonTest(CachePageBase):
             dict(episodes='', quality=q.HDTV), dict(season=9, episodes='', quality=q.HDTV),
             dict(season=2, episodes='|1|2|', quality=q.HDTV), dict(season=2, quality=q.FULLHDTV),
             dict(quality=q.HDWEBDL)]))
+
+    def test_paused_show(self):
+        # a release a search would take of a paused show says so; one of an episode not wanted, or a reject, says that
+        # first
+        from sickgear.common import Quality as Q
+        paused = self.show(paused=True)
+        self.assertEqual(['paused: unpause the show to search', 'not wanted: downloaded',
+                          'quality not wanted (%s)' % Q.get_quality_ui(Q.FULLHDTV)], self.reasons([
+            dict(quality=Q.HDTV), dict(season=2, quality=Q.HDWEBDL), dict(quality=Q.FULLHDTV)], show_obj=paused))
+        # a candidate, linked to its part of the FAQ
+        from unittest import mock
+        from sickgear.webserve import Cache
+        with mock.patch.object(Cache, 'show_obj', return_value=paused), \
+                mock.patch('sickgear.providers.get_by_id', return_value=None):
+            self.assertEqual([('paused: unpause the show to search', 'show-paused', False)],
+                             Cache.ignored([dict(indexer=1, indexerid=1, provider='p', season=1, episodes='|1|',
+                                                 release_group='GRP', size=100, name='Show.S01E01-GRP',
+                                                 quality=Q.HDTV)]))
 
     def test_words_first_and_removed_show(self):
         import sickgear
@@ -963,7 +983,7 @@ class CacheReasonTest(CachePageBase):
         prov = SimpleNamespace(anime_only=False, name='prov')
         rows = [dict(quality=Quality.HDTV, name=_n, size=100) for _n in ('Show.S01E01.a-GRP', 'Show.S01E01.b-GRP')]
         sickgear.USE_FAILED_DOWNLOADS = True
-        self.assertEqual(['on failed downloads', 'if wanted (snatched 2 h ago)'], self.reasons(rows, prov_obj=prov))
+        self.assertEqual(['on failed downloads', 'snatched 2 h ago'], self.reasons(rows, prov_obj=prov))
 
 
 class CachePickTest(CachePageBase):
@@ -1007,8 +1027,10 @@ class CachePickTest(CachePageBase):
         self.assertEqual(expected, picks(None))
         # a page with one release of the episode gets the places of all of them, the same on any page
         self.assertEqual(expected, picks({'Pick.A1'}))
-        # the line of the episode: its releases not rejected, of any provider, and its 1st pick; a pack has none
-        self.assertEqual({(1, 1, 1, '|1|'): (5, ('Pick.B2', 'b'))}, picks({'Pick.A1', 'Pick.Pack'}, lines=True))
+        # the line of the episode: its candidates, of any provider, and its 1st pick; a pack has none
+        # those a search takes now and those it takes if wanted, the HD WEB-DL of an upgrade only
+        self.assertEqual({(1, 1, 1, '|1|'): (3, 2, ('Pick.B2', 'b', 'GRP'))},
+                         picks({'Pick.A1', 'Pick.Pack'}, lines=True))
 
     def test_proper_and_provider_order(self):
         from sickgear.common import Quality as Q
@@ -1025,17 +1047,28 @@ class CachePickTest(CachePageBase):
         with db.DBConnection('snatch.db') as sg_db:
             sent = sg_db.select("SELECT * FROM release_cache_url WHERE name LIKE 'Pick.%' ORDER BY seq")
         places = {_r['seq']: _n for _n, _r in enumerate(sent, 1)}
-        with mock.patch.object(Cache, 'picks', return_value=(places, {(1, 1, 1, '|1|'): (13, ('Pick.A0', 'a'))}, {})):
+        lines = {(1, 1, 1, '|1|'): (13, 0, ('Pick.A0', 'a', 'GRP'))}
+        with mock.patch.object(Cache, 'picks', return_value=(places, lines, {})):
             rows = Cache.page_rows(sent)[0]
         self.assertEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th'],
                          [rows[_n]['pick'] for _n in (0, 1, 2, 3, 10, 11, 12)])
         self.assertIn('<span class="cache-pick" data-hint="the order a search takes', Cache.row_html(rows[0], ''))
         self.assertIn('>1st pick</span>', Cache.row_html(rows[0], ''))
+        # of an episode not wanted now, the place it would have once wanted
+        self.assertIn('once the episode is wanted">would be 1st pick</span>',
+                      Cache.row_html(dict(rows[0], if_wanted='not wanted: downloaded'), ''))
+        # of a paused show, the place it would have once unpaused
+        self.assertIn('once the show is unpaused">would be 1st pick</span>',
+                      Cache.row_html(dict(rows[0], if_wanted='paused: unpause the show to search'), ''))
+        self.assertIn('<a class="cache-wanted-note" href="x" target="_blank" rel="noopener noreferrer" tabindex="-1">'
+                      'not wanted: downloaded</a>',
+                      Cache.row_html(dict(rows[0], if_wanted='not wanted: downloaded', ignored_link='x'), ''))
         # the release cell holds the place as a number, the column sorts by it, and the name it filters by
         self.assertEqual([1, 11], [rows[_n]['place'] for _n in (0, 10)])
         self.assertIn('<td class="col-name-cache" data-text="Pick.A10" data-pick="11">', Cache.row_html(rows[10], ''))
         self.assertEqual((13, 'Pick.A0 (a)'), (rows[5]['cands'], rows[5]['first']))
-        self.assertIn(' data-cands="13" data-first="Pick.A0 (a)">', Cache.row_html(rows[5], ''))
+        self.assertIn(' data-cands="13" data-cands-if="0" data-first="Pick.A0 (a)" data-first-short="GRP (a)">',
+                      Cache.row_html(rows[5], ''))
 
 
 class CacheSnatchedPlaceTest(CachePageBase):
@@ -1070,11 +1103,16 @@ class CacheSnatchedPlaceTest(CachePageBase):
                 mock.patch('sickgear.providers.sorted_sources', return_value=provs), \
                 mock.patch('sickgear.providers.get_by_id', return_value=None), \
                 mock.patch('sickgear.tvcache.proper_level', return_value=(False, 0)):
-            rows = {_r['name']: (_r['pick'], _r['snatched']) for _r in Cache.page_rows(sent)[0]}
+            out = Cache.page_rows(sent)[0]
+        rows = {_r['name']: (_r['pick'], _r['snatched']) for _r in out}
         # now A4 then B2 rank first; at the time of the snatches only A1 and A0 were in the cache
         self.assertEqual({'Pick.A4': ('1st', ''), 'Pick.B2': ('2nd', ''),
                           'Pick.A1': ('3rd', 'snatched 16 h ago, 1st pick then, 2 better came after'),
                           'Pick.A0': ('4th', 'snatched 16 h ago, 2nd pick then, 2 better came after')}, rows)
+        # the snatched note says the place now too, there is no pick span of its own
+        html = Cache.row_html([_r for _r in out if 'Pick.A1' == _r['name']][0], '')
+        self.assertIn('>snatched 16 h ago, 1st pick then, 2 better came after, now 3rd pick</a>', html)
+        self.assertNotIn('class="cache-pick"', html)
         # with nothing better after, the place then alone
         with db.DBConnection('snatch.db') as sg_db:
             sg_db.action("DELETE FROM release_cache WHERE name IN ('Pick.B2', 'Pick.A4')")

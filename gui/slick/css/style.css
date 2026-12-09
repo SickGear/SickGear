@@ -3433,6 +3433,7 @@ td.col-cache{
 
 #cacheTable .cache-name:focus-visible,
 #cacheTable .cache-grp-btn:focus-visible,
+#cacheTable .cache-grp-all:focus-visible,
 #cacheTable td a:focus-visible{
 	outline:2px solid currentColor;
 	outline-offset:2px
@@ -3441,6 +3442,14 @@ td.col-cache{
 #cacheTable .cache-name:hover,
 #cacheTable .cache-grp-btn:hover{
 	text-decoration:underline
+}
+
+/* a release name copies its link, a dotted underline and the copy pointer say so */
+#cacheTable .cache-name:hover,
+#cacheTable .cache-name:focus-visible{
+	text-decoration:underline dotted;
+	text-underline-offset:3px;
+	cursor:copy
 }
 
 /* the line of an episode opens its releases under it, a mark shows which way */
@@ -3484,6 +3493,27 @@ td.col-cache{
 	font-weight:bold
 }
 
+/* one show picked: its column is left out, and a note all its candidates share is said once over the table */
+#cacheTable.cache-one-show tr > :nth-child(2),
+#cacheTable.cache-note-shared .cache-wanted-note{
+	display:none
+}
+
+.cache-shared-note{
+	margin:0 0 6px
+}
+
+/* the status of an episode said once on its line, not on each of its releases */
+#cacheTable tr.cache-note-up .cache-wanted-note{
+	display:none
+}
+
+/* the second line of an episode line, its status, the candidates it shows and its 1st pick, quieter than its counts */
+#cacheTable .cache-grp-sub{
+	display:block;
+	font-size:12px
+}
+
 /* a note of a release, why it is rejected, the status of its episode, or its snatch, on one line and underlined as
    a link */
 #cacheTable .cache-ignored-note,
@@ -3524,8 +3554,23 @@ td.col-cache{
 	margin-left:4px
 }
 
-/* a hidden button of the count line, the display of .btn would show it, and the pickers of the tabs not shown */
+/* the chip of a show filter, a button that clears it */
+.cache-chips{
+	margin:0 0 6px
+}
+
+.cache-chip svg{
+	margin-left:2px;
+	vertical-align:baseline
+}
+
+/* hidden: a button of the count line or of the empty note, the display of .btn would show it, the rejects toggle
+   while rejects show anyway, the chips, the filtered word of a tab, and the pickers of the tabs not shown */
+.cache-tab [hidden],
+.cache-chips[hidden],
 .cache-match .btn[hidden],
+.cache-match .btn.cache-auto-off,
+.cache-none .btn[hidden],
 .cache-top > [hidden]{
 	display:none
 }
@@ -3730,6 +3775,21 @@ body .cache-groups .select2-container--default .select2-selection--single .selec
 	vertical-align:middle
 }
 
+/* the provider heading in short on a phone */
+#cacheTable .cache-head-short{
+	display:none
+}
+
+@media (max-width:767px){
+	#cacheTable .cache-head-long{
+		display:none
+	}
+
+	#cacheTable .cache-head-short{
+		display:inline
+	}
+}
+
 /* the show of a release under its name, where the show column is hidden */
 .cache-show-under{
 	display:none
@@ -3750,25 +3810,37 @@ body .cache-groups .select2-container--default .select2-selection--single .selec
 		display:none
 	}
 
-	/* the tabs in two lines on a phone, the word after each count is read but not shown */
+	/* a tab and a button of the count line are a finger high on a phone, the tabs in two lines, each count with its
+	   word */
+	.cache-tab,
+	.cache-match .btn,
+	.cache-chips .btn,
+	.cache-none .btn{
+		min-height:44px
+	}
+
 	.cache-tab{
 		padding:4px 8px
 	}
 
-	.cache-unit{
-		position:absolute;
-		width:1px;
-		height:1px;
-		overflow:hidden;
-		clip:rect(0, 0, 0, 0)
+	/* a note under a release name wraps to the width of the cell */
+	#cacheTable .cache-ignored-note,
+	#cacheTable .cache-wanted-note,
+	#cacheTable .cache-snatched-note{
+		white-space:normal
 	}
 
-	/* the provider column as narrow as its icons, its heading is read but not shown, the name has the room */
+	/* the cache age and size line waits for a wider screen, the releases come first */
+	#cache-use .cache-about{
+		display:none
+	}
+
+	/* the provider column as narrow as its icons and its short heading, the name has the room */
 	#cacheTable th.col-prov{
-		width:34px;
+		width:40px;
 		padding-right:0;
 		padding-left:0;
-		font-size:0
+		font-size:11px
 	}
 }
 
@@ -4579,7 +4651,9 @@ span.UHD2160p{
 	background-color:#be2625 /*#7500ff*/
 }
 
-span.RawHD{
+/* RawHD TV takes the class RawHD720p of get_quality_css, the HD TV part of its name read as HD720p */
+span.RawHD,
+span.RawHD720p{
 	background-color:#a05a00
 }
 

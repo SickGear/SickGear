@@ -1,7 +1,7 @@
 #import sickgear
 ##
-#set global $title = 'Cache'
-#set global $header = 'Cache'
+#set global $title = 'Snatch Cache'
+#set global $header = 'Snatch Cache'
 #set global $sbPath = '..'
 #set global $topmenu = 'cache'
 #set global $page_body_attr = 'cache'
@@ -29,7 +29,7 @@
 #if $cache_total
 		<a href="#cacheTable" class="sr-only sr-only-focusable cache-skip">skip to the releases</a>
 #end if
-		<p>#if $sickgear.SNATCH_CACHE_DAYS#kept for up to $sickgear.SNATCH_CACHE_DAYS day#echo ('s', '')[1 == $sickgear.SNATCH_CACHE_DAYS]# (snatch cache)#if $sickgear.SNATCH_CACHE_SINCE#, gathered since $SGDatetime.sbfdatetime($SGDatetime.fromtimestamp($sickgear.SNATCH_CACHE_SINCE)) ($cache_age($now - $sickgear.SNATCH_CACHE_SINCE))#if $now - $sickgear.SNATCH_CACHE_SINCE > $sickgear.SNATCH_CACHE_DAYS * 86400#, keeping the latest $sickgear.SNATCH_CACHE_DAYS day#echo ('s', '')[1 == $sickgear.SNATCH_CACHE_DAYS]##end if##end if##else#from the latest feeds (snatch cache off)#end if#, cache database #echo ('%.1f MB' % $cache_mb, 'less than 0.1 MB')[$cache_mb < 0.05]#</p>
+		<p class="cache-about">#if $sickgear.SNATCH_CACHE_DAYS#kept for up to $sickgear.SNATCH_CACHE_DAYS day#echo ('s', '')[1 == $sickgear.SNATCH_CACHE_DAYS]# (snatch cache)#if $sickgear.SNATCH_CACHE_SINCE#, gathered since $SGDatetime.sbfdatetime($SGDatetime.fromtimestamp($sickgear.SNATCH_CACHE_SINCE)) ($cache_age($now - $sickgear.SNATCH_CACHE_SINCE))#if $now - $sickgear.SNATCH_CACHE_SINCE > $sickgear.SNATCH_CACHE_DAYS * 86400#, keeping the latest $sickgear.SNATCH_CACHE_DAYS day#echo ('s', '')[1 == $sickgear.SNATCH_CACHE_DAYS]##end if##end if##else#from the latest feeds (snatch cache off)#end if#, cache database #echo ('%.1f MB' % $cache_mb, 'less than 0.1 MB')[$cache_mb < 0.05]#</p>
 	</div>
 
 #if not $cache_total
@@ -37,12 +37,14 @@
 #else
 
 	## a tab is a part of the cache, the table shows its releases; a tab with none is left out, see index of class Cache;
-	## a count is of all releases, cachePage.js adds the count of those not rejected once it has it
+	## a count is of all releases, cachePage.js adds the count of candidates once it has it
+	## a filter of new today searches the last day, a button searches the days the cache keeps
+	#set $cache_wider = ('search all the cache holds', 'search all %s day%s' % ($sickgear.SNATCH_CACHE_DAYS, ('s', '')[1 == $sickgear.SNATCH_CACHE_DAYS]))[0 < $sickgear.SNATCH_CACHE_DAYS]
 	#set $tab_notes = {'w': 'releases of episodes a search wants, missing or to upgrade', 'r': 'the newest releases of the last day of each provider, more fetches the rest of the day', 'n': 'nothing is wanted or new today, so the newest releases are listed, more fetches older ones', 'show': 'the releases of one show, of all the cache holds', 'prov': 'the releases of one provider, of all the cache holds'}
 	<div class="cache-tabs grey-text" role="tablist" aria-label="releases">
 	#for $cur_tab in $cache_tabs
 		#set $on = $cur_tab is $cache_tabs[0]
-		<button type="button" role="tab" id="cache-tab-$cur_tab[0]" class="cache-tab" aria-controls="cache-panel" aria-selected="#echo ('false', 'true')[$on]#" tabindex="#echo ('-1', '0')[$on]#" data-tab="$cur_tab[0]" data-note="$tab_notes[$cur_tab[0]]">$cur_tab[1] <b class="cache-n" data-all="$cur_tab[2]">#echo '{:,}'.format($cur_tab[2])#</b><span class="cache-unit"> release#echo ('s', '')[1 == $cur_tab[2]]#</span><span class="cache-pass"></span></button>
+		<button type="button" role="tab" id="cache-tab-$cur_tab[0]" class="cache-tab" aria-controls="cache-panel" aria-selected="#echo ('false', 'true')[$on]#" tabindex="#echo ('-1', '0')[$on]#" data-tab="$cur_tab[0]" data-note="$tab_notes[$cur_tab[0]]">$cur_tab[1] <b class="cache-n" data-all="$cur_tab[2]">#echo '{:,}'.format($cur_tab[2])#</b><span class="cache-unit"> release#echo ('s', '')[1 == $cur_tab[2]]#</span><span class="cache-pass"></span><span class="cache-filtered" hidden>, filtered</span></button>
 	#end for
 	</div>
 	<div id="cache-panel" role="tabpanel" aria-labelledby="cache-tab-$cache_tabs[0][0]">
@@ -72,23 +74,25 @@ $cache_group_options
 			</select></span>
 		</div>
 #end if
-		<p class="cache-match"><span class="cache-count"></span> <button type="button" class="cache-more btn btn-xs" hidden>more</button> <button type="button" class="cache-open-all btn btn-xs">expand all</button> <button type="button" class="cache-show-ignored btn btn-xs" hidden>show not snatchable</button> <button type="button" class="cache-reset btn btn-xs">clear filters</button></p>
+		<p class="cache-chips" hidden><button type="button" class="cache-chip btn btn-xs" aria-label="clear the show filter">filtered: show <span class="cache-chip-name"></span> <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></p>
+		<p class="cache-shared-note grey-text" hidden></p>
+		<p class="cache-match"><span class="cache-count"></span> <button type="button" class="cache-more btn btn-xs" hidden>more</button> <button type="button" class="cache-open-all btn btn-xs">expand all</button> <button type="button" class="cache-show-ignored btn btn-xs" hidden>show rejects</button> <button type="button" class="cache-wider btn btn-xs" hidden>$cache_wider</button> <button type="button" class="cache-reset btn btn-xs">clear filters</button></p>
 	</div>
 
 	<span class="sr-only cache-said" aria-live="polite"></span>
 	<div id="cache-pane">
 	<table id="cacheTable" class="sickbeardTable tablesorter" cellspacing="1" border="0" cellpadding="0">
-		<caption class="sr-only">releases by episode, new today also by show, newest first; the arrow keys move between them, Enter opens a show or an episode or copies the link of a release</caption>
+		<caption class="sr-only">releases by episode, new today also by show and newest first, the other tabs 1st pick first; the arrow keys move between them and along a row to its notes, Enter opens a show or an episode or copies the link of a release</caption>
 		<thead>
 			<tr>
-				<th class="col-cache col-prov filter-false">Provider</th>
-				<th class="col-show col-wide" data-placeholder="filter shows">Show</th>
+				<th class="col-cache col-prov filter-false"><span class="cache-head-long">Provider</span><span class="cache-head-short" aria-hidden="true">Prov</span></th>
+				<th class="col-show col-wide" data-placeholder="words, !word to leave out">Show</th>
 				<th class="col-cache col-sn col-wide filter-false" data-hint="season x episodes">Episode</th>
-				<th class="col-name-cache" data-placeholder="filter releases">Release</th>
+				<th class="col-name-cache" data-placeholder="release words, !word to leave out" data-hint="in the table the arrow keys move between releases and along a row to its notes, Enter opens a line or copies a link">Release</th>
 				<th class="col-cache col-tvinfo col-xwide" data-hint="TV info source and show id" data-placeholder="filter">TV id</th>
 				<th class="col-cache col-age filter-false" data-hint="time since the release was cached">Age</th>
-				<th class="col-cache col-quality" data-placeholder="filter">Quality</th>
-				<th class="col-cache col-group col-wide" data-placeholder="filter">Group</th>
+				<th class="col-cache col-quality" data-placeholder="words, !word">Quality</th>
+				<th class="col-cache col-group col-wide" data-placeholder="words, !word">Group</th>
 				<th class="col-cache col-ver col-xwide filter-false">Version</th>
 				<th class="col-cache col-size col-wide filter-false">Size</th>
 			</tr>
@@ -99,7 +103,7 @@ $cache_rows_html
 		</tbody>
 	</table>
 	<p class="cache-hint" hidden></p>
-	<p class="cache-none" hidden>no release shown matches the filters <button type="button" class="cache-reset btn btn-xs">clear filters</button></p>
+	<p class="cache-none" hidden><span class="cache-none-text">no release matches the filters</span> <button type="button" class="cache-wider btn btn-xs" hidden>$cache_wider</button> <button type="button" class="cache-reset btn btn-xs">clear filters</button></p>
 	</div>
 	</div>
 #end if

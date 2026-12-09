@@ -74,8 +74,8 @@
 * Change the footer to count down next searches, mark a stopped search or low free space, and link the counts
 * Change the daily show update to scan the files of an unchanged show folder once a week, not every day
 * Change the snatch cache to its own snatch.db, keeping links without the parts a provider repeats, 40% less space
-* Change the Cache page to open on wanted and today's releases, the rest a click away
-* Add to the Cache page the reason a search skips a release, with a FAQ link, the pick order and a snatch's rank
+* Change the Cache page, renamed Snatch Cache, to open on wanted and today's releases, the rest a click away
+* Add to Snatch Cache the reason a search skips a release, with a FAQ link, the pick order and a snatch's rank
 
 
 [develop]

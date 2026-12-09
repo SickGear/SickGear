@@ -1616,9 +1616,9 @@ thead.tablesorter-stickyHeader{
 	color:#add8e6
 }
 
-/* a release a search would not pick greyed, and the note of one it takes once wanted, 4.5:1 or more on both row fills */
+/* a release a search would not pick greyed but for its show link, and the note of one it takes once wanted, 4.5:1 or more on both row fills */
 #cacheTable tr.cache-ignored > td,
-#cacheTable tr.cache-ignored > td a,
+#cacheTable tr.cache-ignored > td:not(.col-show) a,
 #cacheTable tr.cache-ignored .cache-name,
 #cacheTable td a.cache-wanted-note{
 	color:#a3a3a3
