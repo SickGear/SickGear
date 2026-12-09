@@ -68,6 +68,7 @@
 * Change the show page episode status label to "Set selected to"
 * Change the show picker on the show page to keep each name on one line
 * Change notification pop-ups to show as they happen, not up to 3 s later
+* Fix names made only of digits sorting as numbers in History compact and show page episode lists
 
 
 [develop]
