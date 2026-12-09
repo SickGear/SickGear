@@ -370,13 +370,11 @@ class SnatchLayoutTest(test.SickbeardTestDBCase):
             self.assertEqual({has}, {_r[0] for _r in sg_db.select('SELECT provider FROM release_tracker')})
 
 
-class CachePageFocusTest(test.SickbeardTestDBCase):
-    """
-    the page opens on the releases a search wants and those of the last day, the rest is fetched a page at a time
-    """
+class CachePageBase(test.SickbeardTestDBCase):
+    """ shows, episodes and releases of the cache page tests """
 
     def setUp(self):
-        super(CachePageFocusTest, self).setUp()
+        super(CachePageBase, self).setUp()
         import time
         import sickgear
         from sickgear import common
@@ -384,6 +382,7 @@ class CachePageFocusTest(test.SickbeardTestDBCase):
         sickgear.WANTEDLIST_CACHE = common.WantedQualities()
         from sickgear.webserve import Cache
         Cache.in_view_memo = (0, set(), set(), set())
+        Cache.ignored_memo = {}
         q = Quality.combine_qualities([Quality.SDTV, Quality.HDTV], [Quality.HDWEBDL])
         ss = Quality.composite_status
         with db.DBConnection() as sg_db:
@@ -418,7 +417,8 @@ class CachePageFocusTest(test.SickbeardTestDBCase):
             _k: getattr(Cache, _k) for _k in ('page_size', 'recent_size', 'in_view_keys', 'in_view_seqs', 'in_view',
                                               'in_view_sql', 'page_rows', 'prov_info', 'row_html', 'show_name',
                                               'age_text',
-                                              'filter_words', 'words_match', 'words_sql')})
+                                              'filter_words', 'words_match', 'words_sql', 'ignored', 'ignored_reason',
+                                              'show_obj', 'reason_columns', 'faq', 'not_rejected')})
         handler.set_status = lambda code: setattr(handler, 'status', code)
         return handler
 
@@ -427,6 +427,12 @@ class CachePageFocusTest(test.SickbeardTestDBCase):
         handler = self.handler(method)
         data = json.loads(Cache.rows(handler, **kwargs))
         return handler.status, data
+
+
+class CachePageFocusTest(CachePageBase):
+    """
+    the page opens on the releases a search wants and those of the last day, the rest is fetched a page at a time
+    """
 
     def test_in_view_keys(self):
         from sickgear.webserve import Cache
@@ -480,7 +486,8 @@ class CachePageFocusTest(test.SickbeardTestDBCase):
                           ('prov', 'By provider', 254)], t.cache_tabs)
         self.assertEqual(['r', 'w', 'w'], [_r['cat'] for _r in t.cacheResults])
         # all shows first in the list, counted as a show is
-        self.assertTrue(t.cache_group_options.startswith('<option value="">all shows, 254 releases</option>'))
+        self.assertTrue(t.cache_group_options.startswith(
+            '<option value="" data-head="all shows, 254 releases" data-tail="">all shows, 254 releases<'))
         self.assertEqual({'a': self.now - 3600, 'b': self.now - 5 * 86400},
                          {_p['provider']: _p['newest'] for _p in t.cache_providers})
         self.assertEqual('1 h', t.cacheResults[0]['age_text'])
@@ -662,6 +669,247 @@ class CachePageFocusTest(test.SickbeardTestDBCase):
         for cur_kw in ({'method': 'GET'}, {'x': '1'}, {'before': '1 OR 1=1'}, {'sid': '1'}, {'age': '-1'},
                        {'rest': '2'}, {'rest': 'w'}, {'name': ['a', 'b']}, {'name': 'x' * 300}):
             self.assertEqual(400, self.fetch(**cur_kw)[0], cur_kw)
+
+
+class CacheIgnoredTest(CachePageBase):
+    """ the releases the word lists ignore are left out of the page and its counts unless shown, with the word """
+
+    def setUp(self):
+        super(CacheIgnoredTest, self).setUp()
+        import sickgear
+        self.words = [getattr(sickgear, _k) for _k in self.word_keys]
+        sickgear.IGNORE_WORDS, sickgear.IGNORE_WORDS_REGEX = {'grp_1'}, False
+        sickgear.REQUIRE_WORDS, sickgear.REQUIRE_WORDS_REGEX = set(), False
+
+    def tearDown(self):
+        import sickgear
+        for cur_key, cur_value in zip(self.word_keys, self.words):
+            setattr(sickgear, cur_key, cur_value)
+        super(CacheIgnoredTest, self).tearDown()
+
+    word_keys = ('IGNORE_WORDS', 'IGNORE_WORDS_REGEX', 'REQUIRE_WORDS', 'REQUIRE_WORDS_REGEX')
+
+    @staticmethod
+    def show(**kwargs):
+        return SimpleNamespace(**dict(dict(
+            rls_ignore_words=set(), rls_ignore_words_regex=False, rls_require_words=set(),
+            rls_require_words_regex=False, rls_global_exclude_ignore=set(), rls_global_exclude_require=set()),
+            **kwargs))
+
+    def test_reason(self):
+        import sickgear
+        from sickgear.show_name_helpers import wordlist_block_reason as reason
+        # the text of the name an ignore word matched
+        sickgear.IGNORE_WORDS = {'french'}
+        self.assertEqual('FRENCH', reason('Show.S01E01.FRENCH.720p-GRP'))
+        self.assertEqual('', reason('Show.S01E01.Frenchy.720p-GRP'))  # a word at its bounds only
+        sickgear.REQUIRE_WORDS = {'720p'}
+        self.assertEqual('no required word', reason('Show.S01E01.1080p-GRP'))
+        self.assertEqual('', reason('Show.S01E01.720p-GRP'))
+        # the lists of a show, its own words, and global words it leaves out
+        self.assertEqual('GRPX', reason('Show.S01E01.720p-GRPX', show_obj=self.show(rls_ignore_words={'grpx'})))
+        self.assertEqual('', reason('Show.S01E01.FRENCH.1080p-GRP', show_obj=self.show(
+            rls_global_exclude_ignore={'french'}, rls_global_exclude_require={'720p'})))
+        self.assertEqual('no required word', reason('Show.S01E01.720p-GRP', show_obj=self.show(
+            rls_require_words={'hevc', 'web'})))
+        self.assertEqual('', reason('Show.S01E01.720p.WEB-GRP', show_obj=self.show(rls_require_words={'hevc', 'web'})))
+        # regex words, global and of a show that differs from the global form
+        sickgear.REQUIRE_WORDS = set()
+        sickgear.IGNORE_WORDS, sickgear.IGNORE_WORDS_REGEX = {'fr.nch'}, True
+        self.assertEqual('FRENCH', reason('Show.S01E01.FRENCH-GRP'))
+        self.assertEqual('', reason('Show.S01E01.FRNCX-GRP'))
+        # the built-in list is of regex words, it matches in regex mode
+        self.assertEqual('SUBBED', reason('Show.S01E01.SUBBED.720p-GRP'))
+        # a show of the global form joins the global list, one of the other form is checked on its own
+        self.assertEqual('GRXX', reason('Show.S01E01-GRXX', show_obj=self.show(
+            rls_ignore_words={'gr[px]x'}, rls_ignore_words_regex=True)))
+        self.assertEqual('', reason('Show.S01E01-GRXX', show_obj=self.show(
+            rls_ignore_words={'gr[px]x'}, rls_ignore_words_regex=False)))
+        self.assertEqual('GR[PX]X', reason('Show.S01E01-GR[PX]X', show_obj=self.show(
+            rls_ignore_words={'gr[px]x'}, rls_ignore_words_regex=False)))
+
+    def test_pass_wordlist_checks_unchanged(self):
+        # the results search had before the reason helper, for names and lists of each kind
+        import sickgear
+        from sickgear.show_name_helpers import pass_wordlist_checks
+        names = ['Show.S01E01.720p.HDTV-GRP', 'Show.S01E01.FRENCH.720p-GRP', 'Show.S01E01.SUBBED.720p-GRP',
+                 'Show.S01E01.720p.HEVC-GRPX', 'Show.S01E01.sample-GRP', 'Show.S01E01.1080p.WEB.DUBBED-GRP',
+                 'Show.S01E01.German.1080p-GRPX', '']
+        shows = [None, self.show(rls_ignore_words={'grpx'}, rls_global_exclude_ignore={'french'},
+                                 rls_global_exclude_require={'720p'}),
+                 self.show(rls_ignore_words={'gr[px]x'}, rls_ignore_words_regex=True,
+                           rls_require_words={'hevc', 'web'})]
+        for cur_words, cur_expected in (
+                ((set(), False, set(), False), ['11110111', '11100101', '00000100']),
+                (({'french', 'german'}, False, {'720p'}, False), ['10110001', '11100101', '00000000']),
+                (({'fr.nch'}, True, {'7[0-9]0p', 'hdtv'}, True), ['10000001', '10000001', '00000000']),
+                (({'french'}, False, {'hevc,720p'}, False), ['00000001', '00000001', '00000000'])):
+            (sickgear.IGNORE_WORDS, sickgear.IGNORE_WORDS_REGEX, sickgear.REQUIRE_WORDS,
+             sickgear.REQUIRE_WORDS_REGEX) = cur_words
+            self.assertEqual(cur_expected, [''.join(
+                '%d' % pass_wordlist_checks(_n, parse=False, show_obj=_so) for _n in names) for _so in shows],
+                cur_words)
+
+    def test_rows_leave_out_ignored(self):
+        # 85 releases of group GRP_1 are ignored, a page is filled with those that pass, the total counts them
+        seen, before = [], ''
+        while True:
+            status, data = self.fetch(rest='1', before=before)
+            self.assertEqual(200, status)
+            before or self.assertEqual(251 - 84, data['total'])
+            seen += data['rows']
+            if not data['more']:
+                break
+            self.assertEqual(100, len(data['rows']))
+            before = str(data['rows'][-1]['seq'])
+        self.assertEqual(251 - 84, len(seen))
+        self.assertEqual({''}, {_r['ignored'] for _r in seen})
+        # shown, each with the text its word matched
+        status, data = self.fetch(ignored='1', group='grp_1')
+        self.assertEqual((85, 85, {'ignore word GRP_1'}),
+                         (data['total'], data['total_all'], {_r['ignored'] for _r in data['rows']}))
+        self.assertEqual((0, 85), (lambda _d: (_d['total'], _d['total_all']))(self.fetch(group='grp_1')[1]))
+        self.assertEqual(400, self.fetch(ignored='2')[0])
+
+    def test_first_load_and_counts(self):
+        from unittest import mock
+        from sickgear import tvcache, webserve
+        with mock.patch.object(webserve, 'PageTemplate') as page, \
+                mock.patch.object(tvcache, 'note_snatch_cache_since', return_value=False):
+            webserve.Cache.index(self.handler())
+        t = page.return_value
+        # the first view holds the rejected release of show 1 s3, marked; each count is of all releases
+        self.assertEqual(['', 'ignore word GRP_1', ''], [_r['ignored'] for _r in t.cacheResults])
+        self.assertIn('<tr class="cache-ignored" data-key="1:1:3:1"', t.cache_rows_html)
+        self.assertIn('<a class="cache-ignored-note" href="https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found'
+                      '#ignore-word" target="_blank" rel="noopener noreferrer" tabindex="-1">not snatchable: ignore'
+                      ' word GRP_1</a>', t.cache_rows_html)
+        self.assertEqual([('w', 'Wanted', 2), ('r', 'New today', 1), ('show', 'By show', 254),
+                          ('prov', 'By provider', 254)], t.cache_tabs)
+        self.assertEqual({'a': 127, 'b': 127}, {_p['provider']: _p['n'] for _p in t.cache_providers})
+        self.assertIn('<option value="" data-head="all shows, 254 releases" data-tail="">all shows, 254 releases<',
+                      t.cache_group_options)
+        # the releases not rejected, counted apart
+        data = json.loads(webserve.Cache.counts(self.handler()))
+        self.assertEqual({'w': 1, 'r': 1, 'n': 169, 'show': 169, 'prov': 169}, data['tabs'])
+        self.assertEqual(({'a': 85, 'b': 84}, {'1:1': 2, '1:3': 167}), (data['provs'], data['shows']))
+        handler = self.handler('GET')
+        webserve.Cache.counts(handler)
+        self.assertEqual(400, handler.status)
+
+
+class CacheReasonTest(CachePageBase):
+    """ the first reason a search would not pick a release, in the order a search checks them """
+
+    def setUp(self):
+        super(CacheReasonTest, self).setUp()
+        import sickgear
+        self.use_failed = sickgear.USE_FAILED_DOWNLOADS
+
+    def tearDown(self):
+        import sickgear
+        sickgear.USE_FAILED_DOWNLOADS = self.use_failed
+        super(CacheReasonTest, self).tearDown()
+
+    @staticmethod
+    def show(**kwargs):
+        from sickgear.common import Quality
+        return CacheIgnoredTest.show(**dict(dict(
+            is_anime=False, release_groups=None, upgrade_once=0,
+            quality=Quality.combine_qualities([Quality.SDTV, Quality.HDTV], [Quality.HDWEBDL])), **kwargs))
+
+    def reasons(self, rows, show_obj=None, prov_obj=None):
+        # the reasons of releases of shows 1 and 3 of setUp, a show object given for each
+        from unittest import mock
+        from sickgear.webserve import Cache
+        show_obj = show_obj or self.show()
+        rows = [dict(dict(indexer=1, indexerid=1, provider='p', season=1, episodes='|1|', release_group='GRP',
+                          size=100, name='Show.S01E01-GRP'), **_r) for _r in rows]
+        with mock.patch.object(Cache, 'show_obj', side_effect=lambda tvid, prodid: show_obj), \
+                mock.patch('sickgear.providers.get_by_id', side_effect=lambda pid: prov_obj):
+            # a reject by its note, a candidate, whose episode is not wanted now, by its status
+            return [_r and (_r[0] if _r[2] else 'if wanted (%s)' % _r[0]) for _r in Cache.ignored(rows)]
+
+    def test_episode_and_quality(self):
+        from sickgear.common import Quality
+        q = Quality
+        self.assertEqual([
+            '',  # wanted
+            'quality not wanted (%s)' % q.get_quality_ui(q.FULLHDTV),
+            'if wanted (downloaded)',  # at the best quality wanted
+            '',  # an upgrade
+            'if wanted (downloaded)',  # lower than the quality it has
+            'if wanted (skipped)',
+            'episode not in show',
+            '',  # a season pack of the wanted season
+            'episode not in show',  # a pack of a season with no episode
+            'episode not in show',  # the second of two episodes
+            'quality not wanted (%s)' % q.get_quality_ui(q.FULLHDTV),  # a reject before an episode not wanted
+            'if wanted (upgrade only)',  # a wanted episode takes an upgrade quality once it has a first quality
+        ], self.reasons([
+            dict(quality=q.HDTV), dict(quality=q.FULLHDTV), dict(season=2, quality=q.HDWEBDL),
+            dict(season=3, quality=q.HDWEBDL), dict(season=3, quality=q.SDTV),
+            dict(indexerid=3, quality=q.HDTV), dict(episodes='|5|', quality=q.HDTV),
+            dict(episodes='', quality=q.HDTV), dict(season=9, episodes='', quality=q.HDTV),
+            dict(season=2, episodes='|1|2|', quality=q.HDTV), dict(season=2, quality=q.FULLHDTV),
+            dict(quality=q.HDWEBDL)]))
+
+    def test_words_first_and_removed_show(self):
+        import sickgear
+        from sickgear.common import Quality
+        words = (sickgear.IGNORE_WORDS, sickgear.REQUIRE_WORDS)
+        try:
+            sickgear.IGNORE_WORDS, sickgear.REQUIRE_WORDS = {'french'}, set()
+            # a word is checked before the episode
+            self.assertEqual(['ignore word FRENCH'], self.reasons(
+                [dict(name='Show.S01E05.FRENCH-GRP', episodes='|5|', quality=Quality.HDTV)]))
+            sickgear.IGNORE_WORDS, sickgear.REQUIRE_WORDS = set(), {'720p'}
+            self.assertEqual(['no required word'], self.reasons([dict(quality=Quality.HDTV)]))
+            # a removed show has no episodes, its words alone decide
+            from unittest import mock
+            from sickgear.webserve import Cache
+            with mock.patch.object(Cache, 'show_obj', return_value=None):
+                self.assertEqual(['', 'no required word'], [_r and _r[0] for _r in Cache.ignored([
+                    dict(indexer=1, indexerid=9, provider='p', season=1, episodes='|5|', release_group='', size=0,
+                         quality=Quality.HDTV, name=_n) for _n in ('Show.S01E05.720p-GRP', 'Show.S01E05-GRP')])])
+        finally:
+            sickgear.IGNORE_WORDS, sickgear.REQUIRE_WORDS = words
+
+    def test_anime_provider_and_groups(self):
+        import types
+        from sickgear.anime import AniGroupList
+        from sickgear.common import Quality
+        anime_only = SimpleNamespace(anime_only=True, name='Prov')
+        self.assertEqual(['provider is anime only'], self.reasons([dict(quality=Quality.HDTV)], prov_obj=anime_only))
+        groups = SimpleNamespace(allowlist=['Good', 'Bad'], blocklist=['bad'])
+        groups.allowed_blocked = types.MethodType(AniGroupList.allowed_blocked, groups)
+        anime = self.show(is_anime=True, release_groups=groups)
+        self.assertEqual(['', 'group on block list', 'group not on allow list', 'no release group'], self.reasons(
+            [dict(quality=Quality.HDTV, release_group=_g) for _g in ('GOOD', 'Bad', 'other', '')],
+            show_obj=anime, prov_obj=anime_only))
+        groups.allowlist = []
+        self.assertEqual([''], self.reasons([dict(quality=Quality.HDTV, release_group='other')], show_obj=anime))
+
+    def test_failed(self):
+        import sickgear
+        from sickgear import db
+        from sickgear.common import Quality
+        with db.DBConnection('failed.db') as failed_db:
+            for cur_release, cur_size, cur_provider in (
+                    ('Show_S01E01_a_GRP', 100, 'Prov'), ('Show_S01E01_b_GRP', 0, 'Prov'),
+                    ('Show_S01E01_c_GRP', 100, 'Other')):
+                failed_db.action('INSERT INTO failed (release, size, provider) VALUES (?, ?, ?)',
+                                 [cur_release, cur_size, cur_provider])
+        prov = SimpleNamespace(anime_only=False, name='prov')
+        rows = [dict(quality=Quality.HDTV, name=_n, size=_s) for _n, _s in (
+            ('Show.S01E01.a-GRP', 100), ('Show.S01E01.a-GRP', 200), ('Show.S01E01.a-GRP', 0),
+            ('Show.S01E01.b-GRP', 300), ('Show.S01E01.c-GRP', 100))]
+        sickgear.USE_FAILED_DOWNLOADS = False
+        self.assertEqual([''] * 5, self.reasons(rows, prov_obj=prov))
+        # by name and size at the provider, a failed download of no size, or a release of no size, by name alone
+        sickgear.USE_FAILED_DOWNLOADS = True
+        self.assertEqual(['on failed downloads', '', 'on failed downloads', 'on failed downloads', ''],
+                         self.reasons(rows, prov_obj=prov))
 
 
 class GoneProviderImageTest(unittest.TestCase):

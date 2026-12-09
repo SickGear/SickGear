@@ -3471,6 +3471,20 @@ td.col-cache{
 	display:none
 }
 
+/* the name of a reject, and each note of a release, in italics */
+#cacheTable tr.cache-ignored .cache-name,
+#cacheTable .cache-ignored-note,
+#cacheTable .cache-wanted-note{
+	font-style:italic
+}
+
+/* a note of a release, why it is rejected or the status of its episode, on one line and underlined as a link */
+#cacheTable .cache-ignored-note,
+#cacheTable .cache-wanted-note{
+	white-space:nowrap;
+	text-decoration:underline
+}
+
 /* a click anywhere on a line opens or shuts it */
 #cacheTable tr.cache-grp{
 	cursor:pointer

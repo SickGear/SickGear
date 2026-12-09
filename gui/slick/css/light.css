@@ -1519,6 +1519,14 @@ thead.tablesorter-stickyHeader{
 	color:#23527c
 }
 
+/* a release a search would not pick greyed, and the note of one it takes once wanted, 4.5:1 or more on both row fills */
+#cacheTable tr.cache-ignored > td,
+#cacheTable tr.cache-ignored > td a,
+#cacheTable tr.cache-ignored .cache-name,
+#cacheTable td a.cache-wanted-note{
+	color:#595959
+}
+
 /* a filter box hint of 4.5:1 or more on its grey field */
 #cacheTable tbody > tr:hover > td,
 #cacheTable tbody > tr.cache-hot-mouseover > td,

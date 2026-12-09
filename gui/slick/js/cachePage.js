@@ -2,14 +2,25 @@
 $(document).ready(function()
 {
 	var table$ = $('#cacheTable'), provs$ = $('.cache-provider'), said$ = $('.cache-said'), narrow = [],
-		root = $.SickGear.Root, loaded = {}, open = {}, allOpen = !1, total = null, query = '', next = {}, timer, heads = [],
+		root = $.SickGear.Root, loaded = {}, open = {}, allOpen = !1, total = null, totalAll = null, query = '', next = {}, timer, heads = [],
 		// the tabs, each a part of the cache; the rows of the first view, each names the tabs it is in, in data-cat
 		tabs$ = $('.cache-tab'), tab = tabs$.first().attr('data-tab'), rows = table$.children('tbody').children('tr').get(),
 		// a show or a provider tab lists the releases of a pick, of all the cache holds
 		whole = function () { return 'show' === tab || 'prov' === tab; },
 		// a line is open when the expand all choice is, unless pressed the other way on its own
 		isOpen = function (key) { return allOpen !== !!open[key]; },
-		tabTotal = function () { return +tabs$.filter('[aria-selected="true"]').attr('data-n') || 0; },
+		// the releases a search would not pick are left out unless shown, the choice is kept in this browser
+		showIgnored = (function () {
+			try {
+				return !!localStorage.getItem('sg-cache-show-ignored');
+			} catch (e) { return !1; }
+		})(),
+		// a count of all the releases, or of those not rejected while the page hides rejects; that count comes once the
+		// page asks for it, see fetchCounts, until then all
+		nOf = function (el$) { return +el$.attr(showIgnored || !el$[0].hasAttribute('data-pass') ? 'data-all' : 'data-pass') || 0; },
+		// the rejects a tab hides, null until counted
+		hiddenOf = function (el$) { return el$[0].hasAttribute('data-pass') ? +el$.attr('data-all') - +el$.attr('data-pass') : null; },
+		tabTotal = function () { return nOf(tabs$.filter('[aria-selected="true"]').find('.cache-n')); },
 		esc = function (text) {
 			return String(null == text ? '' : text).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; });
 		},
@@ -17,13 +28,15 @@ $(document).ready(function()
 		rowHtml = function (r) {
 			var when = esc([r.prov_name, r.source].filter(Boolean).join('::') + (r.prov_off ? ' (off)' : '') + ' @ ' + r.when),
 				show = esc(r.show_name || 'removed show ' + r.indexer + ':' + r.indexerid);
-			return '<tr class="cache-fetched" data-key="' + esc(r.group_key) + '" data-q="' + esc(r.quality) + '"><td class="col-cache" data-text="' + esc(r.provider) + '">' + (r.prov_image
+			return '<tr class="cache-fetched' + (r.ignored ? ' cache-ignored' : '') + '" data-key="' + esc(r.group_key) + '" data-q="' + esc(r.quality) + '"><td class="col-cache" data-text="' + esc(r.provider) + '">' + (r.prov_image
 					? '<img src="' + root + '/images/providers/' + esc(r.prov_image) + '" class="addQTip" alt="' + esc(r.prov_name) + '" data-hint="' + when + '" width="16" height="16">'
 					: '<span class="addQTip" data-hint="' + when + '">' + esc(r.prov_name) + '</span>') + '</td>'
 				+ '<td class="col-show col-wide">' + (r.show_name ? '<a tabindex="-1" href="' + root + '/home/view-show?tvid_prodid=' + esc(r.indexer + ':' + r.indexerid) + '#season-' + esc(r.season) + '" data-hint="' + show + '">' + show + '</a>' : '<span class="grey-text">' + show + '</span>') + '</td>'
 				+ '<td class="col-cache col-sn col-wide" data-text="' + esc(r.sxe_sort) + '">' + esc(r.sxe) + '</td>'
 				+ '<td class="col-name-cache" data-text="' + esc(r.name) + '"><button type="button" class="cache-name addQTip" tabindex="-1" data-id="' + esc(r.id) + '" data-tip="' + esc(r.link_tip) + '" data-when="' + when + '" aria-label="copy the link of ' + esc(r.name) + '">'
 				+ esc(r.name).split('.').join('.<wbr>') + '</button>' + (r.source ? ' <span class="cache-source grey-text">via ' + esc(r.source) + '</span>' : '')
+				+ (r.ignored || r.if_wanted ? ' <a class="' + (r.ignored ? 'cache-ignored-note' : 'cache-wanted-note') + '" href="' + esc(r.ignored_link) + '" target="_blank" rel="noopener noreferrer" tabindex="-1">'
+					+ (r.ignored ? 'not snatchable: ' + esc(r.ignored) : 'if wanted (' + esc(r.if_wanted) + ')') + '</a>' : '')
 				+ '<span class="cache-show-under grey-text">' + show + '</span></td>'
 				+ '<td class="col-cache col-tvinfo col-xwide"><i class="icon16 ' + esc(r.slug) + '"></i> ' + esc(r.indexerid) + '</td>'
 				+ '<td class="col-cache col-age" data-text="' + esc(r.age_secs) + '" data-hint="' + esc(r.when) + '">' + esc(r.age_text) + '</td>'
@@ -205,12 +218,13 @@ $(document).ready(function()
 			}
 			// new today fetches from the releases of the last day
 			'r' === tab && (params.age = '86400');
+			params.ignored = showIgnored ? '1' : '';
 			key = JSON.stringify(params);
 			if (key === query && !more) return;
 			query = key;
 			if (none && !more) {
 				// no filter, more fetches the releases of the tab not in the first view
-				total = null;
+				total = totalAll = null;
 				$('.cache-more').prop('hidden', count() >= tabTotal());
 				return;
 			}
@@ -219,7 +233,7 @@ $(document).ready(function()
 			more && (params.before = next.before || '');
 			fetchRows(params, key).done(function (data) {
 				if (key !== query) return;
-				none || more || (total = data.total);
+				none || more || (total = data.total, totalAll = data.total_all);
 				next = data;
 				$('.cache-more').prop('hidden', !data.more);
 				table$.trigger('filterEnd', [table$[0].config]);
@@ -238,7 +252,7 @@ $(document).ready(function()
 			var tbody$ = table$.children('tbody');
 			tbody$.children('tr.cache-fetched, tr.cache-grp').remove();
 			tbody$.children('tr').detach();
-			tbody$.append($(rows).filter('[data-cat~="' + tab + '"]'));
+			tbody$.append($(rows).filter('[data-cat~="' + tab + '"]').filter(showIgnored ? '*' : ':not(.cache-ignored)'));
 			grouped();
 			loaded = {};
 			tbody$.find('.cache-name').each(function () { loaded[this.getAttribute('data-id')] = 1; });
@@ -249,7 +263,7 @@ $(document).ready(function()
 		reset = function (quiet) {
 			clearTimeout(timer);
 			fill();
-			total = null;
+			total = totalAll = null;
 			query = '';
 			next = {};
 			said$.text(quiet ? '' : 'filters cleared');
@@ -360,12 +374,15 @@ $(document).ready(function()
 		});
 		var shown = used ? rows$.length : count(),
 			of = used ? (null === total ? count() : Math.max(total, shown)) : tabTotal(),
-			left = Math.max(0, of - shown);
+			left = Math.max(0, of - shown),
+			// the rejects left out, of those that match once fetched, else of the tab once counted
+			hidden = showIgnored ? 0 : used ? null === total ? 0 : totalAll - total
+				: hiddenOf(tabs$.filter('[aria-selected="true"]').find('.cache-n')) || 0;
 		$('.cache-count').text(!used && whole() ? '' : plural(shown, 'release') + ' in '
 			+ plural(Object.keys(episodes).length, 'episode')
 			// new today has a line for each show
 			+ ('r' === tab ? ' of ' + plural(Object.keys(shows).length, 'show') : '') + ' shown of ' + of.toLocaleString()
-			+ (used ? ' that match ' + names.join(', ') : ''));
+			+ (used ? ' that match ' + names.join(', ') : '') + (0 < hidden ? ', ' + plural(hidden, 'reject') + ' hidden' : ''));
 		// the endpoint sends 100 a page, page_size of Cache in webserve.py
 		$('.cache-more').text(100 < left ? '100 more (' + left.toLocaleString() + ' left)' : left + ' more');
 		$('.cache-match .cache-reset').prop('hidden', !used);
@@ -398,6 +415,47 @@ $(document).ready(function()
 				3: function (e, n, f) { return wordsMatch(e, f); }, 6: function (e, n, f) { return wordsMatch(e, f); },
 				7: function (e, n, f) { return wordsMatch(e, f); }},
 			filter_searchFiltered: !1}
+	});
+
+	// the releases a search would not pick shown greyed with the reason, or left out with the counts of the rest; the rows
+	// of the tab and those fetched for its filters made again
+	// each count is of all the releases, once counted the releases not rejected follow it
+	var ignoredBtn$ = $('.cache-show-ignored'), notRejected = function (n) { return n.toLocaleString() + ' not rejected'; },
+		counts = function () {
+			$('.cache-n[data-pass]').each(function () { $(this).nextAll('.cache-pass').text(', ' + notRejected(+this.getAttribute('data-pass'))); });
+			var hidden = hiddenOf(tabs$.filter('[aria-selected="true"]').find('.cache-n'));
+			ignoredBtn$.text(showIgnored ? 'hide not snatchable' : 'show not snatchable' + (null === hidden ? '' : ' (' + hidden.toLocaleString() + ')'))
+				.prop('hidden', !showIgnored && 0 === hidden);
+		},
+		// the releases not rejected of each tab, provider and show, counted apart, as each release of the cache is checked;
+		// the page does not wait for it, the counts are of the cache, not of a filter or the choice to show rejects
+		fetchCounts = function () {
+			$.post(root + '/cache/counts', {_xsrf: Cookies.get('_xsrf')}, null, 'json').done(function (data) {
+				tabs$.each(function () { $(this).find('.cache-n').attr('data-pass', data.tabs[this.getAttribute('data-tab')] || 0); });
+				provs$.each(function () { $(this).find('.cache-n').attr('data-pass', data.provs[$(this).attr('data-pid')] || 0); });
+				pick$.find('option').each(function () {
+					var n = this.value ? data.shows[this.value] || 0 : data.tabs.show || 0;
+					this.text = this.getAttribute('data-head') + ', ' + notRejected(n) + this.getAttribute('data-tail');
+				});
+				// the list keeps the text of each option it drew, it is drawn again
+				pick$.hasClass('select2-hidden-accessible') && pick$.select2('destroy').select2(pickOpts);
+				counts();
+				table$.trigger('filterEnd', [table$[0].config]);
+			});
+		};
+	ignoredBtn$.on('click', function () {
+		showIgnored = !showIgnored;
+		try {
+			localStorage.setItem('sg-cache-show-ignored', showIgnored ? '1' : '');
+		} catch (e) {}
+		counts();
+		clearTimeout(timer);
+		fill();
+		total = totalAll = null;
+		query = '';
+		next = {};
+		said$.text(showIgnored ? 'releases not snatchable shown' : 'releases not snatchable hidden');
+		table$.trigger('update', [!0, function () { table$.trigger('filterEnd', [table$[0].config]); }]);
 	});
 
 	$('.cache-reset').on('click', function () {
@@ -440,6 +498,7 @@ $(document).ready(function()
 		tab = tab$.attr('data-tab');
 		$('#cache-panel').attr('aria-labelledby', tab$.attr('id'));
 		$('.cache-note').text(tab$.attr('data-note'));
+		counts();
 		$('.cache-top [data-tab]').each(function () { this.hidden = tab !== this.getAttribute('data-tab'); });
 		// the show or provider picked last in this browser, picked again once the reset is done
 		var last = keep(tab);
@@ -472,10 +531,10 @@ $(document).ready(function()
 	});
 
 	// a show picked from the list over the table narrows the table to it, by the whole name, as a typed filter does
-	var pick$ = $('#cache-group-pick');
+	var pick$ = $('#cache-group-pick'), pickOpts = {width: '100%', dropdownAutoWidth: !0};
 	// a set width, the select2 box takes the width of the menu, which a browser with the customizable select makes that of
 	// the chosen text
-	pick$.select2({width: '100%', dropdownAutoWidth: !0}).on('change', function () {
+	pick$.select2(pickOpts).on('change', function () {
 		var filters = $.tablesorter.getFilters(table$) || [], name = pick$.find('option:selected').attr('data-name');
 		filters[1] = name ? '"' + $('<span>').html(name).text() + '"' : '';
 		'show' === tab && keep('show', pick$.val() || '');
@@ -483,6 +542,9 @@ $(document).ready(function()
 	});
 	// the drawn list is taller than the select it replaces, the pane is fitted again under it
 	fit();
+	counts();
+	// asked once the page is drawn
+	setTimeout(fetchCounts, 0);
 	table$.on('filterEnd', function () {
 		// a show filter typed or cleared, the list follows it
 		var show = ($.tablesorter.getFilters(this) || [])[1] || '', opt$ = pick$.find('option:selected');

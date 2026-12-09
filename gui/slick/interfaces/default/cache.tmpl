@@ -36,12 +36,13 @@
 	<p id="cache-empty">nothing cached yet, releases arrive with the next recent search</p>
 #else
 
-	## a tab is a part of the cache, the table shows its releases; a tab with none is left out, see index of class Cache
+	## a tab is a part of the cache, the table shows its releases; a tab with none is left out, see index of class Cache;
+	## a count is of all releases, cachePage.js adds the count of those not rejected once it has it
 	#set $tab_notes = {'w': 'releases of episodes a search wants, missing or to upgrade', 'r': 'the newest releases of the last day of each provider, more fetches the rest of the day', 'n': 'nothing is wanted or new today, so the newest releases are listed, more fetches older ones', 'show': 'the releases of one show, of all the cache holds', 'prov': 'the releases of one provider, of all the cache holds'}
 	<div class="cache-tabs grey-text" role="tablist" aria-label="releases">
 	#for $cur_tab in $cache_tabs
 		#set $on = $cur_tab is $cache_tabs[0]
-		<button type="button" role="tab" id="cache-tab-$cur_tab[0]" class="cache-tab" aria-controls="cache-panel" aria-selected="#echo ('false', 'true')[$on]#" tabindex="#echo ('-1', '0')[$on]#" data-tab="$cur_tab[0]" data-n="$cur_tab[2]" data-note="$tab_notes[$cur_tab[0]]">$cur_tab[1] <b>#echo '{:,}'.format($cur_tab[2])#</b><span class="cache-unit"> release#echo ('s', '')[1 == $cur_tab[2]]#</span></button>
+		<button type="button" role="tab" id="cache-tab-$cur_tab[0]" class="cache-tab" aria-controls="cache-panel" aria-selected="#echo ('false', 'true')[$on]#" tabindex="#echo ('-1', '0')[$on]#" data-tab="$cur_tab[0]" data-note="$tab_notes[$cur_tab[0]]">$cur_tab[1] <b class="cache-n" data-all="$cur_tab[2]">#echo '{:,}'.format($cur_tab[2])#</b><span class="cache-unit"> release#echo ('s', '')[1 == $cur_tab[2]]#</span><span class="cache-pass"></span></button>
 	#end for
 	</div>
 	<div id="cache-panel" role="tabpanel" aria-labelledby="cache-tab-$cache_tabs[0][0]">
@@ -58,7 +59,7 @@
 		#if $prov_info[1]
 				<img src="$sbRoot/images/providers/$prov_info[1]" width="16" height="16" alt="">
 		#end if
-				$prov_name#if $prov_off# <span class="cache-off">off</span>#end if# <b>#echo '{:,}'.format($cur_p['n'])#</b><span class="cache-newest">, newest $cache_age($now - try_int($cur_p['newest']))</span>
+				$prov_name#if $prov_off# <span class="cache-off">off</span>#end if# <b class="cache-n" data-all="$cur_p['n']">#echo '{:,}'.format($cur_p['n'])#</b><span class="cache-pass"></span><span class="cache-newest">, newest $cache_age($now - try_int($cur_p['newest']))</span>
 			</button>
 	#end for
 		</div>
@@ -71,7 +72,7 @@ $cache_group_options
 			</select></span>
 		</div>
 #end if
-		<p class="cache-match"><span class="cache-count"></span> <button type="button" class="cache-more btn btn-xs" hidden>more</button> <button type="button" class="cache-open-all btn btn-xs">expand all</button> <button type="button" class="cache-reset btn btn-xs">clear filters</button></p>
+		<p class="cache-match"><span class="cache-count"></span> <button type="button" class="cache-more btn btn-xs" hidden>more</button> <button type="button" class="cache-open-all btn btn-xs">expand all</button> <button type="button" class="cache-show-ignored btn btn-xs" hidden>show not snatchable</button> <button type="button" class="cache-reset btn btn-xs">clear filters</button></p>
 	</div>
 
 	<span class="sr-only cache-said" aria-live="polite"></span>
