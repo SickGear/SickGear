@@ -60,6 +60,7 @@ $(document).ready(function() {
 
 		var disable = {sorter: !1}, qualSort = {sorter: 'quality'};
 		jQuery.extend(headers, $.SickGear.history.useSubtitles ? {4: disable, 5: qualSort} : {3: disable, 4: qualSort});
+		jQuery.extend(headers, {1: {sorter: 'text'}});
 
 	} else if (-1 !== layoutName.indexOf('watched')) {
 

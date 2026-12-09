@@ -453,7 +453,8 @@ $(document).ready(function() {
 				headers: {
 					'.tablesorter-no-sort': {sorter: !1, parser: !1},
 					'.tablesorter-ep-num': {sorter: 'digit'},
-					'.tablesorter-airdate': {sorter: 'digit'}
+					'.tablesorter-airdate': {sorter: 'digit'},
+					'.col-name': {sorter: 'text'}
 				}
 			});
 
