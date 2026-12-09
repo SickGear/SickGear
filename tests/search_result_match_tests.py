@@ -1,5 +1,6 @@
 import datetime
 import sys
+import tempfile
 import unittest
 from os.path import abspath, dirname, join
 from unittest import mock
@@ -7,7 +8,7 @@ from unittest import mock
 sys.path.insert(1, abspath(join(dirname(__file__), '..')))
 sys.path.insert(1, abspath(join(dirname(__file__), '..', 'lib')))
 
-from sickgear import tv
+from sickgear import search, tv
 from sickgear.common import Quality, DOWNLOADED, SEASON_RESULT
 from sickgear.name_parser.parser import ParseResult
 from sickgear.providers import generic
@@ -53,6 +54,79 @@ class DatedResultTests(unittest.TestCase):
         title = 'QI.XL.S24E01.2026-11-03.1080p.HDTV.HEVC-nogrp'
         results = self._results({title: self._parsed(title, season=24, episodes=[1])})
         self.assertEqual([1], list(results))
+
+
+class SearchResultsCachedTests(unittest.TestCase):
+    """ the results of an episode searched for are kept in the cache too, the results a search picks from stay """
+
+    setUp = DatedResultTests.setUp
+
+    def test_searched_results_cached(self):
+        names = {'QI.S24E01.1080p.HDTV.HEVC-a': (1, Quality.FULLHDTV),
+                 'QI.S24E01.1080p.HDTV.HEVC-b': (1, Quality.FULLHDTV),
+                 'QI.S24E01.720p.HDTV.HEVC-c': (1, Quality.HDTV),
+                 'QI.S24E02.1080p.HDTV.HEVC-d': (2, Quality.FULLHDTV)}
+        parsed = {_t: ParseResult(_t, series_name='QI', season_number=24, episode_numbers=[_e],
+                                  show_obj=self.show_obj, quality=_q) for _t, (_e, _q) in names.items()}
+        # the episode wants 1080p only, the result of group c is not taken; e02 is not searched for
+        self.show_obj.want_episode.side_effect = lambda season, ep_no, quality, *args: Quality.FULLHDTV == quality
+        self.provider.cache.add_cache_entry.side_effect = lambda title, url, **kwargs: [title]
+        items = [(_t, f'https://test/{_n}') for _n, _t in enumerate(names)]
+        taken = ['QI.S24E01.1080p.HDTV.HEVC-a', 'QI.S24E01.1080p.HDTV.HEVC-b']
+        # usenet and torrent, the snatch cache on and off: what is cached now, and what once the search checked it
+        for cur_type, cur_days, cur_now, cur_later in (
+                (generic.GenericProvider.NZB, 7, sorted(names), []),
+                (generic.GenericProvider.TORRENT, 7, ['QI.S24E01.720p.HDTV.HEVC-c', 'QI.S24E02.1080p.HDTV.HEVC-d'],
+                 taken),
+                (generic.GenericProvider.NZB, 0, ['QI.S24E02.1080p.HDTV.HEVC-d'], []),
+                (generic.GenericProvider.TORRENT, 0, ['QI.S24E02.1080p.HDTV.HEVC-d'], [])):
+            self.provider.providerType = cur_type
+            self.provider.cache.add_cache_entry.reset_mock()
+            with mock.patch.object(generic.NameParser, 'parse', side_effect=lambda title, **kw: parsed[title]), \
+                    mock.patch.object(self.provider.cache, 'get_snatch_db') as get_db, \
+                    mock.patch.object(generic.sickgear, 'SNATCH_CACHE_DAYS', cur_days):
+                results = self.provider.finish_find_search_results(
+                    self.show_obj, [self.ep_obj], 'eponly', False, {}, items)
+            # the episode searched for has the results it had, of a and b
+            self.assertEqual({1: taken}, {_k: [_r.name for _r in _v] for _k, _v in results.items()}, cur_days)
+            self.assertEqual([[_t] for _t in cur_now],
+                             sorted(get_db.return_value.__enter__.return_value.mass_action.call_args[0][0]))
+            self.assertEqual(cur_later, [_r.cache_entry[0] for _r in results[1] if _r.cache_entry])
+
+
+class CacheSearchResultsTests(unittest.TestCase):
+    """ a torrent result is cached once the search has checked the name inside it, not when it was dropped for it """
+
+    @staticmethod
+    def _result(name, provider):
+        result = mock.Mock(provider=provider, url='https://test/x.torrent', cache_entry=[name])
+        result.name = name
+        return result
+
+    @staticmethod
+    def _download(url, path, **kwargs):
+        # a torrent file with the name inside it
+        with open(path, 'wb') as fh:
+            fh.write(b'd4:infod4:name18:Show.S01E01.FRENCHee')
+        return True
+
+    def test_dropped_for_inner_name_not_cached(self):
+        provider = mock.Mock()
+        provider.download_file.side_effect = self._download
+        dropped, kept, unchecked = (self._result(_n, provider) for _n in ('dropped', 'kept', 'unchecked'))
+        with mock.patch.object(search, '_pick_best_result_helper', return_value=True), \
+                mock.patch.object(search.show_name_helpers, 'pass_wordlist_checks', side_effect=[False, True]), \
+                mock.patch.object(search.sickgear, 'CACHE_DIR', tempfile.mkdtemp()):
+            self.assertIsNone(search.cache_torrent_file(dropped, show_obj=None))
+            self.assertIs(kept, search.cache_torrent_file(kept, show_obj=None))
+        # the name inside the torrent dropped the first, it is not to be cached
+        self.assertEqual((None, ['kept']), (dropped.cache_entry, kept.cache_entry))
+        with mock.patch.object(provider.cache, 'get_snatch_db') as get_db:
+            search.cache_search_results({'test': {1: [dropped, kept], 2: [unchecked]}})
+        # the result dropped for its inner name is not cached, one that passed is, and one never checked is
+        self.assertEqual([['kept'], ['unchecked']],
+                         get_db.return_value.__enter__.return_value.mass_action.call_args[0][0])
+        self.assertEqual((None, None), (kept.cache_entry, unchecked.cache_entry))
 
 
 class NotWantedLogTests(unittest.TestCase):

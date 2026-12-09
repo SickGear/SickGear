@@ -1518,14 +1518,21 @@ class GenericProvider(object):
                                      f' to snatch, ignoring')
                         add_cache_entry = True
 
-            # add parsed result to cache for usage later on
-            if add_cache_entry:
-                logger.debug(f'Adding item from search to cache: {title}')
+            # add parsed result to cache for usage later on; with the snatch cache on, a result of an episode searched
+            # for too, so the cache tells why a search did or did not take it, what this search takes is decided below
+            # as before; with it off, a search reads the cache first (search_cache), so the results of a search stay out
+            ci = None
+            if add_cache_entry or sickgear.SNATCH_CACHE_DAYS:
+                add_cache_entry and logger.debug(f'Adding item from search to cache: {title}')
                 size = self.get_size_uid(item, **kwargs)[0]
                 ci = self.cache.add_cache_entry(title, url, parse_result=parse_result, size=(None, size)[0 < size],
                                                 source=source)
-                if None is not ci:
-                    sql_l.append(ci)
+            # a torrent result of an episode searched for is cached once the search has checked the name inside it, a
+            # torrent it drops for that name is not, see cache_search_results of search.py
+            if None is not ci and (add_cache_entry or self.TORRENT != self.providerType):
+                sql_l.append(ci)
+                ci = None
+            if add_cache_entry:
                 continue
 
             # make sure we want the episode
@@ -1541,6 +1548,7 @@ class GenericProvider(object):
             if not want_ep:
                 logger.debug(f'Ignoring result {title}, episode {season_number}x{epNo} is not wanted at'
                              f' {Quality.qualityStrings[quality]}')
+                None is not ci and sql_l.append(ci)
                 continue
 
             logger.debug(f'Found result {title} at {url}')
@@ -1552,7 +1560,9 @@ class GenericProvider(object):
 
             result = self.get_result(ep_obj_results, url)  # type: Union[NZBSearchResult, TorrentSearchResult]
             if None is result:
+                None is not ci and sql_l.append(ci)
                 continue
+            result.cache_entry = ci
             result.show_obj = parsed_show_obj
             result.name = title
             result.episode_numbers = episode_numbers

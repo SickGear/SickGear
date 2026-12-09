@@ -15,6 +15,7 @@
 # along with SickGear.  If not, see <http://www.gnu.org/licenses/>.
 
 import datetime
+import itertools
 import os
 import re
 import threading
@@ -876,9 +877,31 @@ def cache_torrent_file(
             if not _pick_best_result_helper([search_result], show_obj=show_obj, **kwargs) or \
                     not show_name_helpers.pass_wordlist_checks(torrent_name, indexer_lookup=False, show_obj=show_obj):
                 logger.log(f'Ignored {result_name} that contains {torrent_name} (debug log has detail)')
+                # the release is not cached, see cache_search_results
+                search_result.cache_entry = None
                 return
 
     return search_result
+
+
+def cache_search_results(found_results):
+    # type: (Dict[AnyStr, Dict[int, List[search_result_type]]]) -> None
+    """
+    add to the cache the torrent results of the episodes searched for, once the search is done, but those it dropped for
+    the name inside the torrent, as a later recent search does not check that name; a result the search did not check
+    is added as it is
+
+    :param found_results: the results of each provider, by episode
+    """
+    sql_by_provider = {}
+    for cur_results in found_results.values():
+        for cur_result in itertools.chain(*cur_results.values()):
+            if getattr(cur_result, 'cache_entry', None):
+                sql_by_provider.setdefault(cur_result.provider, []).append(cur_result.cache_entry)
+                cur_result.cache_entry = None
+    for cur_provider, cur_sql in sql_by_provider.items():
+        with cur_provider.cache.get_snatch_db() as sg_db:
+            sg_db.mass_action(cur_sql)
 
 
 def _best_usable_result(
@@ -1088,6 +1111,7 @@ def search_providers(
                     ep_obj_list.append(show_obj.get_episode(ep_num[0], ep_num[1]))
                 best_season_result.ep_obj_list = ep_obj_list
 
+                cache_search_results(found_results)
                 return [best_season_result]
 
             elif not any_wanted:
@@ -1221,4 +1245,5 @@ def search_providers(
     elif not any(final_results):
         logger.log('No suitable candidates')
 
+    cache_search_results(found_results)
     return final_results
