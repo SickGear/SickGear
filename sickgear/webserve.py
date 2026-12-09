@@ -296,9 +296,11 @@ class BaseStaticFileHandler(StaticFileHandler):
                 body = '\nRequest body: %s' % decode_str(self.request.body)
         except (BaseException, Exception):
             pass
-        logger.warning(f'Sent {status_code} error response to a `{self.request.method}`'
-                       f' request for `{self.request.path}` with headers:\n'
-                       f'{self.request.headers}{body}')
+        # a browser with its developer tools open asks for the source map a library file names, none is shipped
+        (logger.debug if 404 == status_code and self.request.path.endswith('.map') else logger.warning)(
+            f'Sent {status_code} error response to a `{self.request.method}`'
+            f' request for `{self.request.path}` with headers:\n'
+            f'{self.request.headers}{body}')
         # suppress traceback by removing 'exc_info' kwarg
         if 'exc_info' in kwargs:
             logger.debug(f'Gracefully handled exception text:\n{traceback.format_exception(*kwargs["exc_info"])}')
