@@ -67,6 +67,7 @@
 * Add a setting to look for new fanart of each show weekly or monthly, a new image replaces the oldest unrated one
 * Change the show page episode status label to "Set selected to"
 * Change the show picker on the show page to keep each name on one line
+* Change notification pop-ups to show as they happen, not up to 3 s later
 
 
 [develop]

@@ -1,4 +1,6 @@
 var message_url = sbRoot + '/ui/get-messages',
+	stream_url = sbRoot + '/ui/notify-stream',
+	source = null, polling = !1,
 	test = !1;
 
 PNotify.prototype.options.addclass = 'stack-bottomright';
@@ -24,19 +26,73 @@ function displayPNotify(type, title, message) {
 	});
 }
 
+function showNotifications(data) {
+	$.each(data, function (name, data) {
+		displayPNotify(data.type, data.title, data.message)
+	});
+}
+
 function check_notifications() {
 	if ('visible' == document.visibilityState) {
-		$.getJSON(message_url, function (data) {
-			$.each(data, function (name, data) {
-				displayPNotify(data.type, data.title, data.message)
-			});
-		});
+		$.getJSON(message_url, showNotifications);
 	}
 	setTimeout(check_notifications, 3000)
 }
 
+function pollNotifications() {
+	if (source) {
+		source.close();
+		source = null;
+	}
+	if (!polling) {
+		polling = !0;
+		check_notifications();
+	}
+}
+
+// one held connection the server pushes notifications on, closed while the page is hidden as the poll skips there
+function streamNotifications() {
+	if (polling)
+		return;
+	if ('visible' != document.visibilityState) {
+		if (source)
+			source.close();
+		source = null;
+		return;
+	}
+	if (source)
+		return;
+	var es = source = new EventSource(stream_url),
+		// no ready event, as behind a proxy that buffers the stream, then poll
+		readyTimer = setTimeout(function () {
+			if (es === source)
+				pollNotifications();
+		}, 10000);
+	es.addEventListener('ready', function () {
+		clearTimeout(readyTimer);
+	});
+	es.onmessage = function (e) {
+		showNotifications(JSON.parse(e.data));
+	};
+	es.onerror = function () {
+		// while connecting, as at a restart, the browser tries again by itself; closed means refused, as when too many
+		// pages are open or the login has expired
+		if (EventSource.CLOSED === es.readyState && es === source)
+			pollNotifications();
+	};
+}
+
 $(document).ready(function(){
-	check_notifications();
+	// a browser run by a tool (a page scan, a test) polls, a held stream never lets its network go idle, so a tool that
+	// waits for that times out; for others the stream opens once the page has loaded
+	if (window.EventSource && !navigator.webdriver) {
+		var start = function () {
+			streamNotifications();
+			document.addEventListener('visibilitychange', streamNotifications);
+		};
+		'complete' === document.readyState ? start() : $(window).on('load', start);
+	} else
+		check_notifications();
 	if (test) {
 		displayPNotify('notice', 'test', 'test<br><i class="test-class">hello <b>world</b></i><ul><li>item 1</li><li>item 2</li></ul>');
 		//setInterval(function () {displayPNotify('success', 'test2', 'test<br><b>body2</b>')}, 2000);
