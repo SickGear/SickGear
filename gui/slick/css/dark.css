@@ -1048,6 +1048,11 @@ body{
 	background-color:#222
 }
 
+/* the filter row of the cache table stays over its rows as they scroll, a solid fill hides them */
+#cache-pane > #cacheTable > thead .tablesorter-filter-row td{
+	background-color:#333
+}
+
 .back-art.pro.ii .body,
 .translucent.pro.ii .body{
 	background-color:rgba(2, 2, 2, 0.7)
@@ -1611,11 +1616,24 @@ thead.tablesorter-stickyHeader{
 	color:#add8e6
 }
 
-.cache-provider[aria-pressed="true"]{
+/* an off provider dimmed, 4.5:1 or more on the page */
+.cache-provider-off{
+	color:#8c8c8c
+}
+
+.cache-provider[aria-pressed="true"],
+.cache-tab[aria-selected="true"]{
 	color:#fff
 }
 
 /* a filter box hint of 4.5:1 or more on its dark field */
+#cacheTable tbody > tr:hover > td,
+#cacheTable tbody > tr.cache-hot-mouseover > td,
+#cacheTable tbody > tr.cache-hot-focusin > td,
+#cacheTable tbody > tr:focus-within > td{
+	background-color:#282828
+}
+
 #cacheTable .tablesorter-filter::placeholder{
 	color:#a6a6a6
 }

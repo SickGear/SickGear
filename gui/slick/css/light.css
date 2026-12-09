@@ -1015,6 +1015,11 @@ body{
 	background-color:#fff
 }
 
+/* the filter row of the cache table stays over its rows as they scroll, a solid fill hides them */
+#cache-pane > #cacheTable > thead .tablesorter-filter-row td{
+	background-color:#fff
+}
+
 .back-art.pro.ii .body,
 .translucent.pro.ii .body{
 	background-color:rgba(255, 255, 255, 0.3)
@@ -1515,6 +1520,13 @@ thead.tablesorter-stickyHeader{
 }
 
 /* a filter box hint of 4.5:1 or more on its grey field */
+#cacheTable tbody > tr:hover > td,
+#cacheTable tbody > tr.cache-hot-mouseover > td,
+#cacheTable tbody > tr.cache-hot-focusin > td,
+#cacheTable tbody > tr:focus-within > td{
+	background-color:#f4f3c2
+}
+
 #cacheTable .tablesorter-filter::placeholder{
 	color:#666
 }

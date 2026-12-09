@@ -1,6 +1,8 @@
 import json
 import os
+import re
 import unittest
+from types import SimpleNamespace
 
 import test_lib as test  # must be before import sickgear
 
@@ -367,30 +369,264 @@ class SnatchLayoutTest(test.SickbeardTestDBCase):
                 'SELECT code FROM release_tracker ORDER BY code')])
             self.assertEqual({has}, {_r[0] for _r in sg_db.select('SELECT provider FROM release_tracker')})
 
-    def test_page_rows_as_before(self):
-        from types import SimpleNamespace
+
+class CachePageFocusTest(test.SickbeardTestDBCase):
+    """
+    the page opens on the releases a search wants and those of the last day, the rest is fetched a page at a time
+    """
+
+    def setUp(self):
+        super(CachePageFocusTest, self).setUp()
+        import time
+        import sickgear
+        from sickgear import common
+        from sickgear.common import Quality
+        sickgear.WANTEDLIST_CACHE = common.WantedQualities()
+        from sickgear.webserve import Cache
+        Cache.in_view_memo = (0, set(), set(), set())
+        q = Quality.combine_qualities([Quality.SDTV, Quality.HDTV], [Quality.HDWEBDL])
+        ss = Quality.composite_status
+        with db.DBConnection() as sg_db:
+            # show 1 wants s1, s2 is at its target, s3 is downloaded below it; show 2 is paused, show 3 skips
+            for cur_id, cur_paused in ((1, 0), (2, 1), (3, 0)):
+                sg_db.action('INSERT INTO tv_shows (show_id, indexer_id, indexer, quality, archive_firstmatch, paused)'
+                             ' VALUES (?, ?, 1, ?, 0, ?)', [cur_id, cur_id, q, cur_paused])
+            for cur_show, cur_season, cur_status in (
+                    (1, 1, common.WANTED), (1, 2, ss(common.DOWNLOADED, Quality.HDWEBDL)),
+                    (1, 3, ss(common.DOWNLOADED, Quality.HDTV)), (2, 1, common.WANTED), (3, 1, common.SKIPPED)):
+                sg_db.action('INSERT INTO tv_episodes (indexer, showid, season, episode, airdate, status)'
+                             ' VALUES (1, ?, ?, 1, 700000, ?)', [cur_show, cur_season, cur_status])
+        self.now = int(time.time())
+        with db.DBConnection('snatch.db') as sg_db:
+            # 250 old releases of show 3 s1, then one each of show 1 s1 to s3, and one of the last hour of show 3
+            n = 0
+            for cur_show, cur_season, cur_quality, cur_count, cur_age in (
+                    (3, 1, Quality.SDTV, 250, 9 * 86400), (1, 1, Quality.HDTV, 1, 5 * 86400),
+                    (1, 2, Quality.HDWEBDL, 1, 5 * 86400), (1, 3, Quality.HDWEBDL, 1, 5 * 86400),
+                    (3, 1, Quality.FULLHDTV, 1, 3600)):
+                for _ in range(cur_count):
+                    n += 1
+                    test.add_cache_row(sg_db, provider=('a', 'b')[n % 2], name='Show%d.S%02dE01.%d-GRP_%d' % (
+                        cur_show, cur_season, n, n % 3), season=cur_season, episodes='|1|', indexer=1,
+                        indexerid=cur_show, url='http://x/%d' % n, time=self.now - cur_age, quality=cur_quality,
+                        release_group='GRP_%d' % (n % 3))
+
+    @staticmethod
+    def handler(method='POST'):
+        from sickgear.webserve import Cache
+        handler = SimpleNamespace(request=SimpleNamespace(method=method), status=200, set_header=lambda *a: None, **{
+            _k: getattr(Cache, _k) for _k in ('page_size', 'recent_size', 'in_view_keys', 'in_view_seqs', 'in_view',
+                                              'in_view_sql', 'page_rows', 'prov_info', 'row_html', 'show_name',
+                                              'age_text')})
+        handler.set_status = lambda code: setattr(handler, 'status', code)
+        return handler
+
+    def fetch(self, method='POST', **kwargs):
+        from sickgear.webserve import Cache
+        handler = self.handler(method)
+        data = json.loads(Cache.rows(handler, **kwargs))
+        return handler.status, data
+
+    def test_in_view_keys(self):
+        from sickgear.webserve import Cache
+        # wanted, and downloaded below the target; not at the target, not paused, not skipped
+        self.assertEqual({(1, 1, 1): {1}, (1, 1, 3): {1}}, Cache.in_view_keys())
+
+    def test_in_view_episode_and_recent_cap(self):
+        from sickgear import db
+        from sickgear.webserve import Cache
+        with db.DBConnection('snatch.db') as sg_db:
+            # another episode of the wanted season is not wanted, a season pack of it is
+            for cur_n, cur_episodes in ((901, '|2|'), (902, ''), (903, '|1|2|')):
+                test.add_cache_row(sg_db, provider='c', name='Show1.S01.%d-GRP' % cur_n, season=1,
+                                   episodes=cur_episodes, indexer=1, indexerid=1, url='http://x/%d' % cur_n,
+                                   time=self.now - 5 * 86400, quality=1, release_group='GRP')
+            # of 30 releases of the last day of one provider, the newest 20 are in view
+            for cur_n in range(30):
+                test.add_cache_row(sg_db, provider='d', name='Show3.S01E01.r%d-GRP' % cur_n, season=1,
+                                   episodes='|1|', indexer=1, indexerid=3, url='http://y/%d' % cur_n,
+                                   time=self.now - 600 + cur_n, quality=1, release_group='GRP')
+            wanted, recent = Cache.in_view_seqs(sg_db, Cache.in_view_keys(), self.now - 86400)
+
+            def names(seqs):
+                return {_r['name'] for _r in sg_db.select(
+                    'SELECT name FROM release_cache WHERE %s' % Cache.in_view_sql(seqs))}
+            names_w, names_r = names(wanted), names(recent)
+        self.assertTrue({'Show1.S01.902-GRP', 'Show1.S01.903-GRP'} <= names_w)
+        self.assertNotIn('Show1.S01.901-GRP', names_w)
+        # the newest of the last day are apart from the wanted, a tab of their own
+        self.assertEqual({'Show3.S01E01.r%d-GRP' % _n for _n in range(10, 30)} | {'Show3.S01E01.254-GRP_2'}, names_r)
+        self.assertFalse(names_w & names_r)
+        self.assertEqual('0', Cache.in_view_sql(set()))
+        # a season pack is a group of its own, apart from the episodes of its season
+        self.assertEqual(['1:1:1:', '1:1:1:1,2'], [self.fetch(name='Show1.S01.%d' % _n)[1]['rows'][0]['group_key']
+                                                  for _n in (902, 903)])
+
+    def test_first_load(self):
         from unittest import mock
         from sickgear import tvcache, webserve
-        with db.DBConnection('snatch.db') as sg_db:
-            for cur_n in range(12):
-                test.add_cache_row(sg_db, provider=('a', 'b', 'b', 'c')[cur_n % 4], name='Show.S01E%02d' % cur_n,
-                                   season=1, episodes='|%d|' % cur_n, indexer=1, indexerid=1,
-                                   url='http://x/%d' % cur_n, time=1000 + cur_n)
-            # the queries of the page before seq
-            old_rows = [str(_r['id']) for _r in sg_db.select(
-                'SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY provider ORDER BY time DESC) AS row_num'
-                ' FROM release_cache_url) WHERE row_num <= ? ORDER BY time DESC', [2])]
-            old_providers = [tuple(_r) for _r in sg_db.select(
-                'SELECT provider, COUNT(*) AS n, MIN(time) AS oldest FROM release_cache_url'
-                ' GROUP BY provider ORDER BY n DESC, provider')]
         with mock.patch.object(webserve, 'PageTemplate') as page, \
                 mock.patch.object(tvcache, 'note_snatch_cache_since', return_value=False):
-            webserve.Cache.index(SimpleNamespace(shown=2))
+            webserve.Cache.index(self.handler())
         t = page.return_value
-        self.assertEqual(old_rows, [_r['id'] for _r in t.cacheResults])
-        self.assertEqual(old_providers, sorted(((_p['provider'], _p['n'], _p['oldest']) for _p in t.cache_providers),
-                                               key=lambda _p: (-_p[1], _p[0])))
-        self.assertEqual({'a': 1008, 'b': 1010, 'c': 1011}, {_p['provider']: _p['newest'] for _p in t.cache_providers})
+        self.assertEqual(['Show3.S01E01.254-GRP_2', 'Show1.S03E01.253-GRP_1', 'Show1.S01E01.251-GRP_2'],
+                         [_r['name'] for _r in t.cacheResults])
+        self.assertEqual([(1, 1, 3, 1, 3), (1, 3, 251, 1, 1)], [
+            (_g['indexer'], _g['indexerid'], _g['n'], _g['lo'], _g['hi']) for _g in t.cache_groups])
+        self.assertEqual(254, t.cache_total)
+        # a tab for each part, by its releases, wanted first
+        self.assertEqual([('w', 'Wanted', 2), ('r', 'New today', 1), ('show', 'By show', 254),
+                          ('prov', 'By provider', 254)], t.cache_tabs)
+        self.assertEqual(['r', 'w', 'w'], [_r['cat'] for _r in t.cacheResults])
+        # all shows first in the list, counted as a show is
+        self.assertTrue(t.cache_group_options.startswith('<option value="">all shows, 254 releases</option>'))
+        self.assertEqual({'a': self.now - 3600, 'b': self.now - 5 * 86400},
+                         {_p['provider']: _p['newest'] for _p in t.cache_providers})
+        self.assertEqual('1 h', t.cacheResults[0]['age_text'])
+        # the rows as one string, each release once, its name broken at its dots
+        self.assertEqual(3, t.cache_rows_html.count('<tr '))
+        # each row names its group, the line of its show, season and episodes on the page
+        self.assertEqual(['1:3:1:1', '1:1:3:1', '1:1:1:1'], [_r['group_key'] for _r in t.cacheResults])
+        self.assertIn('<tr data-key="1:3:1:1" data-q="%s" data-cat="r">' % t.cacheResults[0]['quality'],
+                      t.cache_rows_html)
+        self.assertIn('Show1.<wbr>S03E01.<wbr>253-GRP_1', t.cache_rows_html)
+        # the cells in the order of the headings, the show and episode before the release, as rowHtml of cachePage.js
+        self.assertEqual(['col-cache', 'col-show col-wide', 'col-cache col-sn col-wide', 'col-name-cache',
+                          'col-cache col-tvinfo col-xwide', 'col-cache col-age', 'col-cache',
+                          'col-cache col-group col-wide', 'col-cache col-xwide', 'col-cache col-size col-wide'],
+                         re.findall(r'<td class="([^"]+)"', t.cache_rows_html.split('</tr>')[0]))
+
+    def test_first_load_nothing_wanted_or_new(self):
+        # with nothing wanted and nothing of the last day, the first view is the newest releases, not an empty table
+        from unittest import mock
+        from sickgear import db, tvcache, webserve
+        with db.DBConnection() as my_db:
+            my_db.action('UPDATE tv_shows SET paused = 1')
+        with db.DBConnection('snatch.db') as sg_db:
+            sg_db.action('UPDATE release_cache SET time = time - 86400')
+        with mock.patch.object(webserve, 'PageTemplate') as page, \
+                mock.patch.object(tvcache, 'note_snatch_cache_since', return_value=False):
+            webserve.Cache.index(self.handler())
+        t = page.return_value
+        # the newest stand in for the wanted and new today tabs
+        self.assertEqual(['n', 'show', 'prov'], [_t[0] for _t in t.cache_tabs])
+        self.assertEqual(list(range(254, 154, -1)), [_r['seq'] for _r in t.cacheResults])
+        self.assertEqual({'n'}, {_r['cat'] for _r in t.cacheResults})
+        # more fetches the rest, those of the first view left out
+        status, data = self.fetch(rest='1')
+        self.assertEqual((200, 154, 154), (status, data['total'], data['rows'][0]['seq']))
+
+    def test_first_load_nothing_wanted(self):
+        # with nothing wanted, the page opens on new today
+        from unittest import mock
+        from sickgear import db, tvcache, webserve
+        with db.DBConnection() as my_db:
+            my_db.action('UPDATE tv_shows SET paused = 1')
+        with mock.patch.object(webserve, 'PageTemplate') as page, \
+                mock.patch.object(tvcache, 'note_snatch_cache_since', return_value=False):
+            webserve.Cache.index(self.handler())
+        self.assertEqual(['r', 'show', 'prov'], [_t[0] for _t in page.return_value.cache_tabs])
+
+    def test_new_today_more(self):
+        # the new today tab counts the releases of the last day, more fetches those of them not on the page
+        from unittest import mock
+        from sickgear import db, tvcache, webserve
+        with db.DBConnection('snatch.db') as sg_db:
+            for cur_n in range(25):
+                test.add_cache_row(sg_db, provider='a', name='Show3.S01E01.t%d-GRP' % cur_n, season=1, episodes='|1|',
+                                   indexer=1, indexerid=3, url='http://t/%d' % cur_n, time=self.now - 1800 + cur_n,
+                                   quality=1, release_group='GRP')
+        with mock.patch.object(webserve, 'PageTemplate') as page, \
+                mock.patch.object(tvcache, 'note_snatch_cache_since', return_value=False):
+            webserve.Cache.index(self.handler())
+        t = page.return_value
+        self.assertEqual(('r', 'New today', 26), t.cache_tabs[1])
+        self.assertEqual(20, sum('r' in _r['cat'] for _r in t.cacheResults))
+        status, data = self.fetch(rest='r', age='86400')
+        self.assertEqual((200, 6), (status, data['total']))
+        self.assertEqual(['Show3.S01E01.t%d-GRP' % _n for _n in range(4, -1, -1)] + ['Show3.S01E01.254-GRP_2'],
+                         [_r['name'] for _r in data['rows']])
+
+    def test_rows_keyset_paging(self):
+        seen, before = [], ''
+        while True:
+            status, data = self.fetch(sid='1:3', rest='1', before=before)
+            self.assertEqual(200, status)
+            self.assertTrue(len(data['rows']) <= 100)
+            seen += [_r['seq'] for _r in data['rows']]
+            if not data['more']:
+                break
+            self.assertIsNone(data['total'] if before else None)
+            before = str(data['rows'][-1]['seq'])
+        # the release of the last hour is on the page already, the rest come newest first, each once
+        self.assertEqual(list(range(250, 0, -1)), seen)
+        self.assertEqual(251, self.fetch(sid='1:3')[1]['total'])
+
+    def test_rows_filters(self):
+        import sickgear
+        from sickgear.common import Quality
+
+        def names(**kwargs):
+            status, data = self.fetch(**kwargs)
+            self.assertEqual(200, status)
+            return data['total'], [_r['name'] for _r in data['rows']][:2]
+
+        self.assertEqual(127, names(prov='a')[0])
+        self.assertEqual((1, ['Show1.S02E01.252-GRP_0']), names(name='S02E'))
+        self.assertEqual(85, names(group='grp_1')[0])
+        self.assertEqual(0, names(group='GRP%')[0])  # a LIKE wildcard is matched as text
+        self.assertEqual(2, names(quality=Quality.get_quality_ui(Quality.HDWEBDL).lower())[0])
+        self.assertEqual((1, 4), (names(age='86400')[0], names(age='600000')[0]))
+        sickgear.showList = [SimpleNamespace(tvid=1, prodid=1, unique_name='Show One')]
+        self.assertEqual(3, names(show='one')[0])
+        self.assertEqual(0, names(show='none')[0])
+        # a quoted name is the whole name, as the table filter takes it
+        sickgear.showList += [SimpleNamespace(tvid=1, prodid=3, unique_name='Show One More')]
+        self.assertEqual((3, 254), (names(show='"show one"')[0], names(show='show one')[0]))
+
+    def test_provider_names_without_rows(self):
+        # a provider with no row on the page gets the name and image its fetched rows show, so its button filter matches
+        from unittest import mock
+        from sickgear import tvcache, webserve
+        known = SimpleNamespace(name='Known Name', image_name=lambda: 'known.png', is_active=lambda: True)
+        with mock.patch.object(webserve, 'PageTemplate') as page, \
+                mock.patch.object(tvcache, 'note_snatch_cache_since', return_value=False), \
+                mock.patch('sickgear.providers.get_by_id', side_effect=lambda pid: 'c' == pid and known or None):
+            from sickgear import db
+            with db.DBConnection('snatch.db') as sg_db:
+                test.add_cache_row(sg_db, provider='c', name='Show3.S01E01.old-GRP', season=1, episodes='|1|',
+                                   indexer=1, indexerid=3, url='http://z/1', time=self.now - 6 * 86400, quality=1,
+                                   release_group='GRP')
+            webserve.Cache.index(self.handler())
+        self.assertEqual(('Known Name', 'known.png', False), page.return_value.cache_prov['c'])
+        # each row's provider cell holds the provider id, the button filters by it
+        self.assertIn('"><td class="col-cache" data-text="a">', page.return_value.cache_rows_html)
+
+    def test_removed_show_and_off_provider_last(self):
+        # a removed show is named by its id after the shows of the list, its id fetches its rows; an off provider
+        # follows those in use
+        from unittest import mock
+        import sickgear
+        from sickgear import tvcache, webserve
+        sickgear.showList = [SimpleNamespace(tvid=1, prodid=3, unique_name='Show Three')]
+        on = SimpleNamespace(name='On', image_name=lambda: 'on.png', is_active=lambda: True)
+        with mock.patch.object(webserve, 'PageTemplate') as page, \
+                mock.patch.object(tvcache, 'note_snatch_cache_since', return_value=False), \
+                mock.patch.object(webserve.Cache, 'show_name', side_effect=lambda tvid, prodid: (
+                    3 == prodid and 'Show Three' or '')), \
+                mock.patch('sickgear.providers.get_by_id', side_effect=lambda pid: 'b' == pid and on or None):
+            webserve.Cache.index(self.handler())
+        t = page.return_value
+        self.assertEqual(['b', 'a'], [_p['provider'] for _p in t.cache_providers])
+        self.assertEqual(['Show Three', 'removed show 1:1'], [_g['name_attr'] for _g in t.cache_groups])
+        self.assertIn('<span class="grey-text">removed show 1:1</span>', t.cache_rows_html)
+        self.assertIn('<span class="cache-show-under grey-text">Show Three</span>', t.cache_rows_html)
+        self.assertEqual(3, self.fetch(show='"removed show 1:1"')[1]['total'])
+
+    def test_rows_refused(self):
+        for cur_kw in ({'method': 'GET'}, {'x': '1'}, {'before': '1 OR 1=1'}, {'sid': '1'}, {'age': '-1'},
+                       {'rest': '2'}, {'rest': 'w'}, {'name': ['a', 'b']}, {'name': 'x' * 300}):
+            self.assertEqual(400, self.fetch(**cur_kw)[0], cur_kw)
 
 
 class GoneProviderImageTest(unittest.TestCase):
@@ -440,7 +676,10 @@ class LinkForDisplayTest(unittest.TestCase):
                 ('https://broadcasthe.net/torrents.php?action=download&id=2300105&authkey=A1A1A1&torrent_pass=P1P1P1',
                  'https://broadcasthe.net/torrents.php?action=download&id=2300105&authkey={authkey}'
                  '&torrent_pass={torrent_pass}'),
-                ('https://site.example/torrents/download/18270', 'https://site.example/torrents/download/18270')):
+                ('https://site.example/torrents/download/18270', 'https://site.example/torrents/download/18270'),
+                # the trackers of a magnet link are one placeholder
+                ('magnet:?xt=urn:btih:ABC&dn=Show.S01E01&tr=udp%3A%2F%2Fa%3A80&tr=udp%3A%2F%2Fb%3A80',
+                 'magnet:?xt=urn:btih:ABC&dn=Show.S01E01&tr={trackers}')):
             self.assertEqual(cur_want, link_for_display(cur_url))
 
 

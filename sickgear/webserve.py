@@ -25,6 +25,7 @@ import copy
 import glob
 import gzip
 import hashlib
+import html
 import io
 import os
 import random
@@ -11696,50 +11697,99 @@ class ApiBuilder(MainHandler):
 
 class Cache(MainHandler):
 
-    # the newest releases shown of each provider, the snatch cache keeps days of them
-    shown = 100
+    # the releases one fetch of the page adds
+    page_size = 100
+    # the newest releases of the last day of each provider on the page, enough to see that its feed works
+    recent_size = 20
 
-    def index(self):
-        with db.DBConnection('snatch.db') as sg_db:
-            # rows are added in time order, so the first and last seq of a provider give its oldest and newest
-            providers = sg_db.select('SELECT p.provider, s.n, o.time AS oldest, w.time AS newest FROM'
-                                     ' (SELECT provider, COUNT(*) AS n, MIN(seq) AS lo, MAX(seq) AS hi'
-                                     ' FROM release_cache GROUP BY provider) s'
-                                     ' JOIN release_provider p ON p.pid = s.provider'
-                                     ' JOIN release_cache o ON o.seq = s.lo JOIN release_cache w ON w.seq = s.hi'
-                                     ' ORDER BY s.n DESC') or []
-            # each provider has its newest rows on the page, so its filter button shows them
-            sql_result = []
-            for cur_p in providers:
-                sql_result += sg_db.select('SELECT * FROM release_cache_url WHERE provider = ? ORDER BY seq DESC'
-                                           ' LIMIT ?', [cur_p['provider'], self.shown])
-        sql_result.sort(key=lambda r: (r['time'] or 0, r['seq']), reverse=True)
+    # the releases of the last page load, the fetches of the page that leave them out reuse them for a while: those
+    # wanted, the newest of the last day, and the newest of all when there are neither
+    in_view_memo = (0, set(), set(), set())
+    in_view_memo_secs = 120
 
-        from .tvcache import links_for_display, note_snatch_cache_since
-        if note_snatch_cache_since():
-            sickgear.save_config()
+    @staticmethod
+    def in_view_keys(shows=None):
+        # the episodes a search wants, as missing or to upgrade, by show and season, decided as wanted_episodes in
+        # search.py does; a paused show is not searched, so its releases change nothing; with shows, only theirs
+        only = '' if None is shows else ' AND (e.indexer, e.showid) IN (VALUES %s)' % (
+            ','.join('(%d,%d)' % _s for _s in shows) or '(0,0)')
+        with db.DBConnection() as my_db:
+            # a status a search never wants is left out in the db, and the episodes of one season and status come as
+            # one row, so a library of tens of thousands of episodes is a few thousand rows
+            sql_result = my_db.select(
+                'SELECT e.indexer, e.showid, e.season, e.status, s.quality, s.archive_firstmatch,'
+                ' GROUP_CONCAT(e.episode) AS episodes'
+                ' FROM tv_episodes e JOIN tv_shows s ON s.indexer = e.indexer AND s.indexer_id = e.showid'
+                ' WHERE s.paused = 0 AND e.status %% 100 NOT IN (%d, %d, %d, %d)%s'
+                ' GROUP BY e.indexer, e.showid, e.season, e.status' % (ARCHIVED, IGNORED, SKIPPED, UNAIRED, only))
+        keys = {}
+        for cur_row in sql_result:
+            cur_status, cur_quality = Quality.split_composite_status(int(cur_row['status']))
+            if sickgear.WANTEDLIST_CACHE.get_wantedlist(cur_row['quality'], cur_row['archive_firstmatch'],
+                                                        cur_quality, cur_status):
+                keys.setdefault((int(cur_row['indexer']), int(cur_row['showid']), int(cur_row['season'])),
+                                set()).update(int(_e) for _e in str(cur_row['episodes']).split(','))
+        return keys
+
+    @classmethod
+    def in_view_seqs(cls, sg_db, keys, since):
+        # the releases of a wanted episode, or a season pack of its season, and apart, the newest of the last day of
+        # each provider; the keys are numbers of the main db, written in the sql so a long list needs no parameter each
+        seqs, recent = set(), set()
+        values = ','.join('(%d,%d,%d)' % cur_key for cur_key in keys)
+        for cur_row in values and sg_db.select(
+                'SELECT seq, indexer, indexerid, season, episodes FROM release_cache'
+                f' WHERE (indexer, indexerid, season) IN (VALUES {values})') or []:
+            episodes = {helpers.try_int(_e) for _e in (cur_row['episodes'] or '').split('|') if _e}
+            if not episodes or episodes & keys[(cur_row['indexer'], cur_row['indexerid'], cur_row['season'])]:
+                seqs.add(cur_row['seq'])
+        for cur_row in sg_db.select('SELECT pid FROM release_provider'):
+            recent.update(_r['seq'] for _r in sg_db.select(
+                'SELECT seq FROM release_cache WHERE provider = ? AND time >= ? ORDER BY seq DESC LIMIT ?',
+                [cur_row['pid'], int(since), cls.recent_size]))
+        return seqs, recent
+
+    @classmethod
+    def in_view(cls, sg_db, fresh=False):
+        # the seq of each release in view, wanted, new and newest, worked out at a page load, reused by its fetches
+        if fresh or cls.in_view_memo_secs < time.time() - cls.in_view_memo[0]:
+            # only the shows with a release in the cache, a part of a big library
+            shows = [(int(_r['indexer']), int(_r['indexerid'])) for _r in sg_db.select(
+                'SELECT DISTINCT indexer, indexerid FROM release_cache')]
+            wanted, recent = cls.in_view_seqs(sg_db, cls.in_view_keys(shows), time.time() - 86400)
+            # nothing wanted or new of the last day, the newest releases are the first view, not an empty table
+            cls.in_view_memo = (time.time(), wanted, recent, set() if wanted or recent else {
+                _r['seq'] for _r in sg_db.select('SELECT seq FROM release_cache ORDER BY seq DESC LIMIT ?',
+                                                 [cls.page_size])})
+        return cls.in_view_memo[1:]
+
+    @staticmethod
+    def in_view_sql(seqs):
+        return seqs and 'seq IN (%s)' % ','.join('%d' % _s for _s in sorted(seqs)) or '0'
+
+    @staticmethod
+    def age_text(seconds):
+        seconds = max(0, seconds)
+        return ('now' if 60 > seconds else f'{seconds // 60} m' if 3600 > seconds
+                else f'{seconds // 3600} h' if 86400 > seconds else f'{seconds // 86400} d')
+
+    @staticmethod
+    def page_rows(sql_result):
         # the page gets the form of each link with placeholders for keys, the whole link is only fetched to copy it
+        from .tvcache import links_for_display
         sql_result = [dict([(k, cur_row[k]) for k in cur_row.keys() if k not in ('url', 'link', 'link_id')]
                            + [('id', str(cur_row['id'])), ('link_tip', cur_tip)])
                       for cur_row, cur_tip in zip(sql_result, links_for_display([_r['url'] for _r in sql_result]))]
 
         # the text of each cell made here, once for each provider, source and show, as a template call for each of a
         # thousand rows made the page slow
-        from .common import Quality
-        from .sgdatetime import SGDatetime
         prov_by_id = {}
         slug_by_tvid = {}
         show_names = {}
         for cur_row in sql_result:
             pid = cur_row['provider']
             if pid not in prov_by_id:
-                prov_obj = sickgear.providers.get_by_id(pid)
-                # a provider that is gone has no object, its image is the one of its id, or of the kind its links show
-                tip = cur_row['link_tip'] or ''
-                prov_image = prov_obj and prov_obj.image_name() or sickgear.GenericProvider.image_name_of(
-                    pid, ('newznab', 'torrent')[tip.startswith('magnet:') or '.torrent' in tip])
-                prov_by_id[pid] = (prov_obj and prov_obj.name or pid, prov_image,
-                                   not (prov_obj and prov_obj.is_active()))
+                prov_by_id[pid] = Cache.prov_info(pid, cur_row['link_tip'] or '')
             # a provider turned off keeps its releases for the days of the cache, one gone keeps them until
             # clear_unused_providers runs; recent search uses neither, so their rows are marked off
             cur_row['prov_name'], cur_row['prov_image'], cur_row['prov_off'] = prov_by_id[pid]
@@ -11750,14 +11800,11 @@ class Cache(MainHandler):
             cur_row['slug'] = slug_by_tvid[tvid]
             key = (tvid, cur_row['indexerid'])
             if key not in show_names:
-                try:
-                    show_obj = helpers.find_show_by_id({int(key[0]): int(key[1])})
-                except (BaseException, Exception):
-                    show_obj = None
-                show_names[key] = show_obj and show_obj.unique_name or ''
+                show_names[key] = Cache.show_name(*key)
             cur_row['show_name'] = show_names[key]
             cur_row['when'] = SGDatetime.sbfdatetime(SGDatetime.fromtimestamp(cur_row['time']))
             cur_row['age_secs'] = int(time.time()) - helpers.try_int(cur_row['time'])
+            cur_row['age_text'] = Cache.age_text(cur_row['age_secs'])
             quality = helpers.try_int(cur_row['quality'])
             cur_row['quality_css'] = Quality.get_quality_css(quality)
             cur_row['quality_ui'] = Quality.get_quality_ui(quality)
@@ -11767,17 +11814,207 @@ class Cache(MainHandler):
             cur_row['name_wbr'] = (cur_row['name'] or '').replace('.', '.<wbr>')
             cur_row['name_attr'] = helpers.xhtml_escape(cur_row['name'] or '', br=False)
             cur_row['episodes'] = (cur_row['episodes'] or '').strip('|').replace('|', ',')
+            # season and episodes in one short cell, e.g. 1x08 or 1x08,09, a season pack is its season alone
+            episodes = [helpers.try_int(_e) for _e in cur_row['episodes'].split(',') if _e]
+            cur_row['sxe'] = ('%s' % cur_row['season'] + (episodes and 'x' or '')
+                              + ','.join('%02d' % _e for _e in episodes))
+            cur_row['sxe_sort'] = helpers.try_int(cur_row['season']) * 10000 + (episodes and episodes[0] or 0)
+            # the releases of one show, season and episodes are one line of the page, a season pack is one of its own
+            cur_row['group_key'] = '%s:%s:%s:%s' % (tvid, cur_row['indexerid'], cur_row['season'], cur_row['episodes'])
+        return sql_result, prov_by_id
+
+    @staticmethod
+    def prov_info(pid, tip=''):
+        """
+        :param pid: provider id
+        :param tip: a link of the provider, as the page shows it
+        :return: name, image and whether off, of a provider; a provider that is gone has no object, its image is the
+         one of its id, or of the kind its links show
+        """
+        prov_obj = sickgear.providers.get_by_id(pid)
+        prov_image = prov_obj and prov_obj.image_name() or sickgear.GenericProvider.image_name_of(
+            pid, ('newznab', 'torrent')[tip.startswith('magnet:') or '.torrent' in tip])
+        return prov_obj and prov_obj.name or pid, prov_image, not (prov_obj and prov_obj.is_active())
+
+    @staticmethod
+    def row_html(r, root):
+        # a row of the table, as rowHtml of cachePage.js makes one for a fetched release, one string for the page, as
+        # a template line for each cell of a few hundred rows made the page slow
+        def e(value):
+            return html.escape('%s' % ('' if None is value else value))
+        # the hint of a provider cell: name, source, off mark and time; the cell holds the id in data-text, a provider
+        # button filters by it, a name can differ between a row and a button
+        when = e('%s%s @ %s' % ('::'.join(filter(None, (r['prov_name'], r.get('source')))),
+                                r['prov_off'] and ' (off)' or '', r['when']))
+        show = e(r['show_name'] or 'removed show %s:%s' % (r['indexer'], r['indexerid']))
+        return ''.join([
+            # the tabs of the page a release of the first view is in, w wanted, r new today, n newest
+            '<tr data-key="%s" data-q="%s"%s><td class="col-cache" data-text="%s">' % (
+                e(r['group_key']), e(r['quality']), r.get('cat') and ' data-cat="%s"' % e(r['cat']) or '',
+                e(r['provider'])),
+            ('<img src="%s/images/providers/%s" class="addQTip" alt="%s" data-hint="%s" width="16" height="16">'
+             % (root, e(r['prov_image']), e(r['prov_name']), when)) if r['prov_image']
+            else '<span class="addQTip" data-hint="%s">%s</span>' % (when, e(r['prov_name'])),
+            '</td><td class="col-show col-wide">',
+            r['show_name'] and (
+                '<a tabindex="-1" href="%s/home/view-show?tvid_prodid=%s:%s#season-%s" data-hint="%s">%s</a>' % (
+                    root, e(r['indexer']), e(r['indexerid']), e(r['season']), show, show))
+            or '<span class="grey-text">%s</span>' % show,
+            '</td><td class="col-cache col-sn col-wide" data-text="%s">%s</td>' % (e(r['sxe_sort']), e(r['sxe'])),
+            # the release filter matches the name in data-text, not the show under it on a narrow screen
+            '<td class="col-name-cache" data-text="%s"><button type="button" class="cache-name addQTip"'
+            ' tabindex="-1" data-id="%s" data-tip="%s" data-when="%s" aria-label="copy the link of %s">%s</button>' % (
+                e(r['name']), e(r['id']), e(r['link_tip']), when, e(r['name']),
+                '.<wbr>'.join(e(r['name']).split('.'))),
+            r.get('source') and ' <span class="cache-source grey-text">via %s</span>' % e(r['source']) or '',
+            '<span class="cache-show-under grey-text">%s</span></td>' % show,
+            '<td class="col-cache col-tvinfo col-xwide"><i class="icon16 %s"></i> %s</td>' % (
+                e(r['slug']), e(r['indexerid'])),
+            '<td class="col-cache col-age" data-text="%s" data-hint="%s">%s</td>' % (
+                e(r['age_secs']), e(r['when']), e(r['age_text'])),
+            '<td class="col-cache"><span class="quality %s">%s</span></td>' % (e(r['quality_css']), e(r['quality_ui'])),
+            '<td class="col-cache col-group col-wide" data-hint="%s">%s</td>' % (
+                e(r['release_group']), e(r['release_group'])),
+            '<td class="col-cache col-xwide">%s</td>' % e(r['version']),
+            '<td class="col-cache col-size col-wide" data-text="%s">%s</td></tr>' % (e(r['size']), e(r['size_text']))])
+
+    @staticmethod
+    def show_name(tvid, prodid):
+        try:
+            show_obj = helpers.find_show_by_id({int(tvid): int(prodid)})
+        except (BaseException, Exception):
+            show_obj = None
+        return show_obj and show_obj.unique_name or ''
+
+    def index(self):
+        with db.DBConnection('snatch.db') as sg_db:
+            wanted, recent, newest = self.in_view(sg_db, fresh=True)
+            in_view = self.in_view_sql(wanted | recent | newest)
+            today = sg_db.select('SELECT COUNT(*) AS n FROM release_cache WHERE time >= ?',
+                                 [int(time.time()) - 86400])[0]['n']
+            # rows are added in time order, so the first and last seq of a provider give its oldest and newest
+            providers = sg_db.select('SELECT p.provider, s.n, o.time AS oldest, w.time AS newest FROM'
+                                     ' (SELECT provider, COUNT(*) AS n, MIN(seq) AS lo, MAX(seq) AS hi'
+                                     ' FROM release_cache GROUP BY provider) s'
+                                     ' JOIN release_provider p ON p.pid = s.provider'
+                                     ' JOIN release_cache o ON o.seq = s.lo JOIN release_cache w ON w.seq = s.hi'
+                                     ' ORDER BY s.n DESC') or []
+            # the releases of the first view: those that can change what a search does, those of the last day, or the
+            # newest when there are neither
+            sql_result = sg_db.select(f'SELECT * FROM release_cache_url WHERE {in_view} ORDER BY seq DESC')
+            # the releases of each show, the list of shows over the table narrows the table to one
+            groups = [dict(_r) for _r in sg_db.select(
+                'SELECT indexer, indexerid, COUNT(*) AS n, MIN(season) AS lo, MAX(season) AS hi'
+                ' FROM release_cache GROUP BY indexer, indexerid')]
+
+        from .tvcache import note_snatch_cache_since
+        if note_snatch_cache_since():
+            sickgear.save_config()
+        sql_result, prov_by_id = self.page_rows(sql_result)
+        for cur_row in sql_result:
+            cur_row['cat'] = ' '.join(_c for _c, _s in (('w', wanted), ('r', recent), ('n', newest))
+                                      if cur_row['seq'] in _s)
+        # a provider with no row on the page still has its name on its button, the filter of the button matches the name
+        # its fetched rows show
+        for cur_p in providers:
+            if cur_p['provider'] not in prov_by_id:
+                prov_by_id[cur_p['provider']] = self.prov_info(cur_p['provider'])
+        # a provider turned off after those a search uses, each by its count
+        providers.sort(key=lambda _p: prov_by_id[_p['provider']][2])
+        for cur_g in groups:
+            cur_g['show_name'] = self.show_name(cur_g['indexer'], cur_g['indexerid'])
+            # a removed show has no name, its rows and its line name it by its id, as the table filter matches it
+            cur_g['name_attr'] = helpers.xhtml_escape(
+                cur_g['show_name'] or 'removed show %s:%s' % (cur_g['indexer'], cur_g['indexerid']), br=False)
+        groups.sort(key=lambda _g: (not _g['show_name'], _g['show_name'].lower(), _g['indexer'], _g['indexerid']))
+        cache_total = sum(cur_p['n'] for cur_p in providers)
+        options = ['<option value="">all shows, %s release%s</option>' % (
+            '{:,}'.format(cache_total), helpers.maybe_plural(cache_total))]
+        for cur_g in groups:
+            seasons = 'season%s' % (cur_g['lo'] != cur_g['hi'] and 's %s to %s' % (cur_g['lo'], cur_g['hi'])
+                                    or ' %s' % cur_g['lo'])
+            options.append('<option value="%s:%s" data-name="%s">%s, %s release%s, %s</option>' % (
+                cur_g['indexer'], cur_g['indexerid'], cur_g['name_attr'], cur_g['name_attr'], '{:,}'.format(cur_g['n']),
+                helpers.maybe_plural(cur_g['n']), seasons))
 
         t = PageTemplate(web_handler=self, file='cache.tmpl')
         t.cacheResults = sql_result
-        t.cache_shown = self.shown
+        t.cache_rows_html = ''.join(self.row_html(_r, sickgear.WEB_ROOT) for _r in sql_result)
+        t.cache_groups = groups
+        t.cache_group_options = groups and ''.join(options)
+        # a tab with no release is left out, the newest of all stand in for wanted and new today when both are empty;
+        # each by its releases, a show or provider is picked from all
+        t.cache_tabs = ([_t for _t in (('w', 'Wanted', len(wanted)),
+                                       ('r', 'New today', len(recent) and max(len(recent), today))) if _t[2]]
+                        or [('n', 'Newest', cache_total)]) + [('show', 'By show', cache_total),
+                                                             ('prov', 'By provider', cache_total)]
+        t.cache_age = self.age_text
         t.cache_providers = providers
         t.cache_prov = prov_by_id
-        t.cache_total = sum(cur_p['n'] for cur_p in providers)
+        t.cache_total = cache_total
         cache_file = db.db_filename('snatch.db')
         t.cache_mb = os.path.getsize(cache_file) / 1048576 if os.path.isfile(cache_file) else 0
 
         return t.respond()
+
+    def rows(self, before='', prov='', sid='', show='', quality='', group='', name='', age='', rest='', **kwargs):
+        # a page of releases newest first, of the whole cache, for the filters, provider buttons and more of the
+        # page; a post with the page token from a logged in user, as link() is
+        self.set_header('Content-Type', 'application/json; charset=UTF-8')
+        args = (before, prov, sid, show, quality, group, name, age, rest)
+        if 'POST' != self.request.method or kwargs or not all(isinstance(_a, str) and 200 > len(_a) for _a in args) \
+                or not all(re.fullmatch(r'[0-9]{0,19}', _a) for _a in (before, age)) \
+                or not re.fullmatch(r'([0-9]{1,9}:[0-9]{1,19})?', sid) or rest not in ('', '1', 'r'):
+            self.set_status(400)
+            return json_dumps({'rows': [], 'more': False, 'total': 0})
+
+        def like(text):
+            return '%' + re.sub(r'([\\%_])', r'\\\1', text) + '%'
+
+        # a removed show has no name to match, the page names it by its id
+        removed = re.fullmatch(r'"?removed show ([0-9]{1,9}:[0-9]{1,19})"?', show)
+        if removed:
+            sid, show = removed.group(1), ''
+        where, params = [], []
+        if prov:
+            where.append('provider = ?')
+            params.append(prov)
+        if sid:
+            where.append('indexer = ? AND indexerid = ?')
+            params += [int(_n) for _n in sid.split(':')]
+        if show:
+            # snatch.db has no show names, a name is matched to the ids of the show list, the whole name when quoted, as
+            # the table filter takes it
+            exact = 2 < len(show) and show.startswith('"') and show.endswith('"')
+            show = show[1:-1].lower() if exact else show.lower()
+            ids = ','.join('(%d,%d)' % (_so.tvid, _so.prodid) for _so in sickgear.showList or []
+                           if (show == _so.unique_name.lower() if exact else show in _so.unique_name.lower()))
+            where.append(ids and f'(indexer, indexerid) IN (VALUES {ids})' or '0')
+        if quality:
+            where.append('quality IN (%s)' % ','.join(
+                [str(_q) for _q in Quality.qualityStrings if quality.lower() in Quality.get_quality_ui(_q).lower()]
+                or ['NULL']))
+        for cur_col, cur_text in (('release_group', group), ('name', name)):
+            if cur_text:
+                where.append(f"{cur_col} LIKE ? ESCAPE '\\'")
+                params.append(like(cur_text))
+        if age:
+            where.append('time >= ?')
+            params.append(int(time.time()) - int(age))
+        with db.DBConnection('snatch.db') as sg_db:
+            if rest:
+                # those not on the page, of the first view, or of new today alone
+                in_view = self.in_view(sg_db)
+                where.append('NOT ' + self.in_view_sql(in_view[1] if 'r' == rest else set().union(*in_view)))
+            sql_where = ' AND '.join(where) or '1'
+            # keyset paging, a page starts below the seq of the last row of the one before it
+            sql_result = sg_db.select(
+                f'SELECT * FROM release_cache_url WHERE {sql_where}' + (before and ' AND seq < ?' or '')
+                + ' ORDER BY seq DESC LIMIT ?', params + ([int(before)] if before else []) + [self.page_size + 1])
+            total = None if before else sg_db.select(
+                f'SELECT COUNT(*) AS n FROM release_cache_url WHERE {sql_where}', params)[0]['n']
+        return json_dumps({'rows': self.page_rows(sql_result[:self.page_size])[0],
+                           'more': self.page_size < len(sql_result), 'total': total})
 
     def link(self, rid=None, **kwargs):
         # the whole link of a release, for the copy button only; a post with the page token from a logged in user,

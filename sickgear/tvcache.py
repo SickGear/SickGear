@@ -339,10 +339,11 @@ def link_for_display(url, rx_auths=None):
     # type: (AnyStr, Optional[Union[re.Pattern, bool]]) -> AnyStr
     """
     :param url: a link
-    :param rx_auths: the pattern of the logins and keys from _rx_auths, False when there are none, None to read them
+    :param rx_auths: the pattern of the logins and keys from _rx_auths, False to leave logins and keys as they are, as
+    links_for_display applies them itself, None to read them
     :return: the link with a placeholder for each secret, as apikey={apikey} for a key in it, and {secret} for any login
-    or key of the provider settings, so that a page shows the form of a link and never a key; a value under 8 characters
-    is replaced only where it stands alone, as the log filter does
+    or key of the provider settings, and {trackers} for the trackers of a magnet link, so that a page shows the form of
+    a link and never a key; a value under 8 characters is replaced only where it stands alone, as the log filter does
     """
     # a key of any length, where the log filter masks only 6 characters or more
     text = re.sub(helpers.rxc_url_key.pattern.replace('{6,}', '+'),
@@ -350,21 +351,32 @@ def link_for_display(url, rx_auths=None):
     # the user id and key of a newznab link, as getnzb/<id>.nzb&i=<user id>&r=<key>, and other user names
     text = re.sub(r'(?i)(?<=[?&;])(i|r|uid|user|userid|username)=[^&;#\s]+', lambda m: '%s={%s}' % (
         m.group(1), m.group(1).lower()), text)
+    # the trackers of a magnet link are one placeholder, a page needs no list of them, the copy gets the whole link
+    if text.startswith('magnet:'):
+        text = re.sub(r'(?:&tr=[^&]*)+', '&tr={trackers}', text)
     if None is rx_auths:
         rx_auths = _rx_auths()
     return rx_auths.sub('{secret}', text) if rx_auths else text
 
 
-def _rx_auths():
-    # type: (...) -> Optional[re.Pattern]
+def _auths():
+    # type: (...) -> List[AnyStr]
+    """
+    :return: every login and key of the provider settings, longest first
+    """
+    try:
+        return sorted({_a for _a in sickgear.GenericProvider.dedupe_auths(True) if _a}, key=len, reverse=True)
+    except (BaseException, Exception):
+        return []
+
+
+def _rx_auths(auths=None):
+    # type: (Optional[List[AnyStr]]) -> Optional[re.Pattern]
     """
     :return: one pattern of every login and key of the provider settings, longest first, or None if there are none;
     made once for a page of links, as reading the settings of each provider for each link made a page of 850 slow
     """
-    try:
-        auths = sorted({_a for _a in sickgear.GenericProvider.dedupe_auths(True) if _a}, key=len, reverse=True)
-    except (BaseException, Exception):
-        auths = []
+    auths = _auths() if None is auths else auths
     if not auths:
         return None
     return re.compile('(?i)' + '|'.join(
@@ -376,8 +388,15 @@ def links_for_display(urls):
     """
     :return: each link as link_for_display gives it, with the logins and keys of the settings read once
     """
-    rx_auths = _rx_auths()
-    return [link_for_display(_u, rx_auths=rx_auths or False) for _u in urls]
+    auths = _auths()
+    rx_auths, lowered = _rx_auths(auths), [_a.lower() for _a in auths]
+    result = []
+    for cur_url in urls:
+        text = link_for_display(cur_url, rx_auths=False)
+        # the pattern of many logins and keys is slow over a long link, most links hold none, a plain find says which
+        low = text.lower()
+        result.append(rx_auths.sub('{secret}', text) if rx_auths and any(_a in low for _a in lowered) else text)
+    return result
 
 
 def export_provider_cache():
