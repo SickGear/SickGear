@@ -110,6 +110,34 @@ def full_refresh_due(show_obj, period=7 * 86400):
     return now_stamp - int(sql_result[0]['time']) > period
 
 
+def scheduled_refresh_kind(show_obj, full_refresh=False):
+    # type: (TVShow, bool) -> Tuple[str, bool]
+    """
+    :param show_obj: show to check
+    :param full_refresh: a full refresh is wanted
+    :return: the refresh kind of the daily update, see refresh_kind, and True if the weekly full refresh is due
+    """
+    with db.DBConnection('cache.db', row_type='dict') as sg_db:
+        sql_result = sg_db.select('SELECT time FROM lastUpdate WHERE provider = ?',
+                                  [f'refresh_sig_{show_obj.tvid_prodid}'])
+    rotation_due = full_refresh_due(show_obj)
+    # _location, as location raises for a missing folder, where the signature None gives a full refresh
+    return refresh_kind(dir_signature(show_obj._location), sql_result and int(sql_result[0]['time']) or None,
+                        full_refresh or show_in_play(show_obj), rotation_due), rotation_due
+
+
+def light_refresh(show_obj, force_image_cache=False):
+    # type: (TVShow, bool) -> None
+    """
+    the part of a refresh still done for a show with an unchanged folder
+    """
+    show_obj.populate_cache(force_image_cache)
+
+    # Load XEM data to DB for show
+    if show_obj.prodid in sickgear.scene_exceptions.MEMCACHE['release_map_xem'][show_obj.tvid]:
+        sickgear.scene_numbering.xem_refresh(show_obj.tvid, show_obj.prodid)
+
+
 def show_in_play(show_obj, days=14):
     # type: (TVShow, int) -> bool
     """
@@ -147,8 +175,20 @@ class ShowQueue(generic_queue.GenericQueue):
         self.daily_update_done = {}
 
     def count_daily_update(self, action_id):
-        # type: (int) -> None
-        self.daily_update_done[action_id] = 1 + self.daily_update_done.get(action_id, 0)
+        # type: (Union[int, AnyStr]) -> None
+        # counted from the daily update thread and from the queue items
+        with self.lock:
+            self.daily_update_done[action_id] = 1 + self.daily_update_done.get(action_id, 0)
+
+    def is_show_queued(self, show_obj):
+        # type: (TVShow) -> bool
+        """
+        :param show_obj: show to check
+        :return: True if the show is the current item or has an item in the queue
+        """
+        with self.lock:
+            return any(show_obj == getattr(_item, 'show_obj', None)
+                       for _item in ([self.currentItem] if self.currentItem else []) + self.queue)
 
     def check_events(self):
         if self.daily_update_running and \
@@ -1392,12 +1432,9 @@ class QueueItemRefresh(ShowQueueItem):
         kind = rotation_due = None
         if self.scheduled_update:
             sig_provider = f'refresh_sig_{self.show_obj.tvid_prodid}'
-            with db.DBConnection('cache.db', row_type='dict') as sg_db:
-                sql_result = sg_db.select('SELECT time FROM lastUpdate WHERE provider = ?', [sig_provider])
-            rotation_due = full_refresh_due(self.show_obj)
-            kind = refresh_kind(dir_signature(self.show_obj.location),
-                                sql_result and int(sql_result[0]['time']) or None,
-                                self.kwargs.get('full_refresh') or show_in_play(self.show_obj), rotation_due)
+            # the daily update gives the kind it found, a second look would scan the folder again
+            kind, rotation_due = self.kwargs.get('refresh_kind') \
+                or scheduled_refresh_kind(self.show_obj, self.kwargs.get('full_refresh'))
             sickgear.show_queue_scheduler.action.count_daily_update(kind)
 
         if 'light' == kind:
@@ -1411,7 +1448,7 @@ class QueueItemRefresh(ShowQueueItem):
             self.show_obj.write_metadata(force=self.force and not self.scheduled_update)
             if self.scheduled_update:
                 # the refresh makes metadata files, so the signature to compare tomorrow is the one after it
-                sig_now = dir_signature(self.show_obj.location)
+                sig_now = dir_signature(self.show_obj._location)
                 with db.DBConnection('cache.db') as sg_db:
                     if None is not sig_now:
                         sg_db.upsert('lastUpdate', {'time': sig_now}, {'provider': sig_provider})
@@ -1420,11 +1457,7 @@ class QueueItemRefresh(ShowQueueItem):
                                      {'provider': f'refresh_full_{self.show_obj.tvid_prodid}'})
         # if self.force:
         #    self.show_obj.update_metadata()
-        self.show_obj.populate_cache(self.force_image_cache)
-
-        # Load XEM data to DB for show
-        if self.show_obj.prodid in sickgear.scene_exceptions.MEMCACHE['release_map_xem'][self.show_obj.tvid]:
-            sickgear.scene_numbering.xem_refresh(self.show_obj.tvid, self.show_obj.prodid)
+        light_refresh(self.show_obj, self.force_image_cache)
 
         if 'pausestatus_after' in self.kwargs and None is not self.kwargs['pausestatus_after']:
             self.show_obj.paused = self.kwargs['pausestatus_after']

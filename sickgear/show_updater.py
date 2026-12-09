@@ -21,7 +21,7 @@ import traceback
 import exceptions_helper
 import sickgear
 from exceptions_helper import ex
-from . import db, logger, network_timezones, properFinder, ui
+from . import db, logger, network_timezones, properFinder, show_queue as show_queue_mod, ui
 from .scheduler import Job
 from .config import backup_config, backup_btn_status
 
@@ -196,9 +196,12 @@ class ShowUpdater(Job):
                 show_updates.update({src: t.get_updated_shows()})
 
             pi_list = []
+            light_count = 0
+            show_queue = sickgear.show_queue_scheduler.action
             for cur_show_obj in sickgear.showList:  # type: sickgear.tv.TVShow
 
                 try:
+                    cur_queue_item = None
                     # if should_update returns True (not 'Ended') or show is selected stale 'Ended' then update,
                     # otherwise just refresh
                     if cur_show_obj.should_update(
@@ -210,14 +213,31 @@ class ShowUpdater(Job):
                     else:
                         logger.debug(f'Not updating episodes for show {cur_show_obj.unique_name} because it\'s'
                                      f' marked as ended and last/next episode is not within the grace period.')
-                        cur_queue_item = sickgear.show_queue_scheduler.action.refresh_show(cur_show_obj, True, True)
+                        kind = None
+                        if not show_queue.is_show_queued(cur_show_obj):
+                            # a show with an unchanged folder is done here, a queue item for it would wait a
+                            # queue cycle for work of a fraction of that
+                            try:
+                                kind = show_queue_mod.scheduled_refresh_kind(cur_show_obj)
+                                if 'light' == kind[0]:
+                                    show_queue_mod.light_refresh(cur_show_obj)
+                                    show_queue.count_daily_update('light')
+                                    show_queue.count_daily_update(show_queue_mod.ShowQueueActions.REFRESH)
+                                    light_count += 1
+                                    continue
+                            except (BaseException, Exception) as e:
+                                kind = None
+                                logger.error(f'Refresh check of {cur_show_obj.unique_name} failed: {ex(e)}')
+                        cur_queue_item = show_queue.refresh_show(
+                            cur_show_obj, True, True, **({'refresh_kind': kind} if kind else {}))
 
-                    pi_list.append(cur_queue_item)
+                    # refresh_show gives None for a show with an update queued
+                    cur_queue_item and pi_list.append(cur_queue_item)
 
                 except (exceptions_helper.CantUpdateException, exceptions_helper.CantRefreshException) as e:
                     logger.error(f'Automatic update failed: {ex(e)}')
 
-            if len(pi_list):
+            if len(pi_list) or light_count:
                 sickgear.show_queue_scheduler.action.daily_update_running = True
 
             ui.ProgressIndicators.set_indicator('dailyUpdate', ui.QueueProgressIndicator('Daily Update', pi_list))
