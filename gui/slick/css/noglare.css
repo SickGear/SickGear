@@ -29,6 +29,9 @@ mock-up of the show page that was found easy to read.
 	--link-hover:#add8e6;
 	--link-page:#00bfff;
 	--link-page-hover:#add8e6;
+	--nav-text:var(--text);
+	--link-footer:var(--link-page);
+	--link-footer-hover:var(--link-page-hover);
 	--btn-inverse-top:#173a5a;
 	--btn-inverse-bottom:#0e283f;
 	--btn-inverse-active:#2672b6
