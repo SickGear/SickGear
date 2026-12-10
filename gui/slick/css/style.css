@@ -939,49 +939,87 @@ inc_bottom.tmpl
 
 .footer{
 	width:100%;
-	padding:6px 10px 4px;
+	/* room at the bottom for the fixed back to top arrow over the right corner */
+	padding:6px 12px 20px;
 	line-height:1.35;
 	text-align:center;
 	clear:both;
-	font-size:12px
+	font-size:12px;
+	color:var(--footer-label)
 }
 
-/* the free space of each drive on one line, not a row each */
-.footer .stat-table,
-.footer .stat-table tbody{
-	display:inline
-}
-
-.footer .stat-table tr{
-	display:inline-flex;
-	gap:0;
-	margin:0 6px
-}
-
-.footer .stat-table td:nth-child(2){
-	order:2
-}
-
-.footer .stat-table td:nth-child(3){
-	order:1
+/* the library and search lines lead, free space follows, credits and page time are smaller and dimmer */
+.footer-stats,
+.footer-next{
+	font-size:13px
 }
 
 .footer p{
-	margin:2px 0 0 !important
+	margin:2px 0 0 !important;
+	font-size:11px;
+	color:var(--footer-dim)
 }
 
-.footerhighlight{
-	display:inline
+/* an item never splits over two lines, so a value stays with its unit and label */
+.footer-item,
+.footer-part,
+.footer-label{
+	display:inline-block;
+	max-width:100%
 }
 
-/* a link of the footer is underlined, its colour alone is close to that of the values around it */
+/* the one separator, made here so it starts a wrapped line and never dangles at a line end */
+.footer-item + .footer-item::before{
+	content:"|";
+	margin-right:0.4em
+}
+
+/* a narrow footer wraps its lines, a pipe would then start a line, so items are set apart by a wide space alone */
+@media (max-width:767px){
+	.footer-item + .footer-item::before{
+		content:none
+	}
+
+	.footer-item{
+		margin:0 0.75em
+	}
+}
+
+/* the downloaded count keeps its snatched count with it on one line */
+.footer-part{
+	white-space:nowrap
+}
+
+/* values in the text colour, blue is for links only */
+.footer-value{
+	color:var(--text);
+	font-weight:600;
+	white-space:nowrap
+}
+
+/* a link of the footer is blue and underlined, the values around it are not */
 .footer a{
+	color:var(--link-footer);
 	text-decoration:underline;
 	text-underline-offset:2px
 }
 
-#history-table thead th .icon-glyph,
-.footer .icon-glyph{
+.footer a:hover,
+.footer a:focus{
+	color:var(--link-footer-hover)
+}
+
+/* a search that is stopped or a drive that is low or unreadable, tinted text only so NoGlare has no bright fill */
+.footer .footer-warn{
+	color:var(--footer-warn)
+}
+
+#footer-note{
+	margin-left:4px;
+	color:var(--text)
+}
+
+#history-table thead th .icon-glyph{
 	opacity:0.4;filter:alpha(opacity=40);
 	float:none;
 	display:inline-block;
@@ -990,25 +1028,47 @@ inc_bottom.tmpl
 	width:14px
 }
 #history-table thead th .icon-glyph:hover,
-#history-table tfoot th .icon-glyph:hover,
-.footer .icon-glyph:hover{
+#history-table tfoot th .icon-glyph:hover{
 	opacity:0.6;filter:alpha(opacity=60)
 }
-#history-table thead th .icon-glyph:hover,
-.footer .icon-glyph:hover{
+#history-table thead th .icon-glyph:hover{
 	cursor:pointer
 }
 #history-table thead th .icon-glyph.age,
 #history-table thead th .icon-glyph.date:hover,
-.footer .icon-glyph.timeleft,
-.footer .icon-glyph.time:hover{
+.footer-layout .icon-glyph{
 	background-position:-49px -25px
 }
 #history-table thead th .icon-glyph.date,
-#history-table thead th .icon-glyph.age:hover,
-.footer .icon-glyph.time,
-.footer .icon-glyph.timeleft:hover{
+#history-table thead th .icon-glyph.age:hover{
 	background-position:-193px -121px
+}
+
+/* the time layout switch, a 24 px target, its glyph 5:1 or more on the footer */
+.footer-layout{
+	min-width:24px;
+	min-height:24px;
+	margin:0 0 0 2px;
+	padding:0;
+	border:0;
+	background:none;
+	line-height:1;
+	vertical-align:middle;
+	cursor:pointer
+}
+
+.footer-layout .icon-glyph{
+	opacity:0.6;
+	float:none;
+	display:inline-block;
+	height:13px;
+	width:14px;
+	vertical-align:middle
+}
+
+.footer-layout:hover .icon-glyph,
+.footer-layout:focus .icon-glyph{
+	opacity:1
 }
 
 /* =======================================================================
@@ -2001,7 +2061,7 @@ body.back-art.translucent .background-rem:after{
 #episode-view.daybyday.landscape #portrait,
 #episode-view.daybyday.portrait #landscape{display:block}
 
-body.back-art .footer{padding:20px 0}
+body.back-art .footer{padding:20px 12px}
 
 #edit-show.back-art .header,
 #showCol{
@@ -6001,20 +6061,15 @@ pre{
 	body:has(#log-pane) .footer{
 		box-sizing:border-box;
 		max-height:1.6em;
-		padding-right:16px;
-		padding-left:16px;
+		padding:6px 16px 4px;
 		overflow:hidden;
 		white-space:nowrap;
 		text-overflow:ellipsis
 	}
 
-	body:has(#log-pane) .footer br,
 	body:has(#log-pane) .footer .footer-next,
 	body:has(#log-pane) .footer .footer-free,
-	body:has(#log-pane) .footer [id^="next-connect"],
-	body:has(#log-pane) .footer .table-responsive,
-	body:has(#log-pane) .footer p,
-	body:has(#log-pane) .footer .icon-glyph{
+	body:has(#log-pane) .footer p{
 		display:none
 	}
 }

@@ -1709,13 +1709,14 @@ class MainHandler(WebHandler):
     def get_footer_time(change_layout=True, json_dump=True):
 
         now = datetime.now()
+        # looked up at call time, so a scheduler that is missing raises inside the try below
         events = [
-            ('recent', sickgear.search_recent_scheduler.time_left),
-            ('backlog', sickgear.search_backlog_scheduler.next_backlog_timeleft),
+            ('recent', lambda: sickgear.search_recent_scheduler.time_left()),
+            ('backlog', lambda: sickgear.search_backlog_scheduler.next_backlog_timeleft()),
         ]
 
         if sickgear.DOWNLOAD_PROPERS:
-            events += [('propers', sickgear.properFinder.next_proper_timeleft)]
+            events += [('propers', lambda: sickgear.properFinder.next_proper_timeleft())]
 
         if change_layout not in (False, 0, '0', '', None):
             sickgear.FOOTER_TIME_LAYOUT += 1
@@ -1729,15 +1730,47 @@ class MainHandler(WebHandler):
                 t = v()
             except AttributeError:
                 t = None
-            if 0 == sickgear.FOOTER_TIME_LAYOUT:
-                next_event += [{k + '_time': t and SGDatetime.sbftime(now + t, markup=True) or 'soon'}]
+            # 'at' is the next run in epoch seconds, the page counts down to it so its text is never stale
+            at = None if None is t else int(time.time() + t.total_seconds())
+            if None is t:
+                text = 'stopped'
+            elif 0 >= t.total_seconds():
+                text = 'now'
+            elif 0 == sickgear.FOOTER_TIME_LAYOUT:
+                when = now + t
+                text = 'at %s%s' % (('%s ' % SGDatetime.sbstrftime(when, '%a'), '')[when.date() == now.date()],
+                                    SGDatetime.sbftime(when, markup=True))
             else:
-                next_event += [{k + '_timeleft': t and str(t).split('.')[0] or 'soon'}]
+                text = MainHandler.footer_time_left(t.total_seconds())
+            next_event += [{k + ('_timeleft', '_time')[0 == sickgear.FOOTER_TIME_LAYOUT]: text, 'at': at}]
 
         if json_dump not in (False, 0, '0', '', None):
             next_event = json_dumps(next_event)
 
         return next_event
+
+    @staticmethod
+    def footer_time_left(seconds):
+        """ time left in words, as the footer script in inc_bottom.tmpl words it, e.g. 'in 2 h 5 min' """
+        if 0 >= seconds:
+            return 'now'
+        mins = max(1, int(seconds) // 60)  # whole minutes, under a minute left reads 'in 1 min'
+        days, hrs, mins = mins // 1440, mins // 60 % 24, mins % 60
+        return 'in ' + (days and '%d d%s' % (days, hrs and ' %d h' % hrs or '')
+                        or hrs and '%d h%s' % (hrs, mins and ' %d min' % mins or '')
+                        or '%d min' % mins)
+
+    @staticmethod
+    def footer_free_warning(free):
+        """ why a free space value of helpers.df is marked in the footer, '' when it is fine """
+        if 'unavailable' == free:
+            return 'Free space could not be read'
+        # df words a size as sizeof_fmt does, e.g. '9.9GB', so under 10 GB is any smaller unit or a GB value below 10
+        match = re.match(r'([\d.]+)\s*([A-Za-z]+)$', free.strip())
+        if match and (match.group(2) in ('bytes', 'KB', 'MB')
+                      or 'GB' == match.group(2) and 10 > float(match.group(1))):
+            return 'Under 10 GB free'
+        return ''
 
     @staticmethod
     def update_watched_state(payload=None, as_json=True):

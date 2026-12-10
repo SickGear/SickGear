@@ -1,8 +1,9 @@
 #import datetime
 #import re
 #import sickgear
+#import time
 #from sickgear import db
-#from sickgear.common import Quality, SKIPPED, WANTED
+#from sickgear.common import Quality, DOWNLOADED, SKIPPED, SNATCHED, WANTED
 #from sickgear.helpers import anon_url, df
 #from sickgear.webserve import MainHandler
 <% def sg_var(varname, default=False): return getattr(sickgear, varname, default) %>#slurp#
@@ -41,7 +42,7 @@
     #set $ep_downloaded = 0
     #set $ep_total = 0
 #end if
-#set $ep_percentage = '' if $ep_total == 0 else '(<span class="footerhighlight">%s%%</span>)' % re.sub(r'(\d+)(\.\d)\d+', r'\1\2', str((float($ep_downloaded)/float($ep_total))*100))
+#set $ep_percentage = '' if $ep_total == 0 else ' (<span class="footer-value">%s%%</span>)' % re.sub(r'(\d+)(\.\d)\d+', r'\1\2', str((float($ep_downloaded)/float($ep_total))*100))
 ##
 #try
     #set $localRoot = $sbRoot
@@ -53,91 +54,120 @@
 #except NotFound
     #set $localheader = ''
 #end try
-<%
-diskfree, min_output = df()
-if min_output:
-    avail = ', '.join(['%s <span class="footerhighlight">%s</span>' % (drive, free) for (drive, free) in diskfree])
-%>#slurp#
+#set $diskfree = $df()[0]
 ##
-			<span class="footerhighlight">$shows_total</span> shows (<span class="footerhighlight">$shows_active</span> active)
-			| <span class="footerhighlight">$ep_downloaded</span><%=
-(
-'',
-' (<span class="footerhighlight">+%s</span> snatched)'\
-% '<a href="%s/manage/episode-overview?which_status=2" title="View overview of snatched episodes">%s</a>'
-    % (localRoot, str(ep_snatched))
-)[0 < ep_snatched]
-%>&nbsp;/&nbsp;<span class="footerhighlight">$ep_total</span> episodes downloaded $ep_percentage
-#for i, event in enumerate($MainHandler.get_footer_time(change_layout=False, json_dump=False))
-    #for k, v in event.items()
-            #set info = re.findall('(.*)_(timeleft|time)', k)[0]
-            #if not i
-			<br><span class="footer-next">next connect <i class="icon-glyph layout $info[1]" title="Change time layout"></i> for...</span>
-            #end if
-			<span id="next-connect-$info[0]">| $info[0].replace('-', ' '): <span class="footerhighlight $info[0]">$v</span></span>
+## each item stays whole on a line, the css puts a pipe between items, so no pipe is left at a line end
+			<div class="footer-stats">
+				<span class="footer-item"><a href="$localRoot/view-shows/" class="footer-value" title="View the show list">$shows_total</a> shows (<span class="footer-value">$shows_active</span> active)</span>
+				<span class="footer-item"><a href="$localRoot/manage/episode-overview?which_status=$DOWNLOADED" class="footer-value" title="View overview of downloaded episodes">$ep_downloaded</a> of <span class="footer-value">$ep_total</span> aired episodes <span class="footer-part">downloaded$ep_percentage#if 0 < $ep_snatched# (<a href="$localRoot/manage/episode-overview?which_status=$SNATCHED" class="footer-value" title="View overview of snatched episodes">+$ep_snatched</a> snatched)#end if#</span></span>
+			</div>
+## data-at is the next run in epoch seconds, the script below counts down to it so a time is never stale
+			<div class="footer-next" data-now="#echo int($time.time())#">
+				<span class="footer-label">Next search:</span>
+#for $event in $MainHandler.get_footer_time(change_layout=False, json_dump=False)
+    #for $k, $v in $event.items()
+        #if 'at' != $k
+            #set $info = $re.findall('(.*)_(timeleft|time)', $k)[0]
+				<span id="next-connect-$info[0]" class="footer-item">$info[0].replace('-', ' ') <span class="footer-value $info[0]#if 'stopped' == $v# footer-warn" title="Search task not running, see the log#end if#"#if None is not $event['at']# data-at="$event['at']"#end if#>$v</span></span>
+        #end if
     #end for
 #end for
-#if diskfree
-    #if min_output
-			<br><span class="footer-free">free space&nbsp;&nbsp;$avail</span>
-    #else
-			<div class="table-responsive" style="border:0">
-<style>
-.stat-table{margin:0 auto}
-.stat-table > tbody > tr > td{padding:0 5px}
-</style>
-				<table class="stat-table" cellspacing="5" cellpadding="5">
-					<caption style="display:none">Free space stats for volume/path</caption>
-					<tbody>
-        #for i, drive in enumerate(diskfree)
-						<tr>
-							<td>#if not i#free space#end if#</td>
-							<td><span class="footerhighlight">$drive[1]</span></td>
-							<td style="text-align:left">$drive[0]</td>
-						</tr>
-        #end for
-					</tbody>
-				</table>
+#set $label = 'Show times as %s' % ('time left', 'clock time')['timeleft' == $info[1]]
+				<button type="button" id="footer-layout" class="footer-layout" aria-label="$label" title="$label"><i class="icon-glyph layout $info[1]"></i></button><span id="footer-note" role="status"></span>
 			</div>
-    #end if
+#if $diskfree
+			<div class="footer-free">
+				<span class="footer-label">Free space:</span>
+    #for $drive, $free in $diskfree
+        #set $warn = $MainHandler.footer_free_warning($free)
+				<span class="footer-item">$drive <span class="footer-value#if $warn# footer-warn" title="$warn#end if#">#echo re.sub(r'(?<=\d)(?=[A-Za-z])', ' ', $free.strip())#</span></span>
+    #end for
+			</div>
 #end if
-			<p style="margin-top:6px">Metadata from <a href=<%= anon_url('https://thetvdb.com') %> rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">TheTVDB</a>, <a href=<%= anon_url('https://tvmaze.com') %> rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">TVmaze</a>, and <a href=<%= anon_url('https://tmdb.org') %> rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">TMDB</a>
+			<p class="footer-credits"><span class="footer-item">Metadata from <a href=<%= anon_url('https://thetvdb.com') %> rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">TheTVDB</a>, <a href=<%= anon_url('https://tvmaze.com') %> rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">TVmaze</a>, and <a href=<%= anon_url('https://tmdb.org') %> rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">TMDB</a></span>
 #try
     #set $made = $sg_request_time()
-			<span class="footer-time">| page made in <span class="footerhighlight">#echo ('%d ms' % ($made * 1000), '%.1f s' % $made)[1 <= $made]#</span><span id="footer-shown"></span></span>
+				<span class="footer-item footer-time">page made in #echo ('%d ms' % ($made * 1000), '%.1f s' % $made)[1 <= $made]#<span id="footer-shown"></span></span>
 #except
 #pass
 #end try
+			</p>
 		</div>
 <script>
 var footerTimeUrl = '$localRoot/get-footer-time';
 #raw
+// the next search times count down here, a page can stay open for hours
+var footerSkew = 0, footerFetched = 0;
+
+// time left in words, as MainHandler.footer_time_left words it
+function footerTimeLeft(secs){
+	if (0 >= secs) return 'now';
+	var mins = Math.max(1, Math.floor(secs / 60)), d = Math.floor(mins / 1440), h = Math.floor(mins / 60) % 24, m = mins % 60;
+	return 'in ' + (d ? d + ' d' + (h ? ' ' + h + ' h' : '') : h ? h + ' h' + (m ? ' ' + m + ' min' : '') : m + ' min');
+}
+
+function footerTick(){
+	var now = Date.now() / 1000 + footerSkew, due = !1, timeleft = $('#footer-layout .icon-glyph').hasClass('timeleft');
+	$('.footer [data-at]').each(function(){
+		var left = +this.getAttribute('data-at') - now;
+		if (0 >= left){
+			due = !0;
+			$(this).text('now');
+		} else if (timeleft){
+			$(this).text(footerTimeLeft(left));
+		}
+	});
+	// a search that is due runs within a minute or so, its next run is then fetched
+	if (due && 60000 <= Date.now() - footerFetched){
+		getFooterTime({'change_layout': 0});
+	}
+}
+
+function footerLayout(layout){
+	var label = 'Show times as ' + ('timeleft' === layout ? 'clock time' : 'time left');
+	$('#footer-layout').attr({'aria-label': label, title: label})
+		.find('.icon-glyph').removeClass('time timeleft').addClass(layout);
+}
+
 function getFooterTime(params){
 	params = /undefined/.test(params) && {} || params;
+	footerFetched = Date.now();
 	$.getJSON(footerTimeUrl, params, function(data){
-		var info, footerIcon$ = $('.footer').find('.icon-glyph.layout'), enabledPropers = !1;
-		$.each(data, function(i, eventItems){
-			$.each(eventItems, function(k, v){
-				info = k.match(/(.*)_(timeleft|time)/);
-				$('.footer').find('.' + info[1]).html(v);
-				footerIcon$.removeClass('time').removeClass('timeleft').addClass(info[2]);
-				enabledPropers |= /propers/.test(info[1]); // enable only if key is found in response
+		var layout, enabledPropers = !1;
+		$.each(data, function(i, event){
+			$.each(event, function(k, v){
+				var info = k.match(/(.*)_(timeleft|time)$/);
+				if (info){
+					layout = info[2];
+					// a search that is stopped has no next run, it is marked until a refetch finds one
+					$('.footer').find('.' + info[1]).html(v).attr('data-at', event.at)
+						.toggleClass('footer-warn', 'stopped' === v)
+						.attr('title', 'stopped' === v ? 'Search task not running, see the log' : null);
+					enabledPropers |= /propers/.test(info[1]); // enable only if key is found in response
+				}
 			});
 		});
-
-		var propers$ = $('#next-connect-propers');
-		if(enabledPropers){
-			propers$.show();
-		} else {
-			propers$.hide();
+		layout && footerLayout(layout);
+		$('#next-connect-propers').toggle(!!enabledPropers);
+		footerTick();
+	}).fail(function(){
+		// only a press of the layout button asks for a change, a failed refresh of the times stays quiet
+		if (0 !== params.change_layout){
+			var note$ = $('#footer-note').text('could not change');
+			setTimeout(function(){ note$.text(''); }, 4000);
 		}
 	});
 }
 
 $(function(){
-	$('.footer').find('.layout').click(function(){
+	$('#footer-layout').on('click', function(){
 		getFooterTime();
 	});
+	// the server clock, a browser clock that is off does not move the times
+	footerSkew = +$('.footer-next').attr('data-now') - Date.now() / 1000 || 0;
+	footerFetched = Date.now();
+	footerTick();
+	setInterval(footerTick, 30000);
 });
 
 // how long the browser took from the request to the page loaded, next to how long SickGear took to make it
@@ -146,7 +176,7 @@ $(window).on('load', function(){
 		var nav = window.performance && performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
 		if (nav && 0 < nav.loadEventStart){
 			var ms = Math.round(nav.loadEventStart);
-			$('#footer-shown').html(', shown in <span class="footerhighlight">' + (1000 > ms ? ms + ' ms' : (ms / 1000).toFixed(1) + ' s') + '</span>');
+			$('#footer-shown').text(', shown in ' + (1000 > ms ? ms + ' ms' : (ms / 1000).toFixed(1) + ' s'));
 		}
 	}, 0);
 });
