@@ -591,13 +591,21 @@ def ulabel(label: str | bytes | bytearray) -> str:
             raise IDNAError("Malformed A-label, no Punycode eligible content found", code="invalid_alabel")
         if label_bytes.endswith(b"-"):
             raise IDNAError("A-label must not end with a hyphen", code="invalid_alabel")
+        if label_bytes.rfind(b"-") == 0:
+            # A leading delimiter is never canonical, and Python 3.16 refuses
+            # to decode it (cpython#161090), so check the remainder directly.
+            try:
+                label_bytes[1:].decode("punycode")
+            except (UnicodeError, OverflowError) as err:
+                raise IDNAError("Invalid A-label", code="invalid_alabel") from err
+            raise IDNAError("A-label is not the canonical Punycode encoding of its U-label", code="non_canonical_alabel")
     else:
         check_label(label_bytes)
         return label_bytes.decode("ascii")
 
     try:
         label = label_bytes.decode("punycode")
-    except UnicodeError as err:
+    except (UnicodeError, OverflowError) as err:
         raise IDNAError("Invalid A-label", code="invalid_alabel") from err
     # RFC 5891 §5.3: the label is rejected unless re-encoding the decoded
     # form reproduces the (lowercased) input. This catches "fake A-labels"
@@ -731,6 +739,25 @@ def uts46_remap(domain: str, std3_rules: bool = True, transitional: bool = False
     return unicodedata.normalize("NFC", "".join(output))
 
 
+def _bidi_ulabel(label: str) -> str:
+    """Return an already validated label in U-label form."""
+    if label[:4].lower() == "xn--":
+        return label[4:].lower().encode("ascii").decode("punycode")
+    return label
+
+
+def _is_rtl_label(label: str) -> bool:
+    return not label.isascii() and any(unicodedata.bidirectional(cp) in _bidi_rtl_categories for cp in label)
+
+
+def _check_bidi_domain(labels: list[str]) -> None:
+    """Apply the Bidi Rule to every label of a Bidi domain name (:rfc:`5893` §2)."""
+    ulabels = [_bidi_ulabel(label) for label in labels]
+    if any(map(_is_rtl_label, ulabels)):
+        for label in ulabels:
+            check_bidi(label, check_ltr=True)
+
+
 def encode(
     s: str | bytes | bytearray,
     strict: bool = False,
@@ -792,6 +819,7 @@ def encode(
             result.append(s)
         else:
             raise IDNAError("Empty label", code="empty_label")
+    _check_bidi_domain(labels)
     if trailing_dot:
         result.append(b"")
     s = b".".join(result)
@@ -864,6 +892,8 @@ def decode(
             result.append(u)
         else:
             raise IDNAError("Empty label", code="empty_label")
+    if not display:
+        _check_bidi_domain(result)
     if trailing_dot:
         result.append("")
     return ".".join(result)
