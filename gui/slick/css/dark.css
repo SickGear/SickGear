@@ -9,7 +9,10 @@
 	--text:#ddd;
 	/* the text of the top bar, 4.5:1 on the light top of its blue */
 	--nav-text:#fff;
-	/* the links of the footer, 5.7:1 on it, 9:1 under the pointer */
+	/* the footer labels 5.6:1 on it, its credits 4.7:1, a warning 8.2:1, its links 5.7:1, 9.2:1 under the pointer */
+	--footer-label:#9a9a9a;
+	--footer-dim:#8c8c8c;
+	--footer-warn:#f0ad4e;
 	--link-footer:#5ba0dc;
 	--link-footer-hover:#9ccbf0;
 	--green-text:#393;
@@ -393,16 +396,6 @@ inc_bottom.tmpl
 
 .footerhighlight{
 	color:#09a2ff
-}
-
-/* the links of the footer, the links of the page are dark on it */
-.footer a{
-	color:var(--link-footer)
-}
-
-.footer a:hover,
-.footer a:focus{
-	color:var(--link-footer-hover)
 }
 
 /* =======================================================================
