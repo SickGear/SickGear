@@ -22,12 +22,14 @@ TEST_BASE_VERSION = None  # the base production db version, only needed for TEST
 
 # the tables of the snatch cache, each made if missing at every start while the db is version 1; release_cache keeps
 # its rows in the order added, seq, so the newest of a provider are read back from its index with no sort; a provider is
-# kept as its pid of release_provider, the view gives its text id back
+# kept as its pid of release_provider, the view gives its text id back; is_repack and properlevel are of the name as
+# a search ranks it, kept as it is added so the cache page needs no parse of each name
 TABLES = [
     'CREATE TABLE IF NOT EXISTS release_provider(pid INTEGER PRIMARY KEY, provider TEXT UNIQUE)',
     'CREATE TABLE IF NOT EXISTS release_cache(seq INTEGER PRIMARY KEY, id INTEGER NOT NULL UNIQUE, provider INTEGER,'
     ' name TEXT, season NUMERIC, episodes TEXT, indexer NUMERIC, indexerid NUMERIC, link_id INTEGER, link TEXT,'
-    ' trackers TEXT, time NUMERIC, quality TEXT, release_group TEXT, version NUMERIC, size INTEGER, uid TEXT)',
+    ' trackers TEXT, time NUMERIC, quality TEXT, release_group TEXT, version NUMERIC, size INTEGER, uid TEXT,'
+    ' is_repack INTEGER, properlevel INTEGER)',
     'CREATE TABLE IF NOT EXISTS release_link(link_id INTEGER PRIMARY KEY, provider INTEGER, prefix TEXT,'
     ' suffix TEXT, UNIQUE (provider, prefix, suffix))',
     'CREATE TABLE IF NOT EXISTS release_tracker(provider INTEGER, code TEXT, url TEXT,'
@@ -40,7 +42,7 @@ INDEXES = [
 ]
 VIEW = ('CREATE VIEW IF NOT EXISTS release_cache_url AS SELECT c.seq, c.id, p.provider, c.name, c.season,'
         ' c.episodes, c.indexer, c.indexerid, c.link_id, c.link, c.trackers, c.time, c.quality, c.release_group,'
-        ' c.version, c.size, c.uid,'
+        ' c.version, c.size, c.uid, c.is_repack, c.properlevel,'
         " COALESCE(l.prefix, '') || c.link || COALESCE(l.suffix, '')"
         " || COALESCE((WITH RECURSIVE k(i, u) AS (SELECT 0, '' UNION ALL SELECT i + 2, u || '&tr=' ||"
         ' (SELECT t.url FROM release_tracker t WHERE t.provider = c.provider'
@@ -112,6 +114,12 @@ def update_layout(sg_db):
                 con.rollback()
                 raise
         sg_db.action('VACUUM')
+    if sg_db.has_table('release_cache') and not sg_db.has_column('release_cache', 'properlevel'):
+        # the rows added before have none until fill_ranking or the cache page parses their names; the view is dropped
+        # to be made again with the two columns
+        sg_db.mass_action([['ALTER TABLE release_cache ADD COLUMN is_repack INTEGER'],
+                           ['ALTER TABLE release_cache ADD COLUMN properlevel INTEGER'],
+                           ['DROP VIEW IF EXISTS release_cache_url']])
     sg_db.mass_action([[_sql] for _sql in TABLES + INDEXES + [VIEW]] + [
         ['DELETE FROM release_link WHERE link_id NOT IN'
          ' (SELECT link_id FROM release_cache WHERE link_id IS NOT NULL)'],

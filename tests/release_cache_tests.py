@@ -8,7 +8,7 @@ import test_lib as test  # must be before import sickgear
 
 from sickgear import db
 from sickgear.databases import snatch_db
-from sickgear.tvcache import ReleaseLinks, ReleaseProviders, ReleaseTrackers, export_provider_cache, \
+from sickgear.tvcache import ReleaseLinks, ReleaseProviders, ReleaseTrackers, export_provider_cache, fill_ranking, \
     import_provider_cache, link_for_display, release_id, split_link
 
 # the link forms of providers, two releases each; the key or token is the same in both links of a provider
@@ -312,6 +312,33 @@ class SnatchLayoutTest(test.SickbeardTestDBCase):
             before = self.state()
             snatch_db.update_layout(sg_db)
         self.assertEqual(before, self.state())
+
+    def test_ranking_columns_added(self):
+        # a db made before the ranking was kept gets its columns at the start, its rows have none
+        with db.DBConnection('snatch.db') as sg_db:
+            test.add_cache_row(sg_db, provider='p', name='Show.S01E01', url='http://x/1', time=1)
+            sg_db.mass_action([['DROP VIEW release_cache_url'],
+                               ['ALTER TABLE release_cache DROP COLUMN is_repack'],
+                               ['ALTER TABLE release_cache DROP COLUMN properlevel'],
+                               [snatch_db.VIEW.replace(' c.is_repack, c.properlevel,', '')]])
+            snatch_db.update_layout(sg_db)
+            self.assertEqual([(None, None)], [tuple(_r) for _r in sg_db.select(
+                'SELECT is_repack, properlevel FROM release_cache_url')])
+
+    def test_ranking_filled_once(self):
+        # releases kept with no ranking get one in the background, a release that has one keeps it
+        from unittest import mock
+        with db.DBConnection('snatch.db') as sg_db:
+            for cur_n, cur_name in enumerate(('Show.S01E01', 'Show.S01E02.PROPER', 'Show.S01E03')):
+                test.add_cache_row(sg_db, provider='p', name=cur_name, url='http://x/%d' % cur_n, time=1)
+            sg_db.action("UPDATE release_cache SET is_repack = 1, properlevel = 2 WHERE name = 'Show.S01E03'")
+        with mock.patch('sickgear.tvcache.proper_level', side_effect=lambda name, show_obj, log=True: (
+                False, int('PROPER' in name))) as parse:
+            fill_ranking(batch=1)
+        self.assertEqual(2, parse.call_count)
+        with db.DBConnection('snatch.db') as sg_db:
+            self.assertEqual([(0, 0), (0, 1), (1, 2)], [tuple(_r) for _r in sg_db.select(
+                'SELECT is_repack, properlevel FROM release_cache ORDER BY seq')])
 
     def test_rebuild_of_old_layout(self):
         self.old_db()
@@ -1009,7 +1036,7 @@ class CachePickTest(CachePageBase):
             with mock.patch.object(Cache, 'show_obj', return_value=CacheReasonTest.show()), \
                     mock.patch('sickgear.providers.sorted_sources', return_value=provs), \
                     mock.patch('sickgear.providers.get_by_id', return_value=None), \
-                    mock.patch('sickgear.tvcache.proper_level', side_effect=lambda name, show_obj: (
+                    mock.patch('sickgear.tvcache.proper_level', side_effect=lambda name, show_obj, log=True: (
                         False, int('PROPER' in name))):
                 found = Cache.picks([_r for _r in sent if _r['name'] in some] if some else sent)
             return found[1] if lines else {names[_s]: _n for _s, _n in found[0].items()}
@@ -1038,6 +1065,18 @@ class CachePickTest(CachePageBase):
         picks = self.picks([('b', 'Pick.B1', Q.HDTV, '|1|'), ('b', 'Pick.B2.PROPER', Q.HDTV, '|1|'),
                             ('a', 'Pick.A1', Q.HDTV, '|1|')])
         self.assertEqual({'Pick.A1': 1, 'Pick.B2.PROPER': 2, 'Pick.B1': 3}, picks(None))
+
+    def test_kept_ranking_needs_no_parse(self):
+        from sickgear.common import Quality as Q
+        picks = self.picks([('b', 'Pick.B1', Q.HDTV, '|1|'), ('b', 'Pick.B2', Q.HDTV, '|1|')])
+        # the parse of the stub says neither is a proper, B1 first; the ranking kept with B2 makes it the proper
+        self.assertEqual({'Pick.B1': 1, 'Pick.B2': 2}, picks(None))
+        with db.DBConnection('snatch.db') as sg_db:
+            # a name parsed is kept with its release, not parsed again
+            self.assertEqual([(0, 0), (0, 0)], [tuple(_r) for _r in sg_db.select(
+                "SELECT is_repack, properlevel FROM release_cache WHERE name LIKE 'Pick.%' ORDER BY seq")])
+            sg_db.action("UPDATE release_cache SET is_repack = 0, properlevel = 1 WHERE name = 'Pick.B2'")
+        self.assertEqual({'Pick.B2': 1, 'Pick.B1': 2}, picks(None))
 
     def test_page_rows_place(self):
         from sickgear.common import Quality as Q

@@ -565,6 +565,10 @@ class SickGear(object):
 #            name='XEMUPDATER', target=sickgear.scene_exceptions.ReleaseMap().fetch_xem_ids)
 #        startup_background_tasks.start()
 
+        # rank, in the background, each release of the snatch cache kept before the repack and proper level were
+        # stored with it
+        threading.Thread(name='SNATCH-CACHE-RANKING', target=sickgear.tvcache.fill_ranking, daemon=True).start()
+
         sickgear.classes.loading_msg.message = 'Checking history'
         # check history snatched_proper update
         with db.DBConnection() as sg_db:

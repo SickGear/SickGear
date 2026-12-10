@@ -16,8 +16,8 @@ class CacheLogTest(test.SickbeardTestDBCase):
         super(CacheLogTest, self).setUp()
         self.cache = tvcache.TVCache(types.SimpleNamespace(get_id=lambda: 'testprovider'))
         self.parsed = types.SimpleNamespace(
-            season_number=1, episode_numbers=[1], quality=1, release_group='GRP', version=-1,
-            show_obj=types.SimpleNamespace(prodid=1, tvid=1))
+            season_number=1, episode_numbers=[1], quality=1, release_group='GRP', version=-1, is_anime=False,
+            extra_info_no_name=lambda: 'REPACK', show_obj=types.SimpleNamespace(prodid=1, tvid=1))
         with self.cache.get_snatch_db() as sg_db:
             test.add_cache_row(sg_db, provider='testprovider', name='Show.S01E01.720p-GRP', season=1, episodes='|1|',
                                indexerid=1, url='http://x/1', time=0, quality=1)
@@ -44,6 +44,12 @@ class CacheLogTest(test.SickbeardTestDBCase):
         self.cache.names_before = set()  # as at the end of an update of the cache
         _, logged = self.add('Show.S01E01.720p-GRP')
         self.assertEqual(['Add to cache: [Show.S01E01.720p-GRP]'], logged)
+
+    def test_ranking_kept(self):
+        # the repack and proper level of the name, as a search of the cache ranks it, kept with the release
+        self.cache.clear_cache()
+        sql, _ = self.add('Show.S01E03.REPACK.720p-GRP')
+        self.assertEqual((1, 1), tuple(sql[1][-2:]))
 
     def test_search_clear_does_not_note_names(self):
         self.cache.clear_cache()

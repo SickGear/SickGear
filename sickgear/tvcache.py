@@ -46,15 +46,16 @@ def release_id(url):
     return int.from_bytes(hashlib.blake2b((url or '').encode('utf-8'), digest_size=8).digest(), 'big', signed=True)
 
 
-def proper_level(title, show_obj):
+def proper_level(title, show_obj, log=True):
     """
     :param title: a release name
     :param show_obj: the show of the release
+    :param log: log the parse, the cache page reads many names and logs none
     :return: whether the release is a repack, and its proper level, as a search result of the cache gets them
     """
     np = NameParser(False, show_obj=show_obj)
     try:
-        parsed_result = np.parse(title)
+        parsed_result = np.parse(title, log_result=log)
         extra_info_no_name = parsed_result.extra_info_no_name()
         version = parsed_result.version
         is_anime = parsed_result.is_anime
@@ -63,6 +64,39 @@ def proper_level(title, show_obj):
         version = -1
         is_anime = False
     return Quality.get_proper_level(extra_info_no_name, version, is_anime, check_is_repack=True)
+
+
+def fill_ranking(batch=500):
+    """
+    once, after a start, keep the repack and proper level with each release of the snatch cache that has none, those
+    added before they were kept; in batches, so a search or the cache page is not held up for long; an error ends it,
+    the page parses the rest as it shows them and the next start goes on
+    """
+    last = done = 0
+    try:
+        with db.DBConnection('snatch.db') as sg_db:
+            if not sg_db.has_column('release_cache', 'properlevel'):
+                return
+        while True:
+            with db.DBConnection('snatch.db') as sg_db:
+                rows = sg_db.select('SELECT seq, name, indexer, indexerid FROM release_cache'
+                                    ' WHERE properlevel IS NULL AND seq > ? ORDER BY seq LIMIT ?', [last, batch])
+            if not rows:
+                break
+            kept = []
+            for cur_row in rows:
+                show_obj = helpers.find_show_by_id({cur_row['indexer']: cur_row['indexerid']}, no_exceptions=True)
+                is_repack, properlevel = proper_level(cur_row['name'], show_obj, log=False)
+                kept.append([int(is_repack), properlevel, cur_row['seq']])
+            with db.DBConnection('snatch.db') as sg_db:
+                sg_db.mass_action([['UPDATE release_cache SET is_repack = ?, properlevel = ? WHERE seq = ?', _v]
+                                   for _v in kept])
+            last, done = rows[-1]['seq'], done + len(kept)
+            time.sleep(0.1)
+    except (BaseException, Exception) as e:
+        logger.warning(f'Ranking the releases of the snatch cache stopped after {done}: {ex(e)}')
+        return
+    done and logger.log(f'Ranked {done} release{("s", "")[1 == done]} of the snatch cache')
 
 
 class ReleaseProviders(object):
@@ -791,6 +825,10 @@ class TVCache(object):
             # get version
             version = parse_result.version
 
+            # as a search of the cache ranks it, see proper_level
+            is_repack, properlevel = Quality.get_proper_level(
+                parse_result.extra_info_no_name(), version, parse_result.is_anime, check_is_repack=True)
+
             if name not in self.names_before:
                 logger.debug(f'Add to cache: [{name}]')
 
@@ -802,12 +840,12 @@ class TVCache(object):
                 ' (id, provider, name, season, episodes,'
                 ' indexerid,'
                 ' link_id, link, trackers, time, quality, release_group, version,'
-                ' indexer, size, uid)'
-                ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                ' indexer, size, uid, is_repack, properlevel)'
+                ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                 [release_id(url), pid, name, season_number, episode_text,
                  parse_result.show_obj.prodid,
                  link_id, link, trackers, cur_timestamp, quality, release_group, version,
-                 parse_result.show_obj.tvid, size, uid]]
+                 parse_result.show_obj.tvid, size, uid, int(is_repack), properlevel]]
 
     def search_cache(self,
                      episode,  # type: TVEpisode

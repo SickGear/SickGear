@@ -11965,10 +11965,11 @@ class Cache(MainHandler):
             return {}, {}, {}
         cutoff = sickgear.SNATCH_CACHE_DAYS and int(time.time()) - sickgear.SNATCH_CACHE_DAYS * 86400 or 0
         with db.DBConnection('snatch.db') as sg_db:
-            rows = sg_db.select(f'SELECT seq, {Cache.reason_columns} FROM release_cache_url'
+            rows = sg_db.select(f'SELECT seq, {Cache.reason_columns}, is_repack, properlevel FROM release_cache_url'
                                 f' WHERE (indexer, indexerid, season, episodes) IN (VALUES %s) ORDER BY seq'
                                 % ','.join(['(?,?,?,?)'] * len(keys)), [_v for _k in keys for _v in _k])
         memo, by_key, counts, sent = Cache.proper_memo, {}, {}, {_r['seq'] for _r in sql_result}
+        kept = []
         for cur_row, cur_reason in zip(rows, Cache.ignored(rows)):
             if cur_reason and cur_reason[2]:
                 continue
@@ -11979,17 +11980,29 @@ class Cache(MainHandler):
             if cur_row['provider'] not in order or cutoff > cur_row['time']:
                 continue
             memo_key = (cur_row['name'], cur_row['indexer'], cur_row['indexerid'])
-            if memo_key not in memo:
-                if 500000 < len(memo):
-                    memo.clear()
-                memo[memo_key] = proper_level(cur_row['name'], Cache.show_obj(cur_row['indexer'], cur_row['indexerid']))
+            # kept as the release was added, a release added before they were kept has its name parsed once
+            if None is not cur_row['properlevel']:
+                is_repack, properlevel = bool(cur_row['is_repack']), cur_row['properlevel']
+            else:
+                if memo_key not in memo:
+                    if 500000 < len(memo):
+                        memo.clear()
+                    memo[memo_key] = proper_level(
+                        cur_row['name'], Cache.show_obj(cur_row['indexer'], cur_row['indexerid']), log=False)
+                is_repack, properlevel = memo[memo_key]
+                kept.append([int(is_repack), properlevel, cur_row['seq']])
             # a result with what best_candidate compares
-            is_repack, properlevel = memo[memo_key]
             by_key.setdefault(key, {}).setdefault(order[cur_row['provider']], []).append(SimpleNamespace(
                 seq=cur_row['seq'], name=cur_row['name'], quality=helpers.try_int(cur_row['quality']),
                 release_group=cur_row['release_group'], is_repack=is_repack, properlevel=properlevel,
                 provider=cur_row['provider'], time=cur_row['time'],
                 snatched=cur_reason and 3 < len(cur_reason) and cur_row['seq'] in sent and cur_reason[3] or 0))
+
+        if kept:
+            # a name parsed here is kept with its release, so it is parsed once, not again after a restart
+            with db.DBConnection('snatch.db') as sg_db:
+                sg_db.mass_action([['UPDATE release_cache SET is_repack = ?, properlevel = ? WHERE seq = ?', _v]
+                                   for _v in kept])
 
         def rank(providers):
             # the results in the order a search takes them, each next as if the one before failed
