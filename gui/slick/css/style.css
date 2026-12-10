@@ -939,7 +939,7 @@ inc_bottom.tmpl
 
 .footer{
 	width:100%;
-	padding:6px 0 4px;
+	padding:6px 10px 4px;
 	line-height:1.35;
 	text-align:center;
 	clear:both;
@@ -972,6 +972,12 @@ inc_bottom.tmpl
 
 .footerhighlight{
 	display:inline
+}
+
+/* a link of the footer is underlined, its colour alone is close to that of the values around it */
+.footer a{
+	text-decoration:underline;
+	text-underline-offset:2px
 }
 
 #history-table thead th .icon-glyph,

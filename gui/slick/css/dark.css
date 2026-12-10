@@ -7,6 +7,11 @@
 	--btn-inverse-bottom:#222;
 	--btn-inverse-active:#222;
 	--text:#ddd;
+	/* the text of the top bar, 4.5:1 on the light top of its blue */
+	--nav-text:#fff;
+	/* the links of the footer, 5.7:1 on it, 9:1 under the pointer */
+	--link-footer:#5ba0dc;
+	--link-footer-hover:#9ccbf0;
 	--green-text:#393;
 }
 /* =======================================================================
@@ -388,6 +393,16 @@ inc_bottom.tmpl
 
 .footerhighlight{
 	color:#09a2ff
+}
+
+/* the links of the footer, the links of the page are dark on it */
+.footer a{
+	color:var(--link-footer)
+}
+
+.footer a:hover,
+.footer a:focus{
+	color:var(--link-footer-hover)
 }
 
 /* =======================================================================
@@ -1083,33 +1098,33 @@ input[type="checkbox"], input[type="radio"], input[type="search"]{
 }
 
 .navbar-default .navbar-brand{
-	color:var(--text)
+	color:var(--nav-text)
 }
 
 .navbar-default .navbar-brand:hover,
 .navbar-default .navbar-brand:focus{
-	color:var(--text);
+	color:var(--nav-text);
 	background-color:transparent
 }
 
 .navbar-default .navbar-text{
-	color:var(--text)
+	color:var(--nav-text)
 }
 
 .navbar-default .navbar-nav > li > a{
-	color:var(--text)
+	color:var(--nav-text)
 }
 
 .navbar-default .navbar-nav > li > a:hover,
 .navbar-default .navbar-nav > li > a:focus{
-	color:var(--text);
+	color:var(--nav-text);
 	background-color:#124477
 }
 
 .navbar-default .navbar-nav > .active > a,
 .navbar-default .navbar-nav > .active > a:hover,
 .navbar-default .navbar-nav > .active > a:focus{
-	color:var(--text);
+	color:var(--nav-text);
 	background-color:#124477
 }
 
