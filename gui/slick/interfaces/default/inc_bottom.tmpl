@@ -68,11 +68,12 @@
     #for $k, $v in $event.items()
         #if 'at' != $k
             #set $info = $re.findall('(.*)_(timeleft|time)', $k)[0]
-				<span id="next-connect-$info[0]" class="footer-item">$info[0].replace('-', ' ') <span class="footer-value $info[0]#if 'stopped' == $v# footer-warn" title="Search task not running, see the log#end if#"#if None is not $event['at']# data-at="$event['at']"#end if#>$v</span></span>
+				<span id="next-connect-$info[0]" class="footer-item"><a href="$localRoot/config/search/" title="Search task settings">$info[0].replace('-', ' ')</a> <span class="footer-value $info[0]#if 'stopped' == $v# footer-warn" title="Search task not running, see the log#end if#"#if None is not $event['at']# data-at="$event['at']"#end if#>$v</span></span>
         #end if
     #end for
 #end for
-#set $label = 'Show times as %s' % ('time left', 'clock time')['timeleft' == $info[1]]
+## the layout is a setting of SickGear, so a press changes it for every browser
+#set $label = 'Show times as %s, for every browser' % ('time left', 'clock time')['timeleft' == $info[1]]
 				<button type="button" id="footer-layout" class="footer-layout" aria-label="$label" title="$label"><i class="icon-glyph layout $info[1]"></i></button><span id="footer-note" role="status"></span>
 			</div>
 #if $diskfree
@@ -80,7 +81,9 @@
 				<span class="footer-label">Free space:</span>
     #for $drive, $free in $diskfree
         #set $warn = $MainHandler.footer_free_warning($free)
-				<span class="footer-item">$drive <span class="footer-value#if $warn# footer-warn" title="$warn#end if#">#echo re.sub(r'(?<=\d)(?=[A-Za-z])', ' ', $free.strip())#</span></span>
+        ## a long network or mount path shows its last folder, the whole path is in the tip
+        #set $drive_name = ([_p for _p in $re.split(r'[\\/]+', $drive) if _p] or [$drive])[-1]
+				<span class="footer-item"><span class="footer-drive" title="$drive">$drive_name</span> <span class="footer-value#if $warn# footer-warn" title="$warn#end if#">#echo re.sub(r'(?<=\d)(?=[A-Za-z])', ' ', $free.strip())#</span></span>
     #end for
 			</div>
 #end if
@@ -124,7 +127,7 @@ function footerTick(){
 }
 
 function footerLayout(layout){
-	var label = 'Show times as ' + ('timeleft' === layout ? 'clock time' : 'time left');
+	var label = 'Show times as ' + ('timeleft' === layout ? 'clock time' : 'time left') + ', for every browser';
 	$('#footer-layout').attr({'aria-label': label, title: label})
 		.find('.icon-glyph').removeClass('time timeleft').addClass(layout);
 }

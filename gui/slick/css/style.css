@@ -968,7 +968,20 @@ inc_bottom.tmpl
 	max-width:100%
 }
 
-/* the one separator, made here so it starts a wrapped line and never dangles at a line end */
+/* items wrap as whole pieces with one gap between them, the space between tags in the page plays no part */
+.footer-stats,
+.footer-next,
+.footer-free,
+.footer p{
+	display:flex;
+	flex-wrap:wrap;
+	justify-content:center;
+	align-items:baseline;
+	column-gap:0.4em
+}
+
+/* the one separator, made here so it starts a wrapped line and never dangles at a line end; the gap before it and
+   its margin after it are the same */
 .footer-item + .footer-item::before{
 	content:"|";
 	margin-right:0.4em
@@ -982,6 +995,13 @@ inc_bottom.tmpl
 
 	.footer-item{
 		margin:0 0.75em
+	}
+
+	/* a link of the footer is a 24 px target on a touch screen */
+	.footer a{
+		display:inline-block;
+		min-height:24px;
+		padding:4px 0
 	}
 }
 
@@ -6056,21 +6076,6 @@ pre{
 	#log-bar .log-bar-filter .log-bar-events{
 		flex:1 1 0;
 		min-width:0
-	}
-
-	body:has(#log-pane) .footer{
-		box-sizing:border-box;
-		max-height:1.6em;
-		padding:6px 16px 4px;
-		overflow:hidden;
-		white-space:nowrap;
-		text-overflow:ellipsis
-	}
-
-	body:has(#log-pane) .footer .footer-next,
-	body:has(#log-pane) .footer .footer-free,
-	body:has(#log-pane) .footer p{
-		display:none
 	}
 }
 
