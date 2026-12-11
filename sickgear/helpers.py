@@ -1393,12 +1393,28 @@ def check_port(host, port, timeout=1.0):
 
 
 def clear_unused_providers():
-    providers = [x.cache.providerID for x in sickgear.providers.sorted_sources() if x.is_active()]
+    """
+    the releases of a provider no longer in the list go; a provider turned off keeps its releases for the days of the
+    snatch cache, so turned on again, e.g. after a test of another provider, it has them, else they go
+    """
+    sources = sickgear.providers.sorted_sources()
+    known = [x.cache.providerID for x in sources]
+    active = [x.cache.providerID for x in sources if x.is_active()]
 
-    if providers:
-        with db.DBConnection('cache.db') as sg_db:
-            sg_db.action(f'DELETE FROM provider_cache WHERE provider NOT IN ({",".join(["?"] * len(providers))})',
-                         providers)
+    if known:
+        with db.DBConnection('snatch.db') as sg_db:
+            sg_db.action('DELETE FROM release_cache WHERE provider NOT IN (SELECT pid FROM release_provider'
+                         f' WHERE provider IN ({",".join(["?"] * len(known))}))', known)
+            # the releases of a provider turned off are not updated by a recent search, so its old ones go here
+            cutoff = sickgear.SNATCH_CACHE_DAYS and int(time.time()) - sickgear.SNATCH_CACHE_DAYS * 86400 or None
+            off = ('provider NOT IN (SELECT pid FROM release_provider'
+                   f' WHERE provider IN ({",".join(["?"] * len(active))}))') if active else '1 = 1'
+            if None is cutoff:
+                # with the snatch cache off, every release of a provider turned off goes; with no provider on, nothing
+                # goes
+                active and sg_db.action(f'DELETE FROM release_cache WHERE {off}', active)
+            else:
+                sg_db.action(f'DELETE FROM release_cache WHERE {off} AND time < ?', active + [cutoff])
 
 
 def make_search_segment_html_string(segment, max_eps=5):

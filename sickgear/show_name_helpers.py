@@ -30,7 +30,7 @@ from _23 import quote_plus
 
 # noinspection PyUnreachableCode
 if False:
-    from typing import AnyStr, List, Optional, Set, Union
+    from typing import AnyStr, List, Optional, Set, Tuple, Union
     from .tv import TVShow
     # noinspection PyUnresolvedReferences
     from re import Pattern
@@ -69,6 +69,22 @@ def pass_wordlist_checks(name,  # type: AnyStr
             logger.debug(f'{err_msg}show')
             return False
 
+    return not wordlist_block_reason(name, show_obj=show_obj, log=True)
+
+
+def wordlist_block_reason(name,  # type: AnyStr
+                          show_obj=None,  # type: Optional[TVShow]
+                          log=False  # type: bool
+                          ):  # type: (...) -> AnyStr
+    """
+    The reason the word lists block a release name, the built-in list, the global lists and those of a show, as search
+    checks them in pass_wordlist_checks
+
+    :param name: the release name to check
+    :param show_obj: TVShow object, for its own lists and the global words it leaves out
+    :param log: log the lines of a search, the cache page checks many names and logs none
+    :return: the text of the name an ignore word matched, or 'no required word' when a required word is missing, else ''
+    """
     word_list = {'sub(bed|ed|pack|s)', '(dk|fin|heb|kor|nor|nordic|pl|swe)sub(bed|ed|s)?',
                  '(dir|sample|sub|nfo)fix', 'sample', '(dvd)?extras',
                  'dub(bed)?'}
@@ -85,30 +101,30 @@ def pass_wordlist_checks(name,  # type: AnyStr
             if sickgear.IGNORE_WORDS_REGEX == show_obj.rls_ignore_words_regex:
                 word_list.update(show_obj.rls_ignore_words)
             else:
-                result = contains_any(name, show_obj.rls_ignore_words, rx=show_obj.rls_ignore_words_regex)
+                result = first_match(name, show_obj.rls_ignore_words, rx=show_obj.rls_ignore_words_regex, log=log)
         if show_obj.rls_global_exclude_ignore and isinstance(show_obj.rls_global_exclude_ignore, set):
             word_list = word_list - show_obj.rls_global_exclude_ignore
 
-    result = result or contains_any(name, word_list, rx=sickgear.IGNORE_WORDS_REGEX)
-    if None is not result and result:
-        logger.debug(f'Ignored: {name} for containing ignore word')
-        return False
+    result = result or first_match(name, word_list, rx=sickgear.IGNORE_WORDS_REGEX, log=log)
+    if result:
+        log and logger.debug(f'Ignored: {name} for containing ignore word')
+        return result
 
     result = None
     if show_obj:
         if show_obj.rls_require_words and isinstance(show_obj.rls_require_words, set):
-            result = not contains_any(name, show_obj.rls_require_words, rx=show_obj.rls_require_words_regex)
+            result = not first_match(name, show_obj.rls_require_words, rx=show_obj.rls_require_words_regex, log=log)
 
         if show_obj.rls_global_exclude_require and isinstance(show_obj.rls_global_exclude_require, set):
             req_word_list = req_word_list - show_obj.rls_global_exclude_require
 
     # if any of the good strings aren't in the name then say no
-    result = result or not_contains_any(name, req_word_list, rx=sickgear.REQUIRE_WORDS_REGEX)
-    if None is not result and result:
-        logger.debug(f'Ignored: {name} for not containing required word match')
-        return False
+    result = result or first_match(name, req_word_list, invert=True, rx=sickgear.REQUIRE_WORDS_REGEX, log=log)
+    if result:
+        log and logger.debug(f'Ignored: {name} for not containing required word match')
+        return 'no required word'
 
-    return True
+    return ''
 
 
 def not_contains_any(subject,  # type: AnyStr
@@ -150,16 +166,36 @@ def contains_any(subject,  # type: AnyStr
              then True for first pattern that does not match, or False
     :rtype: Union(NoneType, bool)
     """
+    found = first_match(subject, lookup_words, invert=invert, rx=rx, **kwargs)
+    return None if None is found else bool(found)
+
+
+def first_match(subject,  # type: AnyStr
+                lookup_words,  # type: Union[AnyStr, Set[AnyStr]]
+                invert=False,  # type: bool
+                rx=None,
+                log=True,  # type: bool
+                **kwargs
+                ):  # type: (...) -> Optional[AnyStr]
+    """
+    As contains_any, with the word that decided it
+
+    :return: None if no checking was done, the text of subject the first lookup word matched, between the bounds of a
+     word, or with invert the first lookup word not found, else ''
+    """
     compiled_words = compile_word_list(lookup_words, rx=rx, **kwargs)
     if subject and compiled_words:
-        for rc_filter in compiled_words:
+        for cur_word, rc_filter in compiled_words:
             match = rc_filter.search(subject)
             if (match and not invert) or (not match and invert):
-                msg = match and not invert and 'Found match' or ''
-                msg = not match and invert and 'No match found' or msg
-                logger.debug(f'{msg} from pattern: {rc_filter.pattern} in text: {subject} ')
-                return True
-        return False
+                if log:
+                    msg = match and not invert and 'Found match' or ''
+                    msg = not match and invert and 'No match found' or msg
+                    logger.debug(f'{msg} from pattern: {rc_filter.pattern} in text: {subject} ')
+                # the text between the bounds of the default prefix and suffix, the first and last group of the pattern
+                found = match and not kwargs and subject[match.end(1):match.start(rc_filter.groups)]
+                return found or cur_word or rc_filter.pattern
+        return ''
     return None
 
 
@@ -167,8 +203,10 @@ def compile_word_list(lookup_words,  # type: Union[AnyStr, Set[AnyStr]]
                       re_prefix=r'(^|[\W_])',  # type: AnyStr
                       re_suffix=r'($|[\W_])',  # type: AnyStr
                       rx=None
-                      ):  # type: (...) -> List[Pattern[AnyStr]]
-
+                      ):  # type: (...) -> List[Tuple[AnyStr, Pattern[AnyStr]]]
+    """
+    :return: each lookup word with its compiled pattern, a word that does not compile left out
+    """
     result = []
     if lookup_words:
         if None is rx:
@@ -185,7 +223,7 @@ def compile_word_list(lookup_words,  # type: Union[AnyStr, Set[AnyStr]]
             try:
                 # !0 == regex and subject = s / 'what\'s the "time"' / what\'s\ the\ \"time\"
                 subject = search_raw and re.escape(word) or re.sub(r'([\" \'])', r'\\\1', word)
-                result.append(re.compile(f'(?i){re_prefix}{subject}{re_suffix}'))
+                result.append((word, re.compile(f'(?i){re_prefix}{subject}{re_suffix}')))
             except re.error as e:
                 logger.debug(f'Failure to compile filter expression: {word} ... Reason: {ex(e)}')
 

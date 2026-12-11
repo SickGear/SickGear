@@ -15,7 +15,11 @@
 # along with SickGear.  If not, see <http://www.gnu.org/licenses/>.
 
 import datetime
+import hashlib
 import itertools
+import os
+import re
+import sys
 import time
 
 import sickgear
@@ -30,8 +34,443 @@ from .tv import TVEpisode
 
 # noinspection PyUnreachableCode
 if False:
-    from typing import Any, AnyStr, Dict, List, Tuple, Union
+    from typing import Any, AnyStr, Dict, List, Optional, Tuple, Union
     from providers.generic import GenericProvider, NZBProvider, TorrentProvider
+
+
+def release_id(url):
+    # type: (AnyStr) -> int
+    """
+    :return: the row id of a release, a 64 bit hash of its full link, as a signed int for sqlite
+    """
+    return int.from_bytes(hashlib.blake2b((url or '').encode('utf-8'), digest_size=8).digest(), 'big', signed=True)
+
+
+def proper_level(title, show_obj, log=True):
+    """
+    :param title: a release name
+    :param show_obj: the show of the release
+    :param log: log the parse, the cache page reads many names and logs none
+    :return: whether the release is a repack, and its proper level, as a search result of the cache gets them
+    """
+    np = NameParser(False, show_obj=show_obj)
+    try:
+        parsed_result = np.parse(title, log_result=log)
+        extra_info_no_name = parsed_result.extra_info_no_name()
+        version = parsed_result.version
+        is_anime = parsed_result.is_anime
+    except (BaseException, Exception):
+        extra_info_no_name = None
+        version = -1
+        is_anime = False
+    return Quality.get_proper_level(extra_info_no_name, version, is_anime, check_is_repack=True)
+
+
+def fill_ranking(batch=500):
+    """
+    once, after a start, keep the repack and proper level with each release of the snatch cache that has none, those
+    added before they were kept; in batches, so a search or the cache page is not held up for long; an error ends it,
+    the page parses the rest as it shows them and the next start goes on
+    """
+    last = done = 0
+    try:
+        with db.DBConnection('snatch.db') as sg_db:
+            if not sg_db.has_column('release_cache', 'properlevel'):
+                return
+        while True:
+            with db.DBConnection('snatch.db') as sg_db:
+                rows = sg_db.select('SELECT seq, name, indexer, indexerid FROM release_cache'
+                                    ' WHERE properlevel IS NULL AND seq > ? ORDER BY seq LIMIT ?', [last, batch])
+            if not rows:
+                break
+            kept = []
+            for cur_row in rows:
+                show_obj = helpers.find_show_by_id({cur_row['indexer']: cur_row['indexerid']}, no_exceptions=True)
+                is_repack, properlevel = proper_level(cur_row['name'], show_obj, log=False)
+                kept.append([int(is_repack), properlevel, cur_row['seq']])
+            with db.DBConnection('snatch.db') as sg_db:
+                sg_db.mass_action([['UPDATE release_cache SET is_repack = ?, properlevel = ? WHERE seq = ?', _v]
+                                   for _v in kept])
+            last, done = rows[-1]['seq'], done + len(kept)
+            time.sleep(0.1)
+    except (BaseException, Exception) as e:
+        logger.warning(f'Ranking the releases of the snatch cache stopped after {done}: {ex(e)}')
+        return
+    done and logger.log(f'Ranked {done} release{("s", "")[1 == done]} of the snatch cache')
+
+
+class ReleaseProviders(object):
+    """
+    a provider kept as a small number in the tables of snatch.db, its pid in release_provider
+    """
+    ids = {}  # type: Dict[AnyStr, int]
+
+    @classmethod
+    def reset(cls, provider=None):
+        if None is provider:
+            cls.ids = {}
+        else:
+            cls.ids.pop(provider, None)
+
+    @classmethod
+    def get_id(cls, sg_db, provider):
+        # type: (Any, AnyStr) -> int
+        """
+        :return: the pid of a provider, added when new
+        """
+        if provider not in cls.ids:
+            sg_db.action('INSERT OR IGNORE INTO release_provider (provider) VALUES (?)', [provider])
+            cls.ids[provider] = sg_db.select('SELECT pid FROM release_provider WHERE provider = ?',
+                                             [provider])[0]['pid']
+        return cls.ids[provider]
+
+
+class ReleaseLinks(object):
+    """
+    the links of a provider share a start and an end, e.g. the site address and an api key, each kept once in
+    release_link; a row of release_cache holds only the part between, or the whole link when no pattern fits it
+    """
+    cap = 8  # patterns per provider, a link past them is stored whole
+    min_shared = 12  # a pattern keeps at least this many characters out of each row
+    patterns = {}  # type: Dict[AnyStr, List[Tuple[int, AnyStr, AnyStr]]]
+    last_whole = {}  # type: Dict[AnyStr, AnyStr]
+
+    @classmethod
+    def reset(cls, provider=None):
+        if None is provider:
+            cls.patterns, cls.last_whole = {}, {}
+        else:
+            cls.patterns.pop(provider, None)
+            cls.last_whole.pop(provider, None)
+
+    @classmethod
+    def load(cls, sg_db, provider):
+        if provider not in cls.patterns:
+            cls.patterns[provider] = [(r['link_id'], r['prefix'], r['suffix']) for r in sg_db.select(
+                'SELECT link_id, prefix, suffix FROM release_link WHERE provider = ?',
+                [ReleaseProviders.get_id(sg_db, provider)]) or []]
+        return cls.patterns[provider]
+
+    @staticmethod
+    def shared(url, other):
+        # type: (AnyStr, AnyStr) -> Tuple[AnyStr, AnyStr]
+        """
+        :return: the start and end two links share, the start cut back to its last / or = and the end cut forward to
+        its first character that is not a letter or digit, so ids that share their first or last digits stay in the row
+        """
+        n = 0
+        while n < min(len(url), len(other)) and url[n] == other[n]:
+            n += 1
+        prefix = url[:n]
+        cut = max(prefix.rfind('/'), prefix.rfind('='))
+        prefix = prefix[:cut + 1]
+        rest, other_rest = url[len(prefix):], other[len(prefix):]
+        n = 0
+        while n < min(len(rest), len(other_rest)) and rest[-1 - n] == other_rest[-1 - n]:
+            n += 1
+        suffix = rest[len(rest) - n:]
+        cut = next((i for i, c in enumerate(suffix) if not c.isalnum()), len(suffix))
+        suffix = suffix[cut:]
+        if len(prefix) + len(suffix) >= len(url) or len(prefix) + len(suffix) >= len(other):
+            return '', ''
+        return prefix, suffix
+
+    @classmethod
+    def split(cls, sg_db, provider, url):
+        # type: (Any, AnyStr, AnyStr) -> Tuple[int, AnyStr]
+        """
+        :return: the link_id of the pattern and the part of the link between its start and end, or 0 and the whole link
+        """
+        url = url or ''
+        patterns = cls.load(sg_db, provider)
+        for cur_id, cur_prefix, cur_suffix in sorted(patterns, key=lambda p: -len(p[1]) - len(p[2])):
+            if len(url) > len(cur_prefix) + len(cur_suffix) and url.startswith(cur_prefix) \
+                    and url.endswith(cur_suffix):
+                return cur_id, url[len(cur_prefix):len(url) - len(cur_suffix)]
+        other, cls.last_whole[provider] = cls.last_whole.get(provider), url
+        if other and other != url and len(patterns) < cls.cap:
+            prefix, suffix = cls.shared(url, other)
+            if cls.min_shared <= len(prefix) + len(suffix):
+                pid = ReleaseProviders.get_id(sg_db, provider)
+                sg_db.action('INSERT OR IGNORE INTO release_link (provider, prefix, suffix) VALUES (?,?,?)',
+                             [pid, prefix, suffix])
+                link_id = sg_db.select('SELECT link_id FROM release_link WHERE provider = ? AND prefix = ?'
+                                       ' AND suffix = ?', [pid, prefix, suffix])[0]['link_id']
+                patterns.append((link_id, prefix, suffix))
+                return link_id, url[len(prefix):len(url) - len(suffix)]
+        return 0, url
+
+
+class ReleaseTrackers(object):
+    """
+    the trackers at the end of a magnet link, each kept once for its provider in release_tracker under a code of two
+    characters; a row holds the codes of its trackers in their order, so the same link comes back whatever their order
+    """
+    digits = '0123456789abcdefghijklmnopqrstuvwxyz'
+    codes = {}  # type: Dict[AnyStr, Dict[AnyStr, AnyStr]]
+
+    @classmethod
+    def reset(cls, provider=None):
+        if None is provider:
+            cls.codes = {}
+        else:
+            cls.codes.pop(provider, None)
+
+    @classmethod
+    def load(cls, sg_db, provider):
+        if provider not in cls.codes:
+            cls.codes[provider] = {r['url']: r['code'] for r in sg_db.select(
+                'SELECT code, url FROM release_tracker WHERE provider = ?',
+                [ReleaseProviders.get_id(sg_db, provider)]) or []}
+        return cls.codes[provider]
+
+    @classmethod
+    def split(cls, sg_db, provider, url):
+        # type: (Any, AnyStr, AnyStr) -> Tuple[AnyStr, Optional[AnyStr]]
+        """
+        :return: the link before its trackers and the codes of the trackers, or the whole link and None when it is not
+        a magnet link that ends with its trackers
+        """
+        if not url.startswith('magnet:?'):
+            return url, None
+        params = url[len('magnet:?'):].split('&')
+        n = next((i for i, p in enumerate(params) if p.startswith('tr=')), len(params))
+        # a tracker between other parts, or no part before the trackers, is not kept apart, the link stays whole
+        if not n or len(params) == n or not all(p.startswith('tr=') for p in params[n:]):
+            return url, None
+        known = cls.load(sg_db, provider)
+        codes = []
+        for cur_tracker in (p[len('tr='):] for p in params[n:]):
+            code = known.get(cur_tracker)
+            if None is code:
+                if len(cls.digits) ** 2 <= len(known):
+                    return url, None
+                code = cls.digits[len(known) // len(cls.digits)] + cls.digits[len(known) % len(cls.digits)]
+                pid = ReleaseProviders.get_id(sg_db, provider)
+                sg_db.action('INSERT OR IGNORE INTO release_tracker (provider, code, url) VALUES (?,?,?)',
+                             [pid, code, cur_tracker])
+                code = known[cur_tracker] = sg_db.select(
+                    'SELECT code FROM release_tracker WHERE provider = ? AND url = ?',
+                    [pid, cur_tracker])[0]['code']
+            codes.append(code)
+        return 'magnet:?' + '&'.join(params[:n]), ''.join(codes)
+
+
+def split_link(sg_db, provider, url):
+    # type: (Any, AnyStr, AnyStr) -> Tuple[int, AnyStr, Optional[AnyStr]]
+    """
+    :return: the link_id of the pattern, the part of the link a row keeps, and the codes of its trackers or None
+    """
+    head, trackers = ReleaseTrackers.split(sg_db, provider, url or '')
+    link_id, link = ReleaseLinks.split(sg_db, provider, head)
+    return link_id, link, trackers
+
+
+def import_provider_cache():
+    """
+    move the releases of provider_cache in cache.db, as kept by an older version, into snatch.db; a link already there
+    is ignored, so a second run, or a run after a stop part way, adds nothing twice; provider_cache is left empty
+    """
+    with db.DBConnection('cache.db') as cache_db:
+        if not cache_db.has_table('provider_cache'):
+            return
+        rows = cache_db.select('SELECT * FROM provider_cache ORDER BY time') or []
+        if not rows:
+            return
+        logger.log(f'Moving {len(rows)} release{("s", "")[1 == len(rows)]} of provider_cache into snatch.db')
+        ReleaseProviders.reset()
+        ReleaseLinks.reset()
+        ReleaseTrackers.reset()
+        with db.DBConnection('snatch.db') as snatch_db:
+            sql_l = []
+            for cur_row in rows:
+                link_id, link, trackers = split_link(snatch_db, cur_row['provider'], cur_row['url'])
+                sql_l.append([
+                    'INSERT OR IGNORE INTO release_cache (id, provider, name, season, episodes, indexer, indexerid,'
+                    ' link_id, link, trackers, time, quality, release_group, version, size, uid)'
+                    ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                    [release_id(cur_row['url']), ReleaseProviders.get_id(snatch_db, cur_row['provider']),
+                     cur_row['name'], cur_row['season'],
+                     cur_row['episodes'], cur_row['indexer'], cur_row['indexerid'], link_id, link, trackers,
+                     cur_row['time'], cur_row['quality'], cur_row['release_group'], cur_row['version'],
+                     cur_row['size'], cur_row['uid']]])
+            snatch_db.mass_action(sql_l)
+        ReleaseLinks.reset()
+        ReleaseTrackers.reset()
+        # only once the rows are in snatch.db, a stop before this moves them again at the next start
+        cache_db.action('DELETE FROM provider_cache')
+        cache_db.action('VACUUM')
+
+
+# git runs these hooks after a checkout or a merge done outside SickGear, e.g. a git checkout of an older branch; they
+# copy the kept releases into provider_cache when the files are then of a version with no snatch.db
+HANDOVER_MARK = '# SickGear snatch cache hand over, SickGear writes this file at each start'
+HANDOVER_SCRIPT = HANDOVER_MARK + '''
+import os
+import sqlite3
+import sys
+
+prog_dir, data_dir = (os.path.normcase(os.path.realpath(_p)) for _p in sys.argv[1:3])
+here = os.path.normcase(os.path.realpath(os.getcwd()))
+# only for the install of SickGear, and only when its files are now of a version with no snatch.db
+if here != prog_dir or os.path.isfile(os.path.join(here, 'sickgear', 'databases', 'snatch_db.py')):
+    sys.exit(0)
+snatch_file, cache_file = (os.path.join(data_dir, _f) for _f in ('snatch.db', 'cache.db'))
+if not os.path.isfile(snatch_file) or not os.path.isfile(cache_file):
+    sys.exit(0)
+snatch = sqlite3.connect(snatch_file)
+snatch.row_factory = sqlite3.Row
+try:
+    rows = snatch.execute('SELECT * FROM release_cache_url').fetchall()
+except sqlite3.Error:
+    rows = []
+snatch.close()
+cache = sqlite3.connect(cache_file, timeout=20)
+names = [_c[1] for _c in cache.execute('pragma table_info([provider_cache])')]
+if rows and names:
+    cols = [_c for _c in names if _c in rows[0].keys()]
+    with cache:
+        cache.execute('DELETE FROM provider_cache')
+        cache.executemany('INSERT OR IGNORE INTO provider_cache ([%s]) VALUES (%s)' % (
+            '], ['.join(cols), ','.join(['?'] * len(cols))), [[_r[_c] for _c in cols] for _r in rows])
+cache.close()
+'''
+
+
+def install_git_handover():
+    """
+    write the hooks that hand the kept releases over to an older version after a git checkout or merge done outside
+    SickGear; a hook of that name that is not of SickGear is left as it is
+    """
+    git_dir = os.path.join(sickgear.PROG_DIR, '.git')
+    if not os.path.isdir(git_dir):
+        return
+    script = os.path.join(git_dir, 'sickgear_snatch_handover.py')
+    paths = [_p.replace('\\', '/') for _p in (sys.executable, script, sickgear.PROG_DIR, sickgear.DATA_DIR)]
+    hook = '\n'.join(['#!/bin/sh', HANDOVER_MARK, '"%s" "%s" "%s" "%s"' % tuple(paths), ''])
+    try:
+        with open(script, 'w', encoding='utf-8') as fh:
+            fh.write(HANDOVER_SCRIPT)
+        for cur_name in ('post-checkout', 'post-merge'):
+            cur_file = os.path.join(git_dir, 'hooks', cur_name)
+            if os.path.isfile(cur_file):
+                with open(cur_file, encoding='utf-8', errors='replace') as fh:
+                    if HANDOVER_MARK not in fh.read():
+                        logger.debug(f'Not writing git hook {cur_name}, one that is not of SickGear is there')
+                        continue
+            with open(cur_file, 'w', encoding='utf-8', newline='\n') as fh:
+                fh.write(hook)
+            os.chmod(cur_file, 0o755)
+    except (BaseException, Exception) as e:
+        logger.debug(f'Could not write the git hooks of the snatch cache: {ex(e)}')
+
+
+def note_snatch_cache_since():
+    # type: (...) -> bool
+    """
+    note when the snatch cache began gathering, the time of its oldest release when first noted, e.g. a release kept by
+    an older version before the move into snatch.db; once the cache holds its days of releases the oldest falls off
+    daily, so the time noted stays; the cache turned off clears it
+
+    :return: True if the time noted changed, so that a caller saves the settings
+    """
+    if not sickgear.SNATCH_CACHE_DAYS:
+        since = 0
+    elif sickgear.SNATCH_CACHE_SINCE:
+        return False
+    else:
+        with db.DBConnection('snatch.db') as sg_db:
+            rows = sg_db.has_table('release_cache') and sg_db.select('SELECT MIN(time) AS oldest FROM release_cache')
+        since = rows and helpers.try_int(rows[0]['oldest'], 0) or 0
+    if since == sickgear.SNATCH_CACHE_SINCE:
+        return False
+    sickgear.SNATCH_CACHE_SINCE = since
+    return True
+
+
+def link_for_display(url, rx_auths=None):
+    # type: (AnyStr, Optional[Union[re.Pattern, bool]]) -> AnyStr
+    """
+    :param url: a link
+    :param rx_auths: the pattern of the logins and keys from _rx_auths, False to leave logins and keys as they are, as
+    links_for_display applies them itself, None to read them
+    :return: the link with a placeholder for each secret, as apikey={apikey} for a key in it, and {secret} for any login
+    or key of the provider settings, and {trackers} for the trackers of a magnet link, so that a page shows the form of
+    a link and never a key; a value under 8 characters is replaced only where it stands alone, as the log filter does
+    """
+    # a key of any length, where the log filter masks only 6 characters or more
+    text = re.sub(helpers.rxc_url_key.pattern.replace('{6,}', '+'),
+                  lambda m: m.group(0)[:m.start(1) - m.start(0)] + '{%s}' % m.group(0).split('=')[0].lower(), url or '')
+    # the user id and key of a newznab link, as getnzb/<id>.nzb&i=<user id>&r=<key>, and other user names
+    text = re.sub(r'(?i)(?<=[?&;])(i|r|uid|user|userid|username)=[^&;#\s]+', lambda m: '%s={%s}' % (
+        m.group(1), m.group(1).lower()), text)
+    # the trackers of a magnet link are one placeholder, a page needs no list of them, the copy gets the whole link
+    if text.startswith('magnet:'):
+        text = re.sub(r'(?:&tr=[^&]*)+', '&tr={trackers}', text)
+    if None is rx_auths:
+        rx_auths = _rx_auths()
+    return rx_auths.sub('{secret}', text) if rx_auths else text
+
+
+def _auths():
+    # type: (...) -> List[AnyStr]
+    """
+    :return: every login and key of the provider settings, longest first
+    """
+    try:
+        return sorted({_a for _a in sickgear.GenericProvider.dedupe_auths(True) if _a}, key=len, reverse=True)
+    except (BaseException, Exception):
+        return []
+
+
+def _rx_auths(auths=None):
+    # type: (Optional[List[AnyStr]]) -> Optional[re.Pattern]
+    """
+    :return: one pattern of every login and key of the provider settings, longest first, or None if there are none;
+    made once for a page of links, as reading the settings of each provider for each link made a page of 850 slow
+    """
+    auths = _auths() if None is auths else auths
+    if not auths:
+        return None
+    return re.compile('(?i)' + '|'.join(
+        (r'(?<![a-z0-9])%s(?![a-z0-9])', '%s')[7 < len(_a)] % re.escape(_a) for _a in auths))
+
+
+def links_for_display(urls):
+    # type: (List[AnyStr]) -> List[AnyStr]
+    """
+    :return: each link as link_for_display gives it, with the logins and keys of the settings read once
+    """
+    auths = _auths()
+    rx_auths, lowered = _rx_auths(auths), [_a.lower() for _a in auths]
+    result = []
+    for cur_url in urls:
+        text = link_for_display(cur_url, rx_auths=False)
+        # the pattern of many logins and keys is slow over a long link, most links hold none, a plain find says which
+        low = text.lower()
+        result.append(rx_auths.sub('{secret}', text) if rx_auths and any(_a in low for _a in lowered) else text)
+    return result
+
+
+def export_provider_cache():
+    """
+    before code that has no snatch.db takes over, e.g. a change to an older branch, its provider_cache gets the releases
+    of snatch.db with their whole links, so the snatch cache of that code has them; snatch.db keeps them for a return
+    """
+    with db.DBConnection('snatch.db') as snatch_db:
+        if not snatch_db.has_table('release_cache'):
+            return
+        rows = snatch_db.select('SELECT * FROM release_cache_url') or []
+    with db.DBConnection('cache.db') as cache_db:
+        if not rows or not cache_db.has_table('provider_cache'):
+            return
+        cols = [_c['name'] for _c in cache_db.select('pragma table_info([provider_cache])')
+                if 'url' == _c['name'] or _c['name'] in rows[0].keys()]
+        logger.log(f'Copying {len(rows)} release{("s", "")[1 == len(rows)]} of snatch.db into provider_cache')
+        sql = 'INSERT OR IGNORE INTO provider_cache ([%s]) VALUES (%s)' % (
+            '], ['.join(cols), ','.join(['?'] * len(cols)))
+        cache_db.mass_action([['DELETE FROM provider_cache']]
+                             + [[sql, [cur_row[_c] for _c in cols]] for cur_row in rows])
 
 
 class CacheDBConnection(db.DBConnection):
@@ -50,11 +489,6 @@ class CacheDBConnection(db.DBConnection):
         except (BaseException, Exception) as e:
             if ex(e) != 'table lastUpdate already exists':
                 raise e
-        # recent search reads the cache by provider and show, the snatch cache keeps many days of it; an index with no
-        # db version, so nothing is to roll back and an older version is not bothered by it
-        if self.has_table('provider_cache'):
-            self.action('CREATE INDEX IF NOT EXISTS idx_provider_cache_show'
-                        ' ON provider_cache (provider, indexer, indexerid, season)')
         CacheDBConnection.table_checked = True
 
 
@@ -76,6 +510,11 @@ class TVCache(object):
         # type: (...) -> CacheDBConnection
         return CacheDBConnection()
 
+    @staticmethod
+    def get_snatch_db():
+        # type: (...) -> db.DBConnection
+        return db.DBConnection('snatch.db')
+
     def clear_cache(self, note_names=False):
         """
         with the snatch cache on, only releases older than its days go, so an episode set wanted later is found in the
@@ -84,32 +523,38 @@ class TVCache(object):
         :param note_names: an update of the cache notes the names in it first, a search that clears it does not, so the
         names a search adds are logged
         """
-        with self.get_db() as sg_db:
+        # what is kept in memory of the snatch.db tables is read again at each update, so it never outlives its table,
+        # e.g. a snatch.db restored
+        ReleaseProviders.reset(self.providerID)
+        ReleaseLinks.reset(self.providerID)
+        ReleaseTrackers.reset(self.providerID)
+        with self.get_snatch_db() as sg_db:
+            pid = ReleaseProviders.get_id(sg_db, self.providerID)
             if note_names:
-                rows = sg_db.select('SELECT name, url, time FROM provider_cache WHERE provider = ?', [self.providerID])
+                rows = sg_db.select('SELECT name, id, time FROM release_cache WHERE provider = ?', [pid])
                 self.names_before = {r['name'] for r in rows}
                 self.names_kept = {}
             keep_days = sickgear.SNATCH_CACHE_DAYS
             if keep_days:
                 cutoff = int(time.time()) - keep_days * 86400
-                sg_db.action('DELETE FROM provider_cache WHERE provider = ? AND time < ?', [self.providerID, cutoff])
+                sg_db.action('DELETE FROM release_cache WHERE provider = ? AND time < ?', [pid, cutoff])
                 if note_names:
-                    self.names_kept = self.urls_of_names(r for r in rows if cutoff <= (r['time'] or 0))
+                    self.names_kept = self.ids_of_names(r for r in rows if cutoff <= (r['time'] or 0))
             elif self.should_clear_cache():
-                sg_db.action('DELETE FROM provider_cache WHERE provider = ?', [self.providerID])
+                sg_db.action('DELETE FROM release_cache WHERE provider = ?', [pid])
             elif note_names:
-                self.names_kept = self.urls_of_names(rows)
+                self.names_kept = self.ids_of_names(rows)
 
     @staticmethod
-    def urls_of_names(rows):
+    def ids_of_names(rows):
         # type: (Any) -> Dict[AnyStr, set]
         """
-        :return: the links of each name of the rows
+        :return: the release ids of each name of the rows, a hash of the link, so no link is built to compare
         """
-        urls = {}
+        ids = {}
         for cur_row in rows:
-            urls.setdefault(cur_row['name'], set()).add(cur_row['url'])
-        return urls
+            ids.setdefault(cur_row['name'], set()).add(cur_row['id'])
+        return ids
 
     def _title_and_url(self, item):
         """
@@ -158,7 +603,7 @@ class TVCache(object):
                     sql_l.append(ci)
 
             if sql_l:
-                with self.get_db() as sg_db:
+                with self.get_snatch_db() as sg_db:
                     try:
                         sg_db.mass_action(sql_l)
                     except (BaseException, Exception) as e:
@@ -315,14 +760,19 @@ class TVCache(object):
         :return:
         """
         # a release kept in the cache through this update is in it, no parse and add again
-        kept_urls = self.names_kept.get(name)
-        if kept_urls:
+        kept_ids = self.names_kept.get(name)
+        if kept_ids:
+            rid = release_id(url)
             # a name kept at one link takes a new link, a link of another row stays as it is (OR IGNORE); a name kept at
             # several links is left as it is
-            if url not in kept_urls and 1 == len(kept_urls):
-                return ['UPDATE OR IGNORE provider_cache SET url = ? WHERE provider = ? AND url = ?',
-                        [url, self.providerID, next(iter(kept_urls))]]
-            return
+            if rid in kept_ids or 1 != len(kept_ids):
+                return
+            with self.get_snatch_db() as sg_db:
+                pid = ReleaseProviders.get_id(sg_db, self.providerID)
+                link_id, link, trackers = split_link(sg_db, self.providerID, url)
+            return ['UPDATE OR IGNORE release_cache SET id = ?, link_id = ?, link = ?, trackers = ?'
+                    ' WHERE provider = ? AND id = ?',
+                    [rid, link_id, link, trackers, pid, next(iter(kept_ids))]]
 
         # check if we passed in a parsed result or should we try and create one
         if not parse_result:
@@ -375,20 +825,27 @@ class TVCache(object):
             # get version
             version = parse_result.version
 
+            # as a search of the cache ranks it, see proper_level
+            is_repack, properlevel = Quality.get_proper_level(
+                parse_result.extra_info_no_name(), version, parse_result.is_anime, check_is_repack=True)
+
             if name not in self.names_before:
                 logger.debug(f'Add to cache: [{name}]')
 
+            with self.get_snatch_db() as sg_db:
+                pid = ReleaseProviders.get_id(sg_db, self.providerID)
+                link_id, link, trackers = split_link(sg_db, self.providerID, url)
             return [
-                'INSERT OR IGNORE INTO provider_cache'
-                ' (provider, name, season, episodes,'
+                'INSERT OR IGNORE INTO release_cache'
+                ' (id, provider, name, season, episodes,'
                 ' indexerid,'
-                ' url, time, quality, release_group, version,'
-                ' indexer, size, uid)'
-                ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                [self.providerID, name, season_number, episode_text,
+                ' link_id, link, trackers, time, quality, release_group, version,'
+                ' indexer, size, uid, is_repack, properlevel)'
+                ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                [release_id(url), pid, name, season_number, episode_text,
                  parse_result.show_obj.prodid,
-                 url, cur_timestamp, quality, release_group, version,
-                 parse_result.show_obj.tvid, size, uid]]
+                 link_id, link, trackers, cur_timestamp, quality, release_group, version,
+                 parse_result.show_obj.tvid, size, uid, int(is_repack), properlevel]]
 
     def search_cache(self,
                      episode,  # type: TVEpisode
@@ -418,13 +875,13 @@ class TVCache(object):
         :rtype:
         """
         # the names in brackets, so the provider and the date are of all three
-        sql = "SELECT * FROM provider_cache WHERE (name LIKE '%.PROPER.%' OR name LIKE '%.REPACK.%'" \
+        sql = "SELECT * FROM release_cache_url WHERE (name LIKE '%.PROPER.%' OR name LIKE '%.REPACK.%'" \
               " OR name LIKE '%.REAL.%') AND provider = ?"
 
         if date:
             sql += f' AND time >= {int(time.mktime(date.timetuple()))!s}'
 
-        with self.get_db() as sg_db:
+        with self.get_snatch_db() as sg_db:
             return list(filter(lambda x: x['indexerid'] != 0, sg_db.select(sql, [self.providerID])))
 
     def find_needed_episodes(self, ep_obj_list, manual_search=False):
@@ -445,7 +902,7 @@ class TVCache(object):
         for ep_obj in ep_obj_list:
             sql_l.append([
                 'SELECT *'
-                + ' FROM provider_cache'
+                + ' FROM release_cache_url'
                 + ' WHERE provider = ?'
                 + ' AND indexer = ? AND indexerid = ?'
                 + ' AND season = ? AND episodes LIKE ?'
@@ -454,7 +911,7 @@ class TVCache(object):
                 [self.providerID,
                  ep_obj.show_obj.tvid, ep_obj.show_obj.prodid,
                  ep_obj.season, f'%|{ep_obj.episode!s}|%', cutoff]])
-        with self.get_db() as sg_db:
+        with self.get_snatch_db() as sg_db:
             sql_result = sg_db.mass_action(sql_l)
         if sql_result:
             sql_result = list(itertools.chain(*sql_result))
@@ -522,18 +979,7 @@ class TVCache(object):
             result.size = size
             result.puid = uid
             result.content = None
-            np = NameParser(False, show_obj=show_obj)
-            try:
-                parsed_result = np.parse(title)
-                extra_info_no_name = parsed_result.extra_info_no_name()
-                version = parsed_result.version
-                is_anime = parsed_result.is_anime
-            except (BaseException, Exception):
-                extra_info_no_name = None
-                version = -1
-                is_anime = False
-            result.is_repack, result.properlevel = Quality.get_proper_level(extra_info_no_name, version, is_anime,
-                                                                            check_is_repack=True)
+            result.is_repack, result.properlevel = proper_level(title, show_obj)
 
             # add it to the list
             if (ep_obj := ep_obj_list[0]) not in needed_eps:

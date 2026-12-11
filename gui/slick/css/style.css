@@ -3332,17 +3332,15 @@ cache.tmpl
 	overflow-wrap:anywhere
 }
 
-#cacheTable th.col-prov{width:51px}
+#cacheTable th.col-prov{width:80px}
 #cacheTable th.col-show{width:170px}
-#cacheTable th.col-sn{width:37px}
-#cacheTable th.col-episodes{width:43px}
+#cacheTable th.col-sn{width:84px}
 #cacheTable th.col-tvinfo{width:84px}
-#cacheTable th.col-url{width:34px}
 #cacheTable th.col-age{width:45px}
 #cacheTable th.col-quality{width:72px}
 #cacheTable th.col-group{width:80px}
-#cacheTable th.col-ver{width:43px}
-#cacheTable th.col-size{width:72px}
+#cacheTable th.col-ver{width:78px}
+#cacheTable th.col-size{width:80px}
 
 /* room for the sort arrows beside a short heading, set before the sorter starts so no column moves when it does */
 #cacheTable thead th:not(.sorter-false){
@@ -3364,14 +3362,12 @@ td.col-name-cache{
 	text-align:left
 }
 
+/* a show name on one line, a long one cut with its whole name in the tip */
 #cacheTable td.col-show{
-	text-align:left
-}
-
-th.col-episodes,
-td.col-episodes{
-	max-width:250px;
-	word-wrap:break-word
+	text-align:left;
+	overflow:hidden;
+	white-space:nowrap;
+	text-overflow:ellipsis
 }
 
 th.col-cache,
@@ -3389,11 +3385,16 @@ td.col-cache{
 	text-align:right
 }
 
+/* a group on one line, a long one cut with its whole name in the tip */
 #cacheTable td.col-group{
-	max-width:120px;
 	overflow:hidden;
 	white-space:nowrap;
 	text-overflow:ellipsis
+}
+
+#cacheTable td.col-sn{
+	white-space:nowrap;
+	font-variant-numeric:tabular-nums
 }
 
 #cacheTable img.addQTip,
@@ -3419,20 +3420,159 @@ td.col-cache{
 	display:none
 }
 
-/* the url button is its icon alone */
-#cacheTable .cache-url{
-	padding:2px;
+/* the release name is the button that copies its link, it reads as the name */
+#cacheTable .cache-name{
+	padding:0;
 	border:0;
 	background:none;
-	line-height:0
+	color:inherit;
+	font:inherit;
+	text-align:left;
+	cursor:copy
+}
+
+#cacheTable .cache-name:focus-visible,
+#cacheTable .cache-grp-btn:focus-visible,
+#cacheTable .cache-grp-all:focus-visible,
+#cacheTable td a:focus-visible{
+	outline:2px solid currentColor;
+	outline-offset:2px
+}
+
+#cacheTable .cache-name:hover,
+#cacheTable .cache-grp-btn:hover{
+	text-decoration:underline
+}
+
+/* a release name copies its link, a dotted underline and the copy pointer say so */
+#cacheTable .cache-name:hover,
+#cacheTable .cache-name:focus-visible{
+	text-decoration:underline dotted;
+	text-underline-offset:3px;
+	cursor:copy
+}
+
+/* the line of an episode opens its releases under it, a mark shows which way */
+#cacheTable .cache-grp-btn{
+	padding:0;
+	border:0;
+	background:none;
+	color:inherit;
+	font:inherit;
+	text-align:left
+}
+
+#cacheTable .cache-grp-btn::before{
+	display:inline-block;
+	margin-right:6px;
+	border-top:4px solid transparent;
+	border-bottom:4px solid transparent;
+	border-left:6px solid currentColor;
+	vertical-align:0;
+	content:""
+}
+
+#cacheTable .cache-grp-btn[aria-expanded="true"]::before{
+	transform:rotate(90deg)
+}
+
+#cacheTable tr.cache-shut{
+	display:none
+}
+
+/* the name of a reject, and each note of a release, in italics */
+#cacheTable tr.cache-ignored .cache-name,
+#cacheTable .cache-ignored-note,
+#cacheTable .cache-wanted-note{
+	font-style:italic
+}
+
+/* the place a search takes a release in among those of its episode */
+#cacheTable .cache-pick{
+	white-space:nowrap;
+	font-weight:bold
+}
+
+/* one show picked: its column is left out, and a note all its candidates share is said once over the table */
+#cacheTable.cache-one-show tr > :nth-child(2),
+#cacheTable.cache-note-shared .cache-wanted-note{
+	display:none
+}
+
+.cache-shared-note{
+	margin:0 0 6px
+}
+
+/* the status of an episode said once on its line, not on each of its releases */
+#cacheTable tr.cache-note-up .cache-wanted-note{
+	display:none
+}
+
+/* the second line of an episode line, its status, the candidates it shows and its 1st pick, quieter than its counts */
+#cacheTable .cache-grp-sub{
+	display:block;
+	font-size:12px
+}
+
+/* a note of a release, why it is rejected, the status of its episode, or its snatch, on one line and underlined as
+   a link */
+#cacheTable .cache-ignored-note,
+#cacheTable .cache-wanted-note,
+#cacheTable .cache-snatched-note{
+	white-space:nowrap;
+	text-decoration:underline
+}
+
+/* a click anywhere on a line opens or shuts it */
+#cacheTable tr.cache-grp{
+	cursor:pointer
+}
+
+#cacheTable tr.tablesorter-childRow td.col-name-cache{
+	padding-left:20px
+}
+
+/* a release under an episode line under a show line, one step further in */
+#cacheTable tr.cache-sub td.col-name-cache{
+	padding-left:40px
+}
+
+#cacheTable tr.cache-in-show td.col-show > *{
+	visibility:hidden
 }
 
 .cache-match{
-	align-self:center
+	margin:0 0 10px
+}
+
+.cache-note{
+	margin:0 0 10px;
+	text-wrap:pretty
 }
 
 .cache-match .cache-reset{
 	margin-left:4px
+}
+
+/* the chip of a show filter, a button that clears it */
+.cache-chips{
+	margin:0 0 6px
+}
+
+.cache-chip svg{
+	margin-left:2px;
+	vertical-align:baseline
+}
+
+/* hidden: a button of the count line or of the empty note, the display of .btn would show it, the rejects toggle
+   while rejects show anyway, the chips, the filtered word of a tab, and the pickers of the tabs not shown */
+.cache-tab [hidden],
+.cache-chips[hidden],
+.cache-match .btn[hidden],
+.cache-match .btn.cache-auto-off,
+.cache-none .btn[hidden],
+.cache-top > [hidden]{
+	display:none
 }
 
 .cache-providers{
@@ -3458,19 +3598,73 @@ td.col-cache{
 	margin:-2px 3px 0 0
 }
 
+/* the off mark of a provider recent search does not use, in italics */
+.cache-off{
+	font-style:italic
+}
+
+/* a provider turned off: its border dashed, its icon and text dimmed, the text 4.5:1 or more on the page */
+.cache-provider-off{
+	border-style:dashed;
+	color:#767676
+}
+
+.cache-provider-off img{
+	opacity:0.5
+}
+
 .cache-provider:hover,
 .cache-provider[aria-pressed="true"]{
 	border-color:currentColor
 }
 
-.cache-provider[aria-pressed="true"]{
+.cache-provider[aria-pressed="true"],
+.cache-tab[aria-selected="true"]{
 	color:#000;
 	box-shadow:inset 0 -2px 0 currentColor
 }
 
+/* the tabs over the table, as the providers, no fill, the line under the one shown carries the state; they wrap on a
+   narrow screen */
+.cache-tabs{
+	display:flex;
+	flex-wrap:wrap;
+	margin:10px 0;
+	border-bottom:1px solid rgba(128, 128, 128, 0.5)
+}
+
+.cache-tab{
+	padding:4px 12px;
+	border:0;
+	background:none;
+	color:inherit;
+	font:inherit;
+	line-height:20px;
+	white-space:nowrap
+}
+
+.cache-tab:hover{
+	box-shadow:inset 0 -2px 0 rgba(128, 128, 128, 0.8)
+}
+
+.cache-tab:focus-visible{
+	outline:2px solid currentColor;
+	outline-offset:-2px
+}
+
+/* a check mark tells a pressed provider from one under the pointer, with no fill */
+.cache-provider[aria-pressed="true"]::before{
+	content:"\2713";
+	margin-right:4px
+}
+
+.cache-none,
+.cache-hint{
+	padding:8px 0
+}
+
 .cache-provider:focus-visible,
-.cache-match .cache-reset:focus-visible,
-#cacheTable .cache-url:focus-visible{
+.cache-reset:focus-visible{
 	outline:2px solid currentColor;
 	outline-offset:2px
 }
@@ -3492,15 +3686,161 @@ td.col-cache{
 	}
 }
 
+/* the table scrolls in a pane as tall as the rest of the window, its heading and filters stay at its top */
+#cache-pane{
+	overflow-y:auto;
+	height:max(200px, calc(100vh - 330px))
+}
+
+/* a short window scrolls the page, not a pane in it */
+#cache-pane.cache-pane-off{
+	height:auto;
+	overflow-y:visible
+}
+
+/* the heading stays under the fixed menu bar as the page scrolls */
+#cache-pane.cache-pane-off > #cacheTable > thead{
+	top:50px
+}
+
+#cache-pane > #cacheTable > thead{
+	position:sticky;
+	top:0;
+	z-index:2
+}
+
+/* the clear button inside a text filter of the cache table, as in the find box of view-log */
+#cacheTable .cache-filter-box{
+	position:relative;
+	display:block
+}
+
+#cacheTable .cache-filter-box input.tablesorter-filter{
+	padding-right:24px
+}
+
+#cacheTable .cache-filter-clear{
+	position:absolute;
+	top:50%;
+	right:3px;
+	display:flex;
+	align-items:center;
+	justify-content:center;
+	width:20px;
+	height:20px;
+	padding:0;
+	border:0;
+	border-radius:3px;
+	background:none;
+	color:inherit;
+	opacity:0.7;
+	transform:translateY(-50%)
+}
+
+#cacheTable .cache-filter-clear:hover,
+#cacheTable .cache-filter-clear:focus-visible{
+	background-color:rgba(128, 128, 128, 0.25);
+	opacity:1
+}
+
+#cacheTable .cache-filter-clear[hidden]{
+	display:none
+}
+
+/* the list of shows over the table, a pick narrows the table to one */
+.cache-groups{
+	margin:10px 0
+}
+
+.cache-groups label{
+	margin:0 8px 0 0;
+	font-weight:normal
+}
+
+/* the chosen show inside the box, select2 gives its line the height of the whole box, borders too, which puts the
+   text on the bottom edge; the box insets it on each side */
+body .cache-groups .select2-container--default .select2-selection--single{
+	padding:3px 0
+}
+
+body .cache-groups .select2-container--default .select2-selection--single .select2-selection__rendered{
+	padding-left:10px;
+	line-height:20px
+}
+
+.cache-group-box{
+	display:inline-block;
+	width:420px;
+	max-width:100%;
+	vertical-align:middle
+}
+
+/* the provider heading in short on a phone */
+#cacheTable .cache-head-short{
+	display:none
+}
+
+@media (max-width:767px){
+	#cacheTable .cache-head-long{
+		display:none
+	}
+
+	#cacheTable .cache-head-short{
+		display:inline
+	}
+}
+
+/* the show of a release under its name, where the show column is hidden */
+.cache-show-under{
+	display:none
+}
+
 @media (max-width:900px){
 	#cacheTable .col-wide{
 		display:none
 	}
+
+	#cacheTable .cache-show-under{
+		display:block
+	}
 }
 
 @media (max-width:767px){
-	.cache-oldest{
+	.cache-newest{
 		display:none
+	}
+
+	/* a tab and a button of the count line are a finger high on a phone, the tabs in two lines, each count with its
+	   word */
+	.cache-tab,
+	.cache-match .btn,
+	.cache-chips .btn,
+	.cache-none .btn{
+		min-height:44px
+	}
+
+	.cache-tab{
+		padding:4px 8px
+	}
+
+	/* a note under a release name wraps to the width of the cell */
+	#cacheTable .cache-ignored-note,
+	#cacheTable .cache-wanted-note,
+	#cacheTable .cache-snatched-note{
+		white-space:normal
+	}
+
+	/* the cache age and size line waits for a wider screen, the releases come first */
+	#cache-use .cache-about{
+		display:none
+	}
+
+	/* the provider column as narrow as its icons and its short heading, the name has the room */
+	#cacheTable th.col-prov{
+		width:40px;
+		padding-right:0;
+		padding-left:0;
+		font-size:11px
 	}
 }
 
@@ -4311,7 +4651,9 @@ span.UHD2160p{
 	background-color:#be2625 /*#7500ff*/
 }
 
-span.RawHD{
+/* RawHD TV takes the class RawHD720p of get_quality_css, the HD TV part of its name read as HD720p */
+span.RawHD,
+span.RawHD720p{
 	background-color:#a05a00
 }
 

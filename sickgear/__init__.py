@@ -42,7 +42,7 @@ from . import classes, db, helpers, image_cache, indexermapper, logger, metadata
 from . import auto_media_process, properFinder  # must come after the above imports
 from .common import SD, SKIPPED, USER_AGENT
 from .config import check_section, check_setting_int, check_setting_str, ConfigMigrator, minimax
-from .databases import cache_db, failed_db, mainDB
+from .databases import cache_db, failed_db, mainDB, snatch_db
 from .event_queue import ConfigEvents
 from .indexers.indexer_api import TVInfoAPI
 from .indexers.indexer_config import TVINFO_IMDB, TVINFO_TVDB, TmdbIndexer
@@ -272,6 +272,8 @@ BACKLOG_LIMITED_PERIOD = 7
 # keeps only the latest feed
 SNATCH_CACHE_DAYS = 7
 MAX_SNATCH_CACHE_DAYS = 90
+# when the snatch cache began gathering, as its oldest release falls off once it holds its days of releases
+SNATCH_CACHE_SINCE = 0
 RECENTSEARCH_INTERVAL = DEFAULT_RECENTSEARCH_INTERVAL
 
 RECENTSEARCH_STARTUP = False
@@ -572,6 +574,7 @@ BACKUP_DB_PATH = ''  # type: AnyStr
 BACKUP_DB_ONEDAY = False  # type: bool
 BACKUP_DB_MAX_COUNT = 14  # type: int
 BACKUP_DB_DEFAULT_COUNT = 14  # type: int
+BACKUP_DB_SNATCH = True  # type: bool
 
 UPDATES_TODO = {}
 
@@ -692,8 +695,8 @@ def init_stage_1(console_logging):
         ENCRYPTION_VERSION, PROXY_SETTING, PROXY_INDEXERS, FILE_LOGGING_PRESET
     # Search Settings/Episode
     global DOWNLOAD_PROPERS, PROPERS_WEBDL_ONEGRP, WEBDL_TYPES, RECENTSEARCH_INTERVAL, \
-        BACKLOG_LIMITED_PERIOD, BACKLOG_NOFULL, BACKLOG_PERIOD, SNATCH_CACHE_DAYS, USENET_RETENTION, \
-        IGNORE_WORDS, REQUIRE_WORDS, \
+        BACKLOG_LIMITED_PERIOD, BACKLOG_NOFULL, BACKLOG_PERIOD, SNATCH_CACHE_DAYS, SNATCH_CACHE_SINCE, \
+        USENET_RETENTION, IGNORE_WORDS, REQUIRE_WORDS, \
         IGNORE_WORDS, IGNORE_WORDS_REGEX, REQUIRE_WORDS, REQUIRE_WORDS_REGEX, \
         ALLOW_HIGH_PRIORITY, SEARCH_UNAIRED, UNAIRED_RECENT_SEARCH_ONLY, FLARESOLVERR_HOST, DNS_RESOLVER, \
         PROVIDER_TUNNEL, PROVIDER_TUNNEL_USE, PROVIDER_TUNNEL_EXCLUDE, PROVIDER_TUNNEL_NOTICE_CLOSED
@@ -772,7 +775,7 @@ def init_stage_1(console_logging):
     # Anime Settings
     global ANIME_TREAT_AS_HDTV, USE_ANIDB, ANIDB_USERNAME, ANIDB_PASSWORD, ANIDB_USE_MYLIST
     # db backup settings
-    global BACKUP_DB_PATH, BACKUP_DB_ONEDAY, BACKUP_DB_MAX_COUNT, BACKUP_DB_DEFAULT_COUNT
+    global BACKUP_DB_PATH, BACKUP_DB_ONEDAY, BACKUP_DB_MAX_COUNT, BACKUP_DB_DEFAULT_COUNT, BACKUP_DB_SNATCH
     # pip update states
     global UPDATES_TODO
 
@@ -1005,6 +1008,7 @@ def init_stage_1(console_logging):
     BACKLOG_PERIOD = minimax(BACKLOG_PERIOD, DEFAULT_BACKLOG_PERIOD, MIN_BACKLOG_PERIOD, MAX_BACKLOG_PERIOD)
     BACKLOG_LIMITED_PERIOD = check_setting_int(CFG, 'General', 'backlog_limited_period', 7)
     SNATCH_CACHE_DAYS = minimax(check_setting_int(CFG, 'General', 'snatch_cache_days', 7), 7, 0, MAX_SNATCH_CACHE_DAYS)
+    SNATCH_CACHE_SINCE = max(0, check_setting_int(CFG, 'General', 'snatch_cache_since', 0))
 
     SEARCH_UNAIRED = bool(check_setting_int(CFG, 'General', 'search_unaired', 0))
     UNAIRED_RECENT_SEARCH_ONLY = bool(check_setting_int(CFG, 'General', 'unaired_recent_search_only', 1))
@@ -1367,6 +1371,8 @@ def init_stage_1(console_logging):
     BACKUP_DB_ONEDAY = bool(check_setting_int(CFG, 'Backup', 'backup_db_oneday', 0))
     BACKUP_DB_MAX_COUNT = minimax(check_setting_int(CFG, 'Backup', 'backup_db_max_count', BACKUP_DB_DEFAULT_COUNT),
                                   BACKUP_DB_DEFAULT_COUNT, 0, 90)
+    # snatch.db can be left out of the nightly backup, it refills from the provider feeds
+    BACKUP_DB_SNATCH = bool(check_setting_int(CFG, 'Backup', 'backup_db_snatch', 1))
 
     UPDATES_TODO = sg_helpers.ast_eval(check_setting_str(CFG, 'Updates', 'updates_todo', None), {})
 
@@ -1563,6 +1569,16 @@ def init_stage_2():
     # initialize the failed downloads database
     with db.DBConnection('failed.db') as sg_db:
         db.upgrade_database(sg_db, failed_db.InitialSchema)
+
+    # initialize the snatch cache database, and move into it the releases an older version kept in cache.db
+    with db.DBConnection('snatch.db') as sg_db:
+        db.upgrade_database(sg_db, snatch_db.InitialSchema)
+        snatch_db.update_layout(sg_db)
+    from .tvcache import import_provider_cache, install_git_handover, note_snatch_cache_since
+    import_provider_cache()
+    note_snatch_cache_since()
+    # a git checkout or merge to an older version outside SickGear still gets the kept releases
+    install_git_handover()
 
     # fix up any db problems
     with db.DBConnection() as sg_db:
@@ -1971,6 +1987,7 @@ def _save_config(force=False, **kwargs):
     new_config['General']['backlog_period'] = int(BACKLOG_PERIOD)
     new_config['General']['backlog_limited_period'] = int(BACKLOG_LIMITED_PERIOD)
     new_config['General']['snatch_cache_days'] = int(SNATCH_CACHE_DAYS)
+    new_config['General']['snatch_cache_since'] = int(SNATCH_CACHE_SINCE)
     new_config['General']['download_propers'] = int(DOWNLOAD_PROPERS)
     new_config['General']['propers_webdl_onegrp'] = int(PROPERS_WEBDL_ONEGRP)
     new_config['General']['allow_high_priority'] = int(ALLOW_HIGH_PRIORITY)
@@ -2085,6 +2102,7 @@ def _save_config(force=False, **kwargs):
         new_config['Backup']['backup_db_path'] = BACKUP_DB_PATH
     new_config['Backup']['backup_db_oneday'] = int(BACKUP_DB_ONEDAY)
     new_config['Backup']['backup_db_max_count'] = BACKUP_DB_MAX_COUNT
+    new_config['Backup']['backup_db_snatch'] = int(BACKUP_DB_SNATCH)
 
     default_not_zero = ('enable_recentsearch', 'enable_backlog', 'enable_scheduled_backlog', 'use_after_get_data')
     for src in filter(lambda px: GenericProvider.TORRENT == px.providerType, providers.sorted_sources()):

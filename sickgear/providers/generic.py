@@ -846,11 +846,21 @@ class GenericProvider(object):
         :param default_name:
         :return:
         """
-        for name in [f'{self.get_id()}.{image_ext}' for image_ext in ['png', 'gif', 'jpg']]:
+        return self.image_name_of(self.get_id(), *default_name)
+
+    @staticmethod
+    def image_name_of(provider_id, *default_name):
+        # type: (AnyStr, ...) -> AnyStr
+        """
+        :param provider_id: the id of a provider, also of one that is gone and has no object
+        :param default_name: the image of the kind of provider when no image has its id, newznab when not given
+        :return: the file name of the provider image
+        """
+        for name in [f'{provider_id}.{image_ext}' for image_ext in ['png', 'gif', 'jpg']]:
             if os.path.isfile(os.path.join(sickgear.PROG_DIR, 'gui', sickgear.GUI_NAME, 'images', 'providers', name)):
                 return name
 
-        return f'{("newznab", default_name[0])[any(default_name)]}.png'
+        return f'{default_name and default_name[0] or "newznab"}.png'
 
     def _authorised(self):
         # type: (...) -> bool
@@ -1548,7 +1558,7 @@ class GenericProvider(object):
 
         # check if we have items to add to cache
         if sql_l:
-            with self.cache.get_db() as sg_db:
+            with self.cache.get_snatch_db() as sg_db:
                 sg_db.mass_action(sql_l)
 
         return results

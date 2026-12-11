@@ -1254,7 +1254,7 @@ class NewznabCache(tvcache.TVCache):
                         sql_l.append(ci)
 
                 if sql_l:
-                    with self.get_db() as sg_db:
+                    with self.get_snatch_db() as sg_db:
                         sg_db.mass_action(sql_l)
 
             # set updated as time the attempt to fetch data is

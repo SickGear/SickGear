@@ -329,16 +329,17 @@ def pick_best_result(
     return best_result
 
 
-def best_candidate(best_result, cur_result):
-    # type: (search_result_type, search_result_type) -> search_result_type
+def best_candidate(best_result, cur_result, log=True):
+    # type: (search_result_type, search_result_type, bool) -> search_result_type
     """
     compare 2 search results and return best
 
     :param best_result: possible best search result
     :param cur_result: current best search result
+    :param log: log the lines of a search, the cache page ranks many releases and logs none
     :return: new best search result
     """
-    logger.log(f'Quality is {Quality.qualityStrings[cur_result.quality]} for [{cur_result.name}]')
+    log and logger.log(f'Quality is {Quality.qualityStrings[cur_result.quality]} for [{cur_result.name}]')
 
     if not best_result or best_result.quality < cur_result.quality != Quality.UNKNOWN:
         best_result = cur_result
@@ -349,15 +350,27 @@ def best_candidate(best_result, cur_result):
             best_result = cur_result
         elif cur_result.properlevel == best_result.properlevel:
             if 'xvid' in best_result.name.lower() and 'x264' in cur_result.name.lower():
-                logger.log(f'Preferring (x264 over xvid) [{cur_result.name}]')
+                log and logger.log(f'Preferring (x264 over xvid) [{cur_result.name}]')
                 best_result = cur_result
             elif re.search('(?i)(h.?|x)264', best_result.name) and re.search('(?i)((h.?|x)265|hevc)', cur_result.name):
-                logger.log(f'Preferring (x265 over x264) [{cur_result.name}]')
+                log and logger.log(f'Preferring (x265 over x264) [{cur_result.name}]')
                 best_result = cur_result
             elif 'internal' in best_result.name.lower() and 'internal' not in cur_result.name.lower():
                 best_result = cur_result
 
     return best_result
+
+
+def better_than_found(best_result, found_result):
+    # type: (search_result_type, Optional[search_result_type]) -> bool
+    """
+    whether the best result of a provider replaces the result found at a provider searched before it
+
+    :param best_result: the best result of a provider
+    :param found_result: the result found before, or None
+    :return: True with none found, or for a better quality only
+    """
+    return not found_result or best_result.quality > found_result.quality
 
 
 def is_final_result(result):
@@ -625,7 +638,7 @@ def search_for_needed_episodes(ep_obj_list):
                 continue
 
             # if it's already in the list (from another provider) and the newly found quality is no better, then skip it
-            if cur_ep_obj in found_results and best_result.quality <= found_results[cur_ep_obj].quality:
+            if not better_than_found(best_result, found_results.get(cur_ep_obj)):
                 continue
 
             # filter out possible bad torrents from providers

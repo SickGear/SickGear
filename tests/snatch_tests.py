@@ -720,7 +720,6 @@ class SearchTest(test.SickbeardTestDBCase):
         cl = [
             ['DELETE FROM lastSearch'],
             ['DELETE FROM lastUpdate'],
-            ['DELETE FROM provider_cache'],
             ['DELETE FROM provider_fails'],
             ['DELETE FROM provider_fails_count'],
             ['DELETE FROM search_queue'],
@@ -733,6 +732,8 @@ class SearchTest(test.SickbeardTestDBCase):
         ]
         with db.DBConnection('cache.db') as my_db:
             my_db.mass_action(cl)
+        with db.DBConnection('snatch.db') as my_db:
+            my_db.mass_action([['DELETE FROM release_cache'], ['DELETE FROM release_link']])
 
     def _clear_failed_db(self):
         cl = [

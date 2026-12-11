@@ -1,7 +1,7 @@
 #import sickgear
 ##
-#set global $title = 'Cache'
-#set global $header = 'Cache'
+#set global $title = 'Snatch Cache'
+#set global $header = 'Snatch Cache'
 #set global $sbPath = '..'
 #set global $topmenu = 'cache'
 #set global $page_body_attr = 'cache'
@@ -9,83 +9,14 @@
 #import os.path
 #import time
 #from sickgear import providers
-#from sickgear.common import Quality
-#from sickgear.helpers import sizeof_fmt, try_int
+#from sickgear.helpers import try_int
 #from sickgear.sgdatetime import SGDatetime
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
 
-<script>
-<!--
-#raw
-$(document).ready(function()
-{
-	var table$ = $('#cacheTable'), provs$ = $('.cache-provider'), narrow = [],
-		copyTip = function (url) { return $('<span>').text('press to copy: ' + url); };
-	table$.find('thead th').each(function () {
-		// the filter row hides the same columns as the header on a narrow screen
-		narrow.push((/col-x?wide/.exec(this.className) || [''])[0]);
-	});
-
-	table$.filter(':has(tbody tr)').on('filterEnd', function (e, config) {
-		var filters = $.tablesorter.getFilters(this) || [], used = '' !== filters.join('');
-		$('.cache-count').text(used ? config.filteredRows + ' of ' + table$.data('total') + ' match' : table$.data('total'));
-		$('.cache-match').prop('hidden', !used);
-		provs$.each(function () {
-			$(this).attr('aria-pressed', String(filters[0] === $(this).data('prov') + '='));
-		});
-	}).tablesorter({
-		widgets: ['zebra', 'filter'],
-		sortList: [[7,0]],
-		widgetOptions: {filter_cellFilter: narrow, filter_reset: '.cache-reset'}
-	});
-
-	// a provider of the usage line shows its releases alone, a second press shows all again
-	provs$.on('click', function () {
-		var filters = $.tablesorter.getFilters(table$) || [], want = $(this).data('prov') + '=';
-		filters[0] = want === filters[0] ? '' : want;
-		$.tablesorter.setFilters(table$, filters, !0);
-	});
-
-	// a tip is made when first wanted, not one for each of 500 rows as the page opens
-	table$.on('mouseenter focusin', '.addQTip', function (e) {
-		$(this).qtip({
-			overwrite: !1,
-			content: {text: function () { return $(this).attr('data-url') ? copyTip($(this).attr('data-url')) : $(this).attr('title'); }},
-			show: {solo:true, event:'mouseenter focusin', ready:true},
-			hide: {event:'mouseleave focusout'},
-			position: {viewport:$(window), my:'right center', adjust:{ y: -10, x: -15 }},
-			style: {classes:'qtip-dark qtip-rounded qtip-shadow'}
-		}, e);
-	}).on('click', '.cache-url', function () {
-		var btn$ = $(this), url = btn$.attr('data-url'), done = function (failed) {
-			btn$.qtip('option', 'content.text', true === failed ? 'copy failed' : 'copied');
-			setTimeout(function () { btn$.qtip('option', 'content.text', copyTip(url)); }, 1500);
-		}, select = function () {
-			// a page not on https has no clipboard api
-			var box$ = $('<textarea>').val(url).appendTo(document.body).trigger('select');
-			done(!document.execCommand('copy'));
-			box$.remove();
-			btn$.trigger('focus');
-		};
-		navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(url).then(done, select) : select();
-	});
-});
-#end raw
-//-->
-</script>
+<script src="$sbRoot/js/lib/select2.full.min.js"></script>
+<link href="$sbRoot/css/lib/select2.css" rel="stylesheet">
+<script src="$sbRoot/js/cachePage.js?v=$sbPID"></script>
 #set $now = int(time.time())
-#def age($seconds)
-#set $seconds = max(0, $seconds)
-#if 60 > $seconds
-now#slurp
-#elif 3600 > $seconds
-#echo '%s m' % ($seconds // 60)##slurp
-#elif 86400 > $seconds
-#echo '%s h' % ($seconds // 3600)##slurp
-#else
-#echo '%s d' % ($seconds // 86400)##slurp
-#end if
-#end def
 
 #if $varExists('header')
 	<h1 class="header">$header</h1>
@@ -94,79 +25,87 @@ now#slurp
 #end if
 
 	<div id="cache-use" class="grey-text">
-		<p>#echo '{:,}'.format($cache_total)# release#echo ('s', '')[1 == $cache_total]# kept#if $sickgear.SNATCH_CACHE_DAYS# for up to $sickgear.SNATCH_CACHE_DAYS day#echo ('s', '')[1 == $sickgear.SNATCH_CACHE_DAYS]# (snatch cache)#else# from the latest feeds (snatch cache off)#end if#, cache database #echo '%.1f' % $cache_mb# MB#if $cache_total > len($cacheResults)#, the newest $cache_shown of each provider shown#end if#</p>
-#if $cache_providers
-		<div class="cache-providers">
-	#for $cur_p in $cache_providers
-		#set $cur_prov = $providers.get_by_id($cur_p['provider'])
-		#set $prov_name = $cur_prov and $cur_prov.name or $cur_p['provider']
-			<button type="button" class="cache-provider" aria-pressed="false" data-prov="$prov_name" title="show only $prov_name, oldest release $SGDatetime.sbfdatetime($SGDatetime.fromtimestamp($cur_p['oldest'] or 0))">
-		#if $cur_prov
-				<img src="$sbRoot/images/providers/$cur_prov.image_name()" width="16" height="16" alt="">
-		#end if
-				$prov_name <b>#if $cur_p['n'] > $cache_shown#$cache_shown of #end if##echo '{:,}'.format($cur_p['n'])#</b><span class="cache-oldest">, oldest $age($now - try_int($cur_p['oldest']))</span>
-			</button>
-	#end for
-			<span class="cache-match" hidden><span class="cache-count" aria-live="polite"></span> <button type="button" class="cache-reset btn btn-xs">clear filters</button></span>
-		</div>
+		<p>the releases providers gave to searches, to tell why one was or was not snatched; press a name to copy its link</p>
+#if $cache_total
+		<a href="#cacheTable" class="sr-only sr-only-focusable cache-skip">skip to the releases</a>
 #end if
+		<p class="cache-about">#if $sickgear.SNATCH_CACHE_DAYS#kept for up to $sickgear.SNATCH_CACHE_DAYS day#echo ('s', '')[1 == $sickgear.SNATCH_CACHE_DAYS]# (snatch cache)#if $sickgear.SNATCH_CACHE_SINCE#, gathered since $SGDatetime.sbfdatetime($SGDatetime.fromtimestamp($sickgear.SNATCH_CACHE_SINCE)) ($cache_age($now - $sickgear.SNATCH_CACHE_SINCE))#if $now - $sickgear.SNATCH_CACHE_SINCE > $sickgear.SNATCH_CACHE_DAYS * 86400#, keeping the latest $sickgear.SNATCH_CACHE_DAYS day#echo ('s', '')[1 == $sickgear.SNATCH_CACHE_DAYS]##end if##end if##else#from the latest feeds (snatch cache off)#end if#, cache database #echo ('%.1f MB' % $cache_mb, 'less than 0.1 MB')[$cache_mb < 0.05]#</p>
 	</div>
 
-#if not $cacheResults
+#if not $cache_total
 	<p id="cache-empty">nothing cached yet, releases arrive with the next recent search</p>
 #else
 
-	<table id="cacheTable" class="sickbeardTable tablesorter" cellspacing="1" border="0" cellpadding="0" data-total="#echo '{:,}'.format($cache_total)# release#echo ('s', '')[1 == $cache_total]#">
+	## a tab is a part of the cache, the table shows its releases; a tab with none is left out, see index of class Cache;
+	## a count is of all releases, cachePage.js adds the count of candidates once it has it
+	## a filter of new today searches the last day, a button searches the days the cache keeps
+	#set $cache_wider = ('search all the cache holds', 'search all %s day%s' % ($sickgear.SNATCH_CACHE_DAYS, ('s', '')[1 == $sickgear.SNATCH_CACHE_DAYS]))[0 < $sickgear.SNATCH_CACHE_DAYS]
+	#set $tab_notes = {'w': 'releases of episodes a search wants, missing or to upgrade', 'r': 'the newest releases of the last day of each provider, more fetches the rest of the day', 'n': 'nothing is wanted or new today, so the newest releases are listed, more fetches older ones', 'show': 'the releases of one show, of all the cache holds', 'prov': 'the releases of one provider, of all the cache holds'}
+	<div class="cache-tabs grey-text" role="tablist" aria-label="releases">
+	#for $cur_tab in $cache_tabs
+		#set $on = $cur_tab is $cache_tabs[0]
+		<button type="button" role="tab" id="cache-tab-$cur_tab[0]" class="cache-tab" aria-controls="cache-panel" aria-selected="#echo ('false', 'true')[$on]#" tabindex="#echo ('-1', '0')[$on]#" data-tab="$cur_tab[0]" data-note="$tab_notes[$cur_tab[0]]">$cur_tab[1] <b class="cache-n" data-all="$cur_tab[2]">#echo '{:,}'.format($cur_tab[2])#</b><span class="cache-unit"> release#echo ('s', '')[1 == $cur_tab[2]]#</span><span class="cache-pass"></span><span class="cache-filtered" hidden>, filtered</span></button>
+	#end for
+	</div>
+	<div id="cache-panel" role="tabpanel" aria-labelledby="cache-tab-$cache_tabs[0][0]">
+	<div class="cache-top grey-text">
+		<p class="cache-note">$tab_notes[$cache_tabs[0][0]]</p>
+#if $cache_providers
+		<div class="cache-providers" data-tab="prov" hidden>
+	#for $cur_p in $cache_providers
+		## the name, image and off mark of a provider, as its rows have them, also for a provider that is gone
+		#set $prov_info = $cache_prov.get($cur_p['provider'], ($cur_p['provider'], '', True))
+		#set $prov_name = $prov_info[0]
+		#set $prov_off = $prov_info[2]
+			<button type="button" class="cache-provider#if $prov_off# cache-provider-off#end if#" aria-pressed="false" data-prov="$cur_p['provider']" data-pid="$cur_p['provider']" data-name="$prov_name" data-hint="show only $prov_name#if $prov_off#, turned off, recent search does not use its releases#end if#, newest release $SGDatetime.sbfdatetime($SGDatetime.fromtimestamp($cur_p['newest'] or 0)), oldest $SGDatetime.sbfdatetime($SGDatetime.fromtimestamp($cur_p['oldest'] or 0))">
+		#if $prov_info[1]
+				<img src="$sbRoot/images/providers/$prov_info[1]" width="16" height="16" alt="">
+		#end if
+				$prov_name#if $prov_off# <span class="cache-off">off</span>#end if# <b class="cache-n" data-all="$cur_p['n']">#echo '{:,}'.format($cur_p['n'])#</b><span class="cache-pass"></span><span class="cache-newest">, newest $cache_age($now - try_int($cur_p['newest']))</span>
+			</button>
+	#end for
+		</div>
+#end if
+#if $cache_group_options
+		<div class="cache-groups" data-tab="show" hidden>
+			<label for="cache-group-pick">releases of one show</label>
+			<span class="cache-group-box"><select id="cache-group-pick" class="form-control input-sm">
+$cache_group_options
+			</select></span>
+		</div>
+#end if
+		<p class="cache-chips" hidden><button type="button" class="cache-chip btn btn-xs" aria-label="clear the show filter">filtered: show <span class="cache-chip-name"></span> <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></p>
+		<p class="cache-shared-note grey-text" hidden></p>
+		<p class="cache-match"><span class="cache-count"></span> <button type="button" class="cache-more btn btn-xs" hidden>more</button> <button type="button" class="cache-open-all btn btn-xs">expand all</button> <button type="button" class="cache-show-ignored btn btn-xs" hidden>show rejects</button> <button type="button" class="cache-wider btn btn-xs" hidden>$cache_wider</button> <button type="button" class="cache-reset btn btn-xs">clear filters</button></p>
+	</div>
+
+	<span class="sr-only cache-said" aria-live="polite"></span>
+	<div id="cache-pane">
+	<table id="cacheTable" class="sickbeardTable tablesorter" cellspacing="1" border="0" cellpadding="0">
+		<caption class="sr-only">releases by episode, new today also by show and newest first, the other tabs 1st pick first; the arrow keys move between them and along a row to its notes, Enter opens a show or an episode or copies the link of a release</caption>
 		<thead>
 			<tr>
-				<th class="col-cache col-prov filter-false" title="provider">Prov</th>
-				<th class="col-name-cache" data-placeholder="filter releases">Release</th>
-				<th class="col-show col-wide" data-placeholder="filter shows">Show</th>
-				<th class="col-cache col-sn col-wide filter-false" title="season">Sn</th>
-				<th class="col-episodes col-wide filter-false" title="episodes">Ep</th>
-				<th class="col-cache col-tvinfo col-xwide" title="TV info source and show id" data-placeholder="filter">TV id</th>
-				<th class="col-cache col-url col-xwide filter-false sorter-false" title="hover for the url, press to copy it">Url</th>
-				<th class="col-cache col-age filter-false" title="time since the release was cached">Age</th>
-				<th class="col-cache col-quality" data-placeholder="filter">Quality</th>
-				<th class="col-cache col-group col-wide" data-placeholder="filter">Group</th>
-				<th class="col-cache col-ver col-xwide filter-false" title="version">Ver</th>
+				<th class="col-cache col-prov filter-false"><span class="cache-head-long">Provider</span><span class="cache-head-short" aria-hidden="true">Prov</span></th>
+				<th class="col-show col-wide" data-placeholder="words, !word to leave out">Show</th>
+				<th class="col-cache col-sn col-wide filter-false" data-hint="season x episodes">Episode</th>
+				<th class="col-name-cache" data-placeholder="release words, !word to leave out" data-hint="in the table the arrow keys move between releases and along a row to its notes, Enter opens a line or copies a link">Release</th>
+				<th class="col-cache col-tvinfo col-xwide" data-hint="TV info source and show id" data-placeholder="filter">TV id</th>
+				<th class="col-cache col-age filter-false" data-hint="time since the release was cached">Age</th>
+				<th class="col-cache col-quality" data-placeholder="words, !word">Quality</th>
+				<th class="col-cache col-group col-wide" data-placeholder="words, !word">Group</th>
+				<th class="col-cache col-ver col-xwide filter-false">Version</th>
 				<th class="col-cache col-size col-wide filter-false">Size</th>
 			</tr>
 		</thead>
 
 		<tbody>
-#for $hItem in $cacheResults:
-    #set $provider = $providers.get_by_id($hItem['provider'])
-    #set $prov_name = $provider and $provider.name or $hItem['provider']
-    #set $when = $SGDatetime.sbfdatetime($SGDatetime.fromtimestamp($hItem['time']))
-    #set $tip = '%s @ %s' % ($prov_name, $when)
-    #set $ver = $hItem['version']
-    #set $ver = ($ver, '')[-1 == $ver]
-    #set $quality = try_int($hItem['quality'])
-    #set $size = try_int($hItem['size'])
-    #set $show_name = $show_names.get(($hItem['indexer'], $hItem['indexerid']), '')
-			<tr>
-    #if $provider
-				<td class="col-cache" data-text="$prov_name"><img src="$sbRoot/images/providers/$provider.image_name()" class="addQTip" alt="$prov_name" title="$tip" width="16" height="16"></td>
-    #else
-				<td class="col-cache" data-text="$prov_name"><span class="addQTip" title="$tip">$prov_name</span></td>
-    #end if
-				<td class="col-name-cache">$hItem['name'].replace('.', '.<wbr>')</td>
-				<td class="col-show col-wide">#if $show_name#<a href="$sbRoot/home/view-show?tvid_prodid=$hItem['indexer']:$hItem['indexerid']#season-$hItem['season']">$show_name</a>#end if#</td>
-				<td class="col-cache col-wide">$hItem['season']</td>
-				<td class="col-episodes col-wide">$hItem['episodes'].strip('|').replace('|', ',')</td>
-    #set $slug = $hItem['indexer'] in $sickgear.TVInfoAPI().all_sources and $sickgear.TVInfoAPI($hItem['indexer']).config.get('slug') or ''
-				<td class="col-cache col-tvinfo col-xwide"><i class="icon16 $slug"></i> $hItem['indexerid']</td>
-				<td class="col-cache col-xwide"><button type="button" class="cache-url addQTip" data-url="$hItem['url']" aria-label="copy url"><img src="$sbRoot/images/info32.png" width="16" height="16" alt=""></button></td>
-				<td class="col-cache col-age" data-text="#echo $now - try_int($hItem['time'])#" title="$when">$age($now - try_int($hItem['time']))</td>
-				<td class="col-cache"><span class="quality $Quality.get_quality_css($quality)">$Quality.get_quality_ui($quality)</span></td>
-				<td class="col-cache col-group col-wide" title="$hItem['release_group']">$hItem['release_group']</td>
-				<td class="col-cache col-xwide">$ver</td>
-				<td class="col-cache col-size col-wide" data-text="$size">#if 0 < $size#$sizeof_fmt($size).strip()#end if#</td>
-			</tr>
-#end for
+$cache_rows_html
 		</tbody>
 	</table>
+	<p class="cache-hint" hidden></p>
+	<p class="cache-none" hidden><span class="cache-none-text">no release matches the filters</span> <button type="button" class="cache-wider btn btn-xs" hidden>$cache_wider</button> <button type="button" class="cache-reset btn btn-xs">clear filters</button></p>
+	</div>
+	</div>
 #end if
 
 #include $os.path.join($sickgear.PROG_DIR,'gui/slick/interfaces/default/inc_bottom.tmpl')

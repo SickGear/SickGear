@@ -127,6 +127,15 @@ class AniGroupList(object):
                 sg_db.action(f'INSERT INTO [{table}] (indexer, show_id, keyword) VALUES (?,?,?)',
                              [self.tvid, self.prodid, cur_value])
 
+    def allowed_blocked(self, release_group):
+        # type: (str) -> tuple[bool, bool]
+        """
+        :param release_group: a release group, not empty
+        :return: whether the allow list allows it, an empty list allows all, and whether the block list blocks it
+        """
+        return (release_group.lower() in [x.lower() for x in self.allowlist] or not self.allowlist,
+                release_group.lower() in [x.lower() for x in self.blocklist])
+
     def is_valid(self, result):
         # type: (NZBSearchResult or NZBDataSearchResult or TorrentSearchResult) -> bool
         """
@@ -139,8 +148,7 @@ class AniGroupList(object):
             logger.debug('Failed to detect release group, invalid result')
             return False
 
-        allowed = result.release_group.lower() in [x.lower() for x in self.allowlist] or not self.allowlist
-        blocked = result.release_group.lower() in [x.lower() for x in self.blocklist]
+        allowed, blocked = self.allowed_blocked(result.release_group)
 
         logger.debug(f'Result {("not ", "")[allowed]}allowed{(", but", " and not")[not blocked]} in block list.'
                      f' Parsed group name: "{result.release_group}" from result "{result.name}"')
