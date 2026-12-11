@@ -76,6 +76,17 @@
 * Change the snatch cache to its own snatch.db, keeping links without the parts a provider repeats, 40% less space
 * Change the Cache page, renamed Snatch Cache, to open on wanted and today's releases, the rest a click away
 * Add to Snatch Cache the reason a search skips a release, with a FAQ link, the pick order and a snatch's rank
+* Fix newznab fallback caps set episode instead of text search when a provider returns no caps
+* Fix map NZBHydra 2 TV category names of the form 'TV UHD' to SickGear search categories
+* Fix newznab categories to keep category numbers only, a name in them failed each NZBHydra 2 search
+* Change a newznab provider with an API key to send the key with its first caps request
+* Add NZBHydra 2 indexers setting to newznab provider config, tick the indexers to search from names Hydra returns
+* Change NZBHydra 2 to search once by name, season and episode, prefer indexer priority then newest, log the indexer
+* Change NZBHydra 2 searches to send no maxage, Hydra has its own "Maximum results age" setting
+* Add NZBHydra 2 indexers that are also an enabled provider here are searched here only, ticking one moves it
+* Change NZBHydra 2 to find the host of each new indexer and search it once known, unless unticked or searched here
+* Add a note on the provider page and in the log for NZBHydra 2 indexers that wait for their first recent search
+* Change a NZBHydra 2 provider to show the NZBHydra icon, not the warning icon and the "read this" link
 
 
 [develop]

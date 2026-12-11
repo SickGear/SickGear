@@ -10353,6 +10353,18 @@ class ConfigProviders(Config):
         return json_dumps({'success': True, 'tv_categories': tv_categories, 'state': state, 'error': ''})
 
     @staticmethod
+    def get_hydra_indexers(provider_id, force=None):
+        provider = ([cur_p for cur_p in sickgear.newznab_providers if cur_p.get_id() == provider_id] or [None])[0]
+        indexers = provider and provider.get_hydra_indexers(force=bool(helpers.try_int(force)))
+        if None is indexers:
+            return json_dumps({'success': False, 'error': 'NZBHydra did not answer with its indexers, see the log'})
+        return json_dumps({'success': True, 'indexers': indexers, 'hosts': provider.hydra_hosts,
+                           'unknown': provider.hydra_unknown(), 'unread': provider.hydra_unread(), 'local': {
+            cur_name: [cur_p.get_id(), cur_p.name] for cur_name, cur_p in provider.hydra_local_matches().items()},
+            'any': {cur_name: [cur_p.get_id(), cur_p.name]
+                    for cur_name, cur_p in provider.hydra_local_matches(enabled_only=False).items()}})
+
+    @staticmethod
     def can_add_torrent_rss_provider(name, url, cookies):
         if not name:
             return json_dumps({'error': 'Invalid name specified'})
@@ -10457,7 +10469,7 @@ class ConfigProviders(Config):
                     ]):
                         setattr(nzb_src, attr, config.checkbox_to_value(kwargs.get(cur_id + '_' + attr)))
 
-                    for attr in ['scene_or_contain', 'search_mode']:
+                    for attr in ['scene_or_contain', 'search_mode', 'hydra_skip_indexers']:
                         attr_check = '%s_%s' % (cur_id, attr)
                         if attr_check in kwargs:
                             setattr(nzb_src, attr, str(kwargs.get(attr_check) or '').strip())
@@ -12087,6 +12099,9 @@ class Cache(MainHandler):
             # a provider turned off keeps its releases for the days of the cache, one gone keeps them until
             # clear_unused_providers runs; recent search uses neither, so their rows are marked off
             cur_row['prov_name'], cur_row['prov_image'], cur_row['prov_off'] = prov_by_id[pid]
+            # the indexer behind an aggregating provider, e.g. NZBHydra 2, its name comes from that provider
+            cur_row['source_attr'] = helpers.xhtml_escape(cur_row.get('source') or '', br=False)
+            cur_row['prov_label'] = '::'.join(filter(None, (cur_row['prov_name'], cur_row['source_attr'])))
             tvid = cur_row['indexer']
             if tvid not in slug_by_tvid:
                 slug_by_tvid[tvid] = (tvid in sickgear.TVInfoAPI().all_sources

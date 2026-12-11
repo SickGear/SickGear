@@ -201,6 +201,39 @@ class ReleaseLinks(object):
         return 0, url
 
 
+class ReleaseSources(object):
+    """
+    the indexer behind an aggregating provider, e.g. NZBHydra 2, kept once in release_source, a row of release_cache
+    holds its source_id
+    """
+    ids = {}  # type: Dict[AnyStr, Dict[AnyStr, int]]
+
+    @classmethod
+    def reset(cls, provider=None):
+        if None is provider:
+            cls.ids = {}
+        else:
+            cls.ids.pop(provider, None)
+
+    @classmethod
+    def get_id(cls, sg_db, provider, name):
+        # type: (Any, AnyStr, AnyStr) -> Optional[int]
+        """
+        :return: the source_id of the indexer of a provider, added when new, or None for no indexer
+        """
+        if not name:
+            return None
+        pid = ReleaseProviders.get_id(sg_db, provider)
+        if provider not in cls.ids:
+            cls.ids[provider] = {r['name']: r['source_id'] for r in sg_db.select(
+                'SELECT source_id, name FROM release_source WHERE provider = ?', [pid]) or []}
+        if name not in cls.ids[provider]:
+            sg_db.action('INSERT OR IGNORE INTO release_source (provider, name) VALUES (?,?)', [pid, name])
+            cls.ids[provider][name] = sg_db.select('SELECT source_id FROM release_source WHERE provider = ?'
+                                                   ' AND name = ?', [pid, name])[0]['source_id']
+        return cls.ids[provider][name]
+
+
 class ReleaseTrackers(object):
     """
     the trackers at the end of a magnet link, each kept once for its provider in release_tracker under a code of two
@@ -528,6 +561,7 @@ class TVCache(object):
         ReleaseProviders.reset(self.providerID)
         ReleaseLinks.reset(self.providerID)
         ReleaseTrackers.reset(self.providerID)
+        ReleaseSources.reset(self.providerID)
         with self.get_snatch_db() as sg_db:
             pid = ReleaseProviders.get_id(sg_db, self.providerID)
             if note_names:
@@ -749,7 +783,8 @@ class TVCache(object):
                         parse_result=None,  # type: ParseResult
                         tvid_prodid=None,  # type: Union[AnyStr, None]
                         size=None,  # type: Optional[int]
-                        uid=None  # type: Optional[str]
+                        uid=None,  # type: Optional[str]
+                        source=None  # type: Optional[AnyStr]
                         ):  # type: (...) -> Union[List[AnyStr, List[Any]], None]
         """
 
@@ -757,6 +792,7 @@ class TVCache(object):
         :param url: url
         :param parse_result: parse result
         :param tvid_prodid: tvid_prodid
+        :param source: the indexer behind an aggregating provider that gave the release, e.g. of NZBHydra 2
         :return:
         """
         # a release kept in the cache through this update is in it, no parse and add again
@@ -764,15 +800,20 @@ class TVCache(object):
         if kept_ids:
             rid = release_id(url)
             # a name kept at one link takes a new link, a link of another row stays as it is (OR IGNORE); a name kept at
-            # several links is left as it is
-            if rid in kept_ids or 1 != len(kept_ids):
+            # several links is left as it is; a kept row with no indexer gets it
+            if (rid in kept_ids and not source) or (rid not in kept_ids and 1 != len(kept_ids)):
                 return
             with self.get_snatch_db() as sg_db:
                 pid = ReleaseProviders.get_id(sg_db, self.providerID)
+                source_id = ReleaseSources.get_id(sg_db, self.providerID, source)
+                if rid in kept_ids:
+                    # a row kept from before its indexer was stored gets it, while the release is still in the feed
+                    return ['UPDATE release_cache SET source_id = ? WHERE provider = ? AND id = ?'
+                            ' AND source_id IS NULL', [source_id, pid, rid]]
                 link_id, link, trackers = split_link(sg_db, self.providerID, url)
-            return ['UPDATE OR IGNORE release_cache SET id = ?, link_id = ?, link = ?, trackers = ?'
-                    ' WHERE provider = ? AND id = ?',
-                    [rid, link_id, link, trackers, pid, next(iter(kept_ids))]]
+            return ['UPDATE OR IGNORE release_cache SET id = ?, link_id = ?, link = ?, trackers = ?,'
+                    ' source_id = COALESCE(?, source_id) WHERE provider = ? AND id = ?',
+                    [rid, link_id, link, trackers, source_id, pid, next(iter(kept_ids))]]
 
         # check if we passed in a parsed result or should we try and create one
         if not parse_result:
@@ -835,17 +876,18 @@ class TVCache(object):
             with self.get_snatch_db() as sg_db:
                 pid = ReleaseProviders.get_id(sg_db, self.providerID)
                 link_id, link, trackers = split_link(sg_db, self.providerID, url)
+                source_id = ReleaseSources.get_id(sg_db, self.providerID, source)
             return [
                 'INSERT OR IGNORE INTO release_cache'
                 ' (id, provider, name, season, episodes,'
                 ' indexerid,'
                 ' link_id, link, trackers, time, quality, release_group, version,'
-                ' indexer, size, uid, is_repack, properlevel)'
-                ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                ' indexer, size, uid, source_id, is_repack, properlevel)'
+                ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                 [release_id(url), pid, name, season_number, episode_text,
                  parse_result.show_obj.prodid,
                  link_id, link, trackers, cur_timestamp, quality, release_group, version,
-                 parse_result.show_obj.tvid, size, uid, int(is_repack), properlevel]]
+                 parse_result.show_obj.tvid, size, uid, source_id, int(is_repack), properlevel]]
 
     def search_cache(self,
                      episode,  # type: TVEpisode
@@ -978,6 +1020,7 @@ class TVCache(object):
             result.version = version
             result.size = size
             result.puid = uid
+            result.source = cur_result['source']
             result.content = None
             result.is_repack, result.properlevel = proper_level(title, show_obj)
 

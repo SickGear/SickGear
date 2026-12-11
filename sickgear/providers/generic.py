@@ -1061,7 +1061,7 @@ class GenericProvider(object):
                                             failure_monitor=False):
 
                 if self._verify_download(cache_file):
-                    logger.log(f'Downloaded {self.name} result from {url}')
+                    logger.log(f'Downloaded {result.provider_label} result from {url}')
                     try:
                         helpers.move_file(cache_file, final_file)
                         msg = 'moved'
@@ -1289,6 +1289,32 @@ class GenericProvider(object):
     def get_size_uid(self, item, **kwargs):
         return -1, None
 
+    def item_source(self, item, **kwargs):
+        # type: (Any, Any) -> AnyStr
+        """
+        :return: the indexer behind an aggregating provider that gave this item, else empty
+        """
+        return ''
+
+    def source_thread_name(self, thread_name, source):
+        # type: (AnyStr, AnyStr) -> AnyStr
+        """
+        the log lines of an item of an aggregating provider name its indexer, e.g. [Hydra::NZBGeek], used by a search
+        and by the cache update of a recent search alike
+
+        :param thread_name: the name of the thread before the item
+        :param source: the indexer of the item, as item_source gives it
+        :return: the name of the thread for the item
+        """
+        return (thread_name, thread_name.replace(f'[{self.name}]', f'[{self.name}::{source}]'))[bool(source)]
+
+    def order_items(self, item_list, **kwargs):
+        # type: (List, Any) -> List
+        """
+        :return: the items in the order to prefer them when two of a quality are equal, the first one wins
+        """
+        return item_list
+
     def find_search_results(self,
                             show_obj,  # type: TVShow
                             ep_obj_list,  # type: List[TVEpisode]
@@ -1381,8 +1407,9 @@ class GenericProvider(object):
         if len(results) == len(ep_obj_list):
             return results
 
-        # sort list by quality
+        # sort list by quality, the order within a quality stays
         if len(item_list):
+            item_list = self.order_items(item_list, **kwargs)
             items = {}
             items_unknown = []
             for item in item_list:
@@ -1398,10 +1425,13 @@ class GenericProvider(object):
             item_list = list(itertools.chain(*[v for (k, v) in sorted(items.items(), reverse=True)]))
             item_list += items_unknown if items_unknown else []
 
-        # filter results
+        # filter results, the log lines of an item of an aggregating provider name its indexer, e.g. [Hydra::NZBGeek]
         sql_l = []
+        thread_name = threading.current_thread().name
         for item in item_list:
             (title, url) = self._title_and_url(item)
+            source = self.item_source(item, **kwargs)
+            threading.current_thread().name = self.source_thread_name(thread_name, source)
 
             parser = NameParser(False, show_obj=self.get_show(item, **kwargs), convert=True, indexer_lookup=False)
             # parse the file name
@@ -1492,7 +1522,8 @@ class GenericProvider(object):
             if add_cache_entry:
                 logger.debug(f'Adding item from search to cache: {title}')
                 size = self.get_size_uid(item, **kwargs)[0]
-                ci = self.cache.add_cache_entry(title, url, parse_result=parse_result, size=(None, size)[0 < size])
+                ci = self.cache.add_cache_entry(title, url, parse_result=parse_result, size=(None, size)[0 < size],
+                                                source=source)
                 if None is not ci:
                     sql_l.append(ci)
                 continue
@@ -1531,6 +1562,7 @@ class GenericProvider(object):
             result.content = None
             result.version = version
             result.size, result.puid = self.get_size_uid(item, **kwargs)
+            result.source = source
             result.is_repack, result.properlevel = Quality.get_proper_level(parse_result.extra_info_no_name(),
                                                                             parse_result.version,
                                                                             parsed_show_obj.is_anime,
@@ -1555,6 +1587,8 @@ class GenericProvider(object):
             else:
                 # noinspection PyUnresolvedReferences
                 results[ep_num].append(result)
+
+        threading.current_thread().name = thread_name
 
         # check if we have items to add to cache
         if sql_l:

@@ -392,6 +392,109 @@ $(document).ready(function(){
 		$(this).refreshProviderList();
 	});
 
+	// the NZBHydra indexer names to tick, an unticked name and any typed name not listed fill the field of names not
+	// to search, a blank field searches all, so an indexer that Hydra adds later is searched once it is known;
+	// an indexer that is also an enabled provider here is searched here only, ticking it at Hydra turns that off;
+	// an indexer with no known host waits until it is known
+	// an indexer with no release date from a recent search yet has its first one to come, that one reads one page
+	function hydraIndexersList(list$, input$, names, local, unknown, unread){
+		const skipped = $.map(input$.val().split(','), function(name){return $.trim(name) || null;});
+		list$.empty().data('local', local || {});
+		$.each(names, function(i, name){
+			const match = (local || {})[name], label$ = $('<label style="margin-right:12px">').append(
+				$('<input type="checkbox">').val(name).attr('data-local', match ? match[0] : null)
+					.prop('checked', !match && -1 === $.inArray(name, skipped)),
+				document.createTextNode(' ' + name));
+			match && label$.append($('<span class="grey-text">').text(' (searched at ' + match[1] + ')'));
+			!match && -1 !== $.inArray(name, unknown || [])
+				&& label$.append($('<span class="grey-text">').text(' (host not known yet, waits)'));
+			!match && -1 === $.inArray(name, unknown || []) && -1 !== $.inArray(name, unread || [])
+				&& label$.append($('<span class="grey-text">').text(' (first recent search to come)'));
+			list$.append(label$);
+		});
+		if (!names.length)
+			list$.append($('<p>').text('NZBHydra named no indexers, it lists those it has searched'));
+	}
+	// names come from SickGear when it knows them, else and on Fetch from Hydra
+	function hydraIndexersFetch(id, force){
+		const btn$ = $('.hydra-indexers-fetch[data-provider="' + id + '"]'), input$ = $('#' + id + '_hydra_indexers'),
+			list$ = $('#' + id + '_hydra_indexers_list');
+		btn$.prop('disabled', !0);
+		list$.empty().append($('<p>').append(
+			$('<img width="16" height="16" style="margin-right:6px">').attr('src',
+				$.SickGear.Root + '/images/loading16' + themeSpinner + '.gif'),
+			document.createTextNode('Fetching indexers ...')));
+		$.getJSON($.SickGear.Root + '/config/providers/get-hydra-indexers', {provider_id: id, force: force ? 1 : 0},
+			function(data){
+				if (data.success){
+					list$.data('any', data.any || {});
+					hydraIndexersList(list$, input$, data.indexers, data.local, data.unknown, data.unread);
+				} else
+					list$.empty().append($('<p>').text(data.error));
+			}).always(function(){
+				btn$.prop('disabled', !1);
+			});
+	}
+
+	// the field of names not to search from the ticks, an indexer searched at a provider here is not in the field
+	function hydraIndexersField(list$){
+		const input$ = $('#' + list$.attr('id').replace(/_list$/, '')),
+			own$ = list$.find('input').filter(function(){return !$(this).attr('data-local');}),
+			unticked = own$.not(':checked').map(function(){return this.value;}).get(),
+			typed = $.map(input$.val().split(','), function(name){
+				name = $.trim(name);
+				return name && -1 === $.inArray(name, list$.find('input').map(function(){return this.value;}).get())
+					? name : null;});
+		if (own$.length && unticked.length === own$.length)
+			return false;
+		input$.val(unticked.concat(typed).join(','));
+		return !0;
+	}
+	$(this).on('click', '.hydra-indexers-fetch', function(){
+		hydraIndexersFetch($(this).data('provider'), !0);
+	});
+
+	$('.hydra-indexers-list').each(function(){
+		const list$ = $(this), id = list$.attr('id').replace(/_hydra_indexers_list$/, ''), names = list$.data('indexers');
+		if ($.isArray(names))
+			hydraIndexersList(list$, $('#' + id + '_hydra_indexers'), names, list$.data('local'), list$.data('unknown'),
+				list$.data('unread'));
+		else
+			hydraIndexersFetch(id, !1);
+	});
+
+	$(this).on('change', '.hydra-indexers-list input', function(){
+		const box$ = $(this), list$ = box$.closest('.hydra-indexers-list'), localId = box$.attr('data-local');
+		if (localId && box$.prop('checked')){
+			// search this indexer at Hydra, so the provider here is turned off
+			$('#enable_' + localId).prop('checked', !1);
+			$(this).refreshProviderList();
+			box$.removeAttr('data-local').parent().find('span.grey-text').remove();
+		}
+		if (!hydraIndexersField(list$))
+			// with none ticked no indexer is searched, so the last one stays ticked
+			box$.prop('checked', !0);
+	});
+
+	$(this).on('change', '.provider_enabler', function(){
+		// a provider here turned on takes over its indexer from Hydra, also one that was off as the page opened
+		if (!$(this).prop('checked'))
+			return;
+		const localId = $(this).attr('id').replace(/^enable_/, '');
+		$('.hydra-indexers-list').each(function(){
+			const list$ = $(this);
+			$.each(list$.data('any') || {}, function(name, match){
+				if (localId === match[0]){
+					const box$ = list$.find('input').filter(function(){return name === this.value;});
+					box$.prop('checked', !1).attr('data-local', localId);
+					box$.parent().find('span.grey-text').length
+						|| box$.parent().append($('<span class="grey-text">').text(' (searched at ' + match[1] + ')'));
+					hydraIndexersField(list$);
+				}
+			});
+		});
+	});
+
 	$(this).on('click', '#newznab_cat_update', function(){
 
 		var nnCat$ = $('#newznab_cat');

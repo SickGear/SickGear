@@ -380,7 +380,7 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
                         logger.log('No needed episodes found')
                     else:
                         for result in search_results:
-                            logger.log(f'Downloading {result.name} from {result.provider.name}')
+                            logger.log(f'Downloading {result.name} from {result.provider_label}')
                             self.success = search.snatch_episode(result)
                             if self.success:
                                 for ep_obj in result.ep_obj_list:
@@ -440,7 +440,8 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
                         Proper(cur_result['name'], cur_result['url'],
                                datetime.datetime.fromtimestamp(cur_result['time']), show_obj, parsed_show_obj=show_obj,
                                size=cur_result['size'], puid=cur_result['uid'],
-                               season=cur_result['season'], episode=ep_nb, episode_numbers=ep_nbs))
+                               season=cur_result['season'], episode=ep_nb, episode_numbers=ep_nbs,
+                               source=cur_result['source']))
 
         if propers:
             logger.log('Found Proper/Repack/Real in recent search, sending data to properfinder')
@@ -676,7 +677,7 @@ class ManualSearchQueueItem(BaseSearchQueueItem):
                 except (BaseException, Exception):
                     pass
                 for result in search_result:  # type: sickgear.classes.NZBSearchResult
-                    logger.log(f'Downloading {result.name} from {result.provider.name}')
+                    logger.log(f'Downloading {result.name} from {result.provider_label}')
                     self.success = search.snatch_episode(result)
                     for ep_obj in result.ep_obj_list:  # type: sickgear.tv.TVEpisode
                         self.snatched_eps.add(SimpleNamespace(tvid_prodid=ep_obj.show_obj.tvid_prodid,
@@ -762,7 +763,7 @@ class BacklogQueueItem(BaseSearchQueueItem):
                 except (BaseException, Exception):
                     pass
                 for result in search_result:  # type: sickgear.classes.NZBSearchResult
-                    logger.log(f'Downloading {result.name} from {result.provider.name}')
+                    logger.log(f'Downloading {result.name} from {result.provider_label}')
                     if search.snatch_episode(result):
                         for ep_obj in result.ep_obj_list:  # type: sickgear.tv.TVEpisode
                             self.snatched_eps.add(SimpleNamespace(tvid_prodid=ep_obj.show_obj.tvid_prodid,
@@ -827,7 +828,7 @@ class FailedQueueItem(BaseSearchQueueItem):
             search_result = search.search_providers(self.show_obj, self.segment, True, try_other_searches=True) or []
 
             for result in search_result:  # type: sickgear.classes.NZBSearchResult
-                logger.log(f'Downloading {result.name} from {result.provider.name}')
+                logger.log(f'Downloading {result.name} from {result.provider_label}')
                 if search.snatch_episode(result):
                     for ep_obj in result.ep_obj_list:  # type: sickgear.tv.TVEpisode
                         self.snatched_eps.add(SimpleNamespace(tvid_prodid=ep_obj.show_obj.tvid_prodid,

@@ -9,6 +9,7 @@ import random
 import re
 import sys
 import test_lib as test
+import threading
 import unittest
 from os.path import abspath, dirname, isfile, join
 from types import SimpleNamespace
@@ -326,7 +327,6 @@ class FakeProviderTests(test.SickbeardTestDBCase):
         for cur_test in caps_test_cases:
             newznab_provider = FakeNewznabProvider('test', 'https://fake.fake/', data_files_dict=cur_test['data_files'])
             newznab_provider.enabled = True
-            # TODO: This test is now failing, this next line returns data that does not match the test data
             newznab_provider.get_caps()
             msg = f'Test case: {cur_test["name"]}'
             self.assertEqual(cur_test['server_type'], newznab_provider.server_type, msg=msg)
@@ -348,6 +348,170 @@ class FakeProviderTests(test.SickbeardTestDBCase):
                     mock.patch.object(sickgear.scene_exceptions, 'has_abs_episodes', return_value=False):
                 params = provider._episode_strings(ep_obj)[0]['Episode'][0]
             self.assertIn(query + '&', newznab.urlencode(params) + '&', msg=show_name)
+    def test_hydra_indexer_at_one_place_only(self):
+        hydra = FakeNewznabProvider('hydra', 'https://hydra.fake/hydra/', data_files_dict={})
+        hydra.server_type = newznab.NewznabConstants.SERVER_HYDRA2
+        hydra.hydra_indexer_hosts = 'Geek=api.nzbgeek.info|Slug=api.drunkenslug.com|Life=api.nzb.life|New='
+        geek = FakeNewznabProvider('geek', 'https://api.nzbgeek.info/', data_files_dict={})
+        slug = FakeNewznabProvider('slug', 'https://www.drunkenslug.com/', data_files_dict={})
+        geek.enabled, slug.enabled = True, False
+        self.assertEqual('nzbgeek.info', newznab.NewznabProvider._domain('https://api.nzbgeek.info/api'))
+        self.assertEqual('nzbgeek.info', newznab.NewznabProvider._domain('nzbgeek.info'))
+        for cur_url, cur_domain in (('https://v2.domain.com/', 'domain.com'),
+                                    ('https://legendapi.oznzb.com/', 'oznzb.com'),
+                                    ('https://api.althub.co.za/', 'althub.co.za'),
+                                    ('www.usenet-crawler.com', 'usenet-crawler.com'),
+                                    ('https://nnplus.chronovore.org:5076/', 'chronovore.org')):
+            self.assertEqual(cur_domain, newznab.NewznabProvider._domain(cur_url))
+        with mock.patch.object(sickgear, 'newznab_providers', [hydra, geek, slug]):
+            # an indexer of an enabled provider here is left out, a disabled one is not, and while a provider is
+            # enabled here, an indexer with no known host waits
+            self.assertEqual({'Geek': geek}, hydra.hydra_local_matches())
+            # the page also knows the indexer of a disabled one, so turning it on unticks its indexer
+            self.assertEqual({'Geek': geek, 'Slug': slug}, hydra.hydra_local_matches(enabled_only=False))
+            self.assertEqual(['New'], hydra.hydra_unknown())
+            hydra.hydra_skip_indexers = ''
+            self.assertEqual('Life,Slug', hydra.hydra_indexers_param())
+            hydra.hydra_skip_indexers = 'Slug'
+            self.assertEqual('Life', hydra.hydra_indexers_param())
+            hydra.hydra_skip_indexers = 'Life,Slug'
+            self.assertIsNone(hydra.hydra_indexers_param())
+            # with no provider enabled here, a blank field searches all, also an indexer Hydra adds later
+            geek.enabled, hydra.hydra_skip_indexers = False, ''
+            self.assertEqual('', hydra.hydra_indexers_param())
+            self.assertEqual([], hydra.hydra_unknown())
+            # an unticked one is left out, a new one with no known host is searched while no provider is enabled here
+            hydra.hydra_skip_indexers = 'Slug'
+            self.assertEqual('Geek,Life,New', hydra.hydra_indexers_param())
+            # while no host of any indexer, or no indexer, is known, e.g. a Hydra new here, a provider enabled here
+            # does not stop the search, its results name the hosts
+            geek.enabled, hydra.hydra_skip_indexers = True, ''
+            hydra.hydra_indexer_hosts = 'Geek=|Life='
+            self.assertEqual('Geek,Life', hydra.hydra_indexers_param())
+            self.assertEqual([], hydra.hydra_unknown())
+            hydra.hydra_indexer_hosts = ''
+            self.assertEqual('', hydra.hydra_indexers_param())
+
+    def test_hydra_hosts_update_keeps_other_changes(self):
+        hydra = FakeNewznabProvider('hydra', 'https://hydra.fake/hydra/', data_files_dict={})
+        hydra.hydra_indexer_hosts = 'Geek=api.nzbgeek.info|New='
+        with mock.patch.object(sickgear, 'save_config') as save_config:
+            # an empty host does not replace a known one, a new name and a found host are added
+            hydra._hydra_hosts_update({'Geek': '', 'New': 'api.new.example', 'Other': ''})
+            self.assertEqual({'Geek': 'api.nzbgeek.info', 'New': 'api.new.example', 'Other': ''}, hydra.hydra_hosts)
+            self.assertEqual(1, save_config.call_count)
+            # no change, no save
+            hydra._hydra_hosts_update({'Geek': ''})
+            self.assertEqual(1, save_config.call_count)
+        # one daily refresh at a time
+        hydra.server_type = newznab.NewznabConstants.SERVER_HYDRA2
+        hydra.enabled = True
+        with mock.patch.object(hydra, 'get_caps'), mock.patch.object(newznab.threading, 'Thread') as thread:
+            hydra._caps = {}
+            hydra.check_cap_update()
+            hydra.check_cap_update()
+            self.assertEqual(1, thread.call_count)
+
+    def test_hydra_search_pages_limited(self):
+        hydra = FakeNewznabProvider('hydra', 'https://hydra.fake/hydra/', key='k', data_files_dict={})
+        plain = FakeNewznabProvider('plain', 'https://plain.fake/', key='k', data_files_dict={})
+        hydra.server_type = newznab.NewznabConstants.SERVER_HYDRA2
+        for prov, expect in ((hydra, 400), (plain, 1500)):
+            with mock.patch.object(prov, '_search_core', return_value=([], {})) as core, \
+                    mock.patch.object(prov, 'hydra_indexers_param', return_value=''):
+                prov._search_provider({'Season': ['Show.S01']}, max_items=1500)
+                self.assertEqual(expect, core.call_args.kwargs['max_items'])
+        # a recent search at Hydra reads up to 7 pages, other providers keep their 5
+        for prov, expect in ((hydra, 600), (plain, 400)):
+            with mock.patch.object(prov, '_search_core', return_value=([], {})) as core, \
+                    mock.patch.object(prov, 'hydra_indexers_param', return_value=''):
+                prov.cache_data()
+                self.assertEqual(expect, core.call_args.kwargs['max_items'])
+
+    def test_hydra_new_indexer_found(self):
+        urls = []
+
+        class Hydra(FakeNewznabProvider):
+            def get_url(self, url, *args, **kwargs):
+                urls.append(url)
+                if 'externalapi/v1/stats' in url:
+                    return {'indexerApiAccessStats': [{'indexerName': 'Geek'}, {'indexerName': 'New'},
+                                                      {'indexerName': 'Mute'}]}
+                return ('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" '
+                        'xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>'
+                        '<newznab:response offset="0" total="1"/><item><title>Some.Thing-GRP</title>'
+                        '<link>https://fake.fake/getnzb/1</link>'
+                        '<newznab:attr name="hydraIndexerName" value="New"/>'
+                        '<newznab:attr name="hydraIndexerHost" value="api.new.example"/></item></channel></rss>')
+
+        hydra = Hydra('hydra', 'https://hydra.fake/hydra/', key='k', data_files_dict={})
+        hydra.server_type = newznab.NewznabConstants.SERVER_HYDRA2
+        # Mute found no host before, the daily refresh does not ask again
+        hydra.hydra_indexer_hosts = 'Geek=api.nzbgeek.info|Mute='
+        with mock.patch.object(sickgear, 'save_config'), mock.patch.object(newznab.logger, 'log') as log:
+            hydra.hydra_refresh()
+            # one request for the new indexer only, with no search terms, names its host
+            discovery = [cur_url for cur_url in urls if '/api?' in cur_url]
+            self.assertEqual(1, len(discovery))
+            self.assertIn('t=search', discovery[0])
+            self.assertIn('indexers=New', discovery[0])
+            self.assertNotIn('q=', discovery[0])
+            self.assertEqual({'Geek': 'api.nzbgeek.info', 'New': 'api.new.example', 'Mute': ''}, hydra.hydra_hosts)
+            self.assertEqual(['hydra has a new indexer New, searched there'], [c.args[0] for c in log.call_args_list])
+            self.assertFalse(hydra._hydra_refreshing)
+            # the Fetch button asks again for each indexer with no host
+            urls[:] = []
+            hydra.get_hydra_indexers(force=True)
+            self.assertEqual(['Mute'], [re.findall(r'indexers=(\w+)', cur_url)[0] for cur_url in urls
+                                        if '/api?' in cur_url])
+
+    def test_hydra_hosts_learned_from_results(self):
+        class Hydra(FakeNewznabProvider):
+            def get_url(self, url, *args, **kwargs):
+                return ('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" '
+                        'xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>'
+                        '<newznab:response offset="0" total="1"/><item><title>Show.S01E01.720p.HDTV.x264-GRP</title>'
+                        '<link>https://fake.fake/getnzb/1</link>'
+                        '<newznab:attr name="hydraIndexerName" value="Geek"/>'
+                        '<newznab:attr name="hydraIndexerHost" value="api.nzbgeek.info"/></item></channel></rss>')
+
+        provider = Hydra('test', 'https://fake.fake/', data_files_dict={})
+        provider.server_type = newznab.NewznabConstants.SERVER_HYDRA2
+        provider.hydra_indexer_hosts = 'Geek=|Slug='
+        provider._caps = {newznab.NewznabConstants.SEARCH_TEXT: 'q',
+                          newznab.NewznabConstants.SEARCH_EPISODE: 'ep',
+                          newznab.NewznabConstants.SEARCH_SEASON: 'season'}
+        with mock.patch.object(sickgear, 'save_config') as save_config:
+            provider._search_core({'Episode': [{'q': 'Show', 'season': '1', 'ep': '1'}]},
+                                  needed=sickgear.common.NeededQualities(need_all=True), base_params_rss={},
+                                  base_params={'t': 'tvsearch', 'limit': 100, 'offset': 0})
+        self.assertEqual({'Geek': 'api.nzbgeek.info', 'Slug': ''}, provider.hydra_hosts)
+        self.assertEqual(1, save_config.call_count)
+
+    def test_hydra_search_without_maxage(self):
+        urls = []
+
+        class Empty(FakeNewznabProvider):
+            def get_url(self, url, *args, **kwargs):
+                urls.append(url)
+                return ('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" '
+                        'xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>'
+                        '<newznab:response offset="0" total="0"/></channel></rss>')
+
+        needed = sickgear.common.NeededQualities(need_all=True)
+        for server_type, mode, params, maxage in (
+                (newznab.NewznabConstants.SERVER_HYDRA2, 'Episode', {'q': 'Show', 'season': '1', 'ep': '1'}, False),
+                (newznab.NewznabConstants.SERVER_HYDRA2, 'Propers', {'q': 'Show', 'maxage': 4}, True),
+                (newznab.NewznabConstants.SERVER_DEFAULT, 'Episode', {'q': 'Show', 'season': '1', 'ep': '1'}, True)):
+            urls[:] = []
+            provider = Empty('test', 'https://fake.fake/', data_files_dict={})
+            provider.server_type = server_type
+            provider._caps = {newznab.NewznabConstants.SEARCH_TEXT: 'q',
+                              newznab.NewznabConstants.SEARCH_EPISODE: 'ep',
+                              newznab.NewznabConstants.SEARCH_SEASON: 'season'}
+            provider._search_core({mode: [params]}, needed=needed, base_params_rss={},
+                                  base_params={'t': 'tvsearch', 'maxage': 5000, 'limit': 100, 'offset': 0})
+            self.assertEqual(maxage, 'maxage=' in urls[0], msg=f'{server_type} {mode}')
 
     def test_search_logs_every_page(self):
         class Paged(FakeNewznabProvider):
@@ -448,6 +612,201 @@ class FakeProviderTests(test.SickbeardTestDBCase):
             provider._search_core({'Cache': [{}]}, needed=needed, base_params=dict(base_params), base_params_rss={})
         self.assertEqual(1, len(urls))
         self.assertEqual(0, warning.call_count)
+
+    def test_cat_ids_numbers_only(self):
+        provider = FakeNewznabProvider('test', 'https://fake.fake/', cat_ids='5030, DogNZB,nzb.su,,5040',
+                                       data_files_dict={})
+        self.assertEqual({'5030', '5040'}, set(provider.cat_ids.split(',')))
+        provider.cat_ids = 'NZBCat'
+        self.assertEqual('', provider.cat_ids)
+
+    def test_caps_request_sends_key_first(self):
+        caps = '<?xml version="1.0" encoding="UTF-8"?><caps><server title="x"/></caps>'
+        refused = '<?xml version="1.0" encoding="UTF-8"?><error code="100" description="Wrong api key"/>'
+        urls = []
+
+        class Server(FakeNewznabProvider):
+            answer_keyed = caps
+
+            def get_url(self, url, *args, **kwargs):
+                urls.append(url)
+                return self.answer_keyed if 'apikey=' in url else caps
+
+        for key, answer_keyed, expected in (('k', caps, ['api?t=caps&apikey=k']),
+                                            ('k', refused, ['api?t=caps&apikey=k', 'api?t=caps']),
+                                            ('', caps, ['api?t=caps'])):
+            urls[:] = []
+            provider = Server('test', 'https://fake.fake/', key=key, data_files_dict={})
+            provider.enabled, provider.answer_keyed = True, answer_keyed
+            self.assertEqual('caps', getattr(provider._get_caps_data(), 'tag', None))
+            self.assertEqual(expected, [cur_url.replace('https://fake.fake/', '') for cur_url in urls], msg=key)
+
+    def test_hydra_item_order_and_source(self):
+        xml = ('<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>%s</channel></rss>'
+               % ''.join('<item><title>%s</title><pubDate>%s</pubDate>'
+                         '<newznab:attr name="hydraIndexerName" value="%s"/>'
+                         '<newznab:attr name="hydraIndexerScore" value="%s"/></item>' % cur
+                         for cur in (('old35', 'Mon, 01 Jan 2024 10:00:00 +0000', 'Geek', '35'),
+                                     ('new20', 'Wed, 03 Dec 2026 10:00:00 +0000', 'Hub', '20'),
+                                     ('new35', 'Wed, 03 Dec 2026 10:00:00 +0000', 'Geek', '35'),
+                                     ('none', 'Tue, 02 Jan 2024 10:00:00 +0000', 'Slug', ''))))
+        items = etree.fromstring(xml).findall('.//item')
+        provider = FakeNewznabProvider('test', 'https://fake.fake/', data_files_dict={})
+        provider.server_type = newznab.NewznabConstants.SERVER_HYDRA2
+        self.assertEqual(['new35', 'old35', 'new20', 'none'],
+                         [cur.findtext('title') for cur in provider.order_items(items)])
+        self.assertEqual('Hub', provider.item_source(items[1]))
+        # other newznab servers keep the order and give no source
+        provider.server_type = newznab.NewznabConstants.SERVER_DEFAULT
+        self.assertEqual(items, provider.order_items(items))
+        self.assertEqual('', provider.item_source(items[1]))
+        # a proper keeps its indexer for the log of its snatch
+        self.assertEqual('Hub', sickgear.classes.Proper('n', 'u', None, None, source='Hub').source)
+        self.assertEqual('', sickgear.classes.Proper('n', 'u', None, None).source)
+
+    def test_hydra_one_pass_search(self):
+        show_obj = SimpleNamespace(air_by_date=False, is_sports=False, is_anime=False, is_scene=False,
+                                   tvid=TVINFO_TVDB, prodid=408436, name='Bad Monkey',
+                                   ids={TVINFO_TVDB: {'id': 408436}})
+        ep_obj = SimpleNamespace(show_obj=show_obj, season=1, episode=4, scene_season=1, scene_episode=4)
+        provider = FakeNewznabProvider('test', 'https://fake.fake/', data_files_dict={})
+        provider._caps = {newznab.NewznabConstants.SEARCH_TEXT: 'q', TVINFO_TVDB: 'tvdbid',
+                          newznab.NewznabConstants.SEARCH_EPISODE: 'ep',
+                          newznab.NewznabConstants.SEARCH_SEASON: 'season'}
+        with mock.patch.object(newznab, 'get_show_names', return_value=['Bad.Monkey']), \
+                mock.patch.object(newznab.ReleaseMap, 'has_season_exceptions', return_value=False), \
+                mock.patch.object(sickgear.scene_exceptions, 'has_abs_episodes', return_value=False):
+            for server_type, episode, season in (
+                    (newznab.NewznabConstants.SERVER_DEFAULT,
+                     [{'season': 1, 'ep': 4, 'tvdbid': 408436}, {'season': 1, 'ep': 4, 'q': 'Bad.Monkey'},
+                      {'q': 'Bad.Monkey.S01E04'}],
+                     [{'season': '1', 'tvdbid': 408436}, {'q': 'Bad.Monkey.S01'}]),
+                    (newznab.NewznabConstants.SERVER_HYDRA2,
+                     [{'season': 1, 'ep': 4, 'q': 'Bad.Monkey'}],
+                     [{'season': '1', 'q': 'Bad.Monkey'}])):
+                provider.server_type = server_type
+                self.assertEqual([{'Episode': episode}], provider._episode_strings(ep_obj), msg=server_type)
+                self.assertEqual([{'Season': season}], provider._season_strings(ep_obj), msg=server_type)
+
+    def test_hydra_indexers(self):
+        urls = []
+
+        class Hydra(FakeNewznabProvider):
+            def get_url(self, url, *args, **kwargs):
+                urls.append(url)
+                return {'indexerApiAccessStats': [{'indexerName': 'b'}, {'indexerName': 'A'}, {'indexerName': 'b'},
+                                                  {'indexerName': None}, 'junk']}
+
+        provider = Hydra('test', 'https://fake.fake/hydra/', key='k', data_files_dict={})
+        # the stats requests only, the host discovery that follows has its own test
+        with mock.patch.object(sickgear, 'save_config'), mock.patch.object(provider, 'hydra_discover_hosts'):
+            self.assertEqual(['A', 'b'], provider.get_hydra_indexers())
+            self.assertTrue(urls[0].startswith('https://fake.fake/hydra/externalapi/v1/stats?apikey=k&'))
+            # kept names, no request until a forced fetch
+            self.assertEqual(['A', 'b'], provider.get_hydra_indexers())
+            self.assertEqual(1, len(urls))
+            self.assertEqual(['A', 'b'], provider.get_hydra_indexers(force=True))
+            self.assertEqual(2, len(urls))
+            provider.key = ''
+            self.assertIsNone(provider.get_hydra_indexers(force=True))
+            self.assertEqual(2, len(urls))
+        self.assertEqual({'A': '', 'b': ''}, provider.hydra_hosts)
+
+    def test_hydra_cache_update_names_indexer(self):
+        # the log lines of each item a recent search adds to the cache name the NZBHydra 2 indexer that gave it
+        def item(name):
+            return etree.fromstring('<item xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">'
+                                    f'<newznab:attr name="hydraIndexerName" value="{name}"/></item>')
+
+        provider = FakeNewznabProvider('hydra', 'https://hydra.fake/hydra/', key='k', data_files_dict={})
+        provider.server_type = newznab.NewznabConstants.SERVER_HYDRA2
+        names = []
+        thread = threading.current_thread()
+        thread_name = thread.name
+        thread.name = 'RECENT-SEARCH :: [hydra]'
+        try:
+            with mock.patch.object(provider, 'cache_data', return_value=([item('abNZB'), item('')], {})), \
+                    mock.patch.object(provider.cache, 'check_auth', return_value=True), \
+                    mock.patch.object(provider.cache, 'clear_cache'), \
+                    mock.patch.object(provider.cache, 'set_last_update'), \
+                    mock.patch.object(provider.cache, 'parse_item', side_effect=lambda *a: names.append(thread.name)):
+                provider.cache.update_cache(needed=sickgear.common.NeededQualities(need_all=True))
+            self.assertEqual(['RECENT-SEARCH :: [hydra::abNZB]', 'RECENT-SEARCH :: [hydra]'], names)
+            self.assertEqual('RECENT-SEARCH :: [hydra]', thread.name)
+        finally:
+            thread.name = thread_name
+
+    def test_hydra_recent_search_dates_per_indexer(self):
+        # Slow gives its dates 5 hours behind, marked as UTC, and its releases come first on a page
+        offsets = []
+
+        def item(n, name, date):
+            return (f'<item><title>Show.S01E{n:02d}.720p.HDTV.x264-GRP</title><link>https://fake.fake/getnzb/{n}</link>'
+                    f'<pubDate>Mon, 07 Dec 2026 {date}:00 +0000</pubDate>'
+                    f'<newznab:attr name="hydraIndexerName" value="{name}"/></item>')
+
+        pages = {0: [item(1, 'Slow', '04:29'), item(2, 'Good', '09:30'), item(3, 'Good', '09:21')],
+                 100: [item(4, 'Slow', '04:20'), item(5, 'Good', '09:10'), item(6, 'Good', '09:01')],
+                 200: [item(7, 'Slow', '03:58'), item(8, 'Good', '08:55')],
+                 300: [item(9, 'Good', '08:40')]}
+
+        class Hydra(FakeNewznabProvider):
+            def get_url(self, url, *args, **kwargs):
+                offset = int(re.findall(r'offset=(\d+)', url)[0])
+                offsets.append(offset)
+                return ('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" '
+                        'xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>'
+                        f'<newznab:response offset="{offset}" total="1000"/>%s</channel></rss>'
+                        % ''.join(pages.get(offset, [])))
+
+        def search(provider, max_items=400):
+            offsets[:] = []
+            with mock.patch.object(sickgear, 'save_config'), mock.patch.object(newznab.logger, 'warning') as warning, \
+                    mock.patch.object(newznab.logger, 'log') as log:
+                provider._search_core({'Cache': [{}]}, needed=sickgear.common.NeededQualities(need_all=True),
+                                      max_items=max_items, base_params_rss={},
+                                      base_params={'t': 'tvsearch', 'limit': 100, 'offset': 0})
+            notes[:] = [cur_call.args[0] for cur_call in log.call_args_list if 'one page for' in cur_call.args[0]]
+            return [cur_call.args[0] for cur_call in warning.call_args_list]
+
+        notes = []
+        hydra = Hydra('hydra', 'https://hydra.fake/hydra/', key='k', data_files_dict={})
+        hydra.server_type = newznab.NewznabConstants.SERVER_HYDRA2
+        hydra._caps = {newznab.NewznabConstants.SEARCH_TEXT: 'q'}
+
+        def dt(*args):
+            # a UTC time as a date of a release in the time zone of SickGear
+            return datetime.datetime(*args, tzinfo=datetime.timezone.utc).astimezone(SG_TIMEZONE).replace(tzinfo=None)
+
+        # no date known yet, one page, and the log says why
+        self.assertEqual([], search(hydra))
+        self.assertEqual([0], offsets)
+        self.assertEqual(1, len(notes))
+        self.assertIn('one page for Good, Slow,', notes[0])
+        self.assertEqual({'Slow': dt(2026, 12, 7, 4, 29), 'Good': dt(2026, 12, 7, 9, 30)},
+                         {k: v.replace(tzinfo=None) for k, v in hydra.hydra_read_dates().items()})
+        # each indexer is back to its own date on the page at offset 200, the Slow dates do not stop it sooner
+        hydra.hydra_read_dates_save({'Slow': dt(2026, 12, 7, 4, 0), 'Good': dt(2026, 12, 7, 9, 0)})
+        self.assertEqual([], search(hydra))
+        self.assertEqual([0, 100, 200], offsets)
+        self.assertEqual([], notes)
+        # the dates are read back by a new provider object, e.g. after a restart
+        hydra2 = Hydra('hydra', 'https://hydra.fake/hydra/', key='k', data_files_dict={})
+        self.assertEqual(dt(2026, 12, 7, 9, 30), hydra2.hydra_read_dates()['Good'].replace(tzinfo=None))
+        # the provider page notes an indexer with no date yet, its first recent search is to come
+        hydra.enable_recentsearch = True
+        with mock.patch.object(sickgear, 'save_config'):
+            hydra.hydra_indexer_hosts = 'Good=|New=|Slow='
+        self.assertEqual(['New'], hydra.hydra_unread())
+        hydra.enable_recentsearch = False
+        self.assertEqual([], hydra.hydra_unread())
+        # stopped at the limit before an indexer is back to its date, the warning names it
+        hydra.hydra_read_dates_save({'Slow': dt(2026, 12, 7, 3, 0), 'Good': dt(2026, 12, 7, 9, 5)})
+        warnings = search(hydra, max_items=100)
+        self.assertEqual([0, 100], offsets)
+        self.assertEqual(1, len(warnings))
+        self.assertIn(f'Slow from {dt(2026, 12, 7, 3, 0)} to {dt(2026, 12, 7, 4, 20)}', warnings[0])
+        self.assertNotIn('Good', warnings[0])
 
 
 if '__main__' == __name__:
