@@ -83,6 +83,7 @@ class RewrittenBranchTests(unittest.TestCase):
         [cur_p.start() for cur_p in self.patches]
         self.gum = object.__new__(GitUpdateManager)
         self.gum.__dict__.update(unsafe=False, _git_path='git', branch='dev', _cur_pr_number=None, _rewritten=False,
+                                 _remote_moved=False,
                                  _cur_commit_hash=self.git(self.local, 'rev-parse', 'HEAD'), _newest_commit_hash=None,
                                  _old_commit_hash=None, _old_branch=None, _num_commits_behind=0, _num_commits_ahead=0)
 
@@ -215,7 +216,8 @@ class UpstreamRemoteTests(unittest.TestCase):
         [cur_p.start() for cur_p in self.patches]
         self.gum = object.__new__(GitUpdateManager)
         self.gum.__dict__.update(unsafe=False, _git_path='git', branch='test/run', _cur_pr_number=None,
-                                 _rewritten=False, _cur_commit_hash=self.git(self.local, 'rev-parse', 'HEAD'),
+                                 _rewritten=False, _remote_moved=False,
+                                 _cur_commit_hash=self.git(self.local, 'rev-parse', 'HEAD'),
                                  _newest_commit_hash=None, _old_commit_hash=None, _old_branch=None,
                                  _num_commits_behind=0, _num_commits_ahead=0)
 
@@ -225,6 +227,65 @@ class UpstreamRemoteTests(unittest.TestCase):
         self.assertFalse(self.gum._rewritten)
         self.assertTrue(self.update())
         self.assertEqual(self.git(self.remote, 'rev-parse', 'HEAD'), self.git(self.local, 'rev-parse', 'HEAD'))
+
+
+class RemoteChangeTests(unittest.TestCase):
+    """ after a change of the git remote setting, a checkout of the branch in use resets to the branch of the new remote,
+    the old remote has a commit the new one does not have, and the new one a commit the old one does not have """
+
+    git = RewrittenBranchTests.git
+    tearDown = RewrittenBranchTests.tearDown
+    update = RewrittenBranchTests.update
+
+    def add(self, repo, name, text):
+        with open(join(repo, name), 'w') as fh:
+            fh.write(text)
+        self.git(repo, 'add', name)
+        self.git(repo, 'commit', '-q', '-m', text)
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        old, self.new, self.local = join(self.tmp, 'old'), join(self.tmp, 'new'), join(self.tmp, 'local')
+        work = join(self.tmp, 'work')
+        self.git(self.tmp, 'init', '-q', '-b', 'test/run', old)
+        self.git(old, 'commit', '-q', '--allow-empty', '-m', '1')
+        self.git(self.tmp, 'clone', '-q', '--bare', old, self.new)
+        self.add(old, 'o.txt', 'old only')
+        self.git(self.tmp, 'clone', '-q', '-b', 'test/run', old, self.local)
+        self.git(self.tmp, 'clone', '-q', '-b', 'test/run', self.new, work)
+        self.add(work, 'n.txt', 'new only')
+        self.git(work, 'push', '-q', 'origin', 'test/run')
+        self.git(self.local, 'remote', 'add', 'new', self.new)
+        self.patches = [mock.patch.object(sg_helpers, 'PROG_DIR', self.local),
+                        mock.patch.multiple(sickgear, PROG_DIR=self.local, GIT_REMOTE='new')]
+        [cur_p.start() for cur_p in self.patches]
+        self.gum = object.__new__(GitUpdateManager)
+        self.gum.__dict__.update(unsafe=False, _git_path='git', branch='test/run', _cur_pr_number=None,
+                                 _rewritten=False, _remote_moved=False,
+                                 _cur_commit_hash=self.git(self.local, 'rev-parse', 'HEAD'), _newest_commit_hash=None,
+                                 _old_commit_hash=None, _old_branch=None, _num_commits_behind=0, _num_commits_ahead=0)
+
+    def test_checkout_resets_to_new_remote(self):
+        self.assertTrue(self.gum.move_to_git_remote('test/run'))
+        self.assertEqual('new/test/run', self.git(self.local, 'rev-parse', '--abbrev-ref', '@{upstream}'))
+        self.assertTrue(self.gum.need_update())
+        self.assertTrue(self.gum._rewritten)
+        self.assertTrue(self.update())
+        self.assertEqual(self.git(self.new, 'rev-parse', 'test/run'), self.git(self.local, 'rev-parse', 'HEAD'))
+        self.assertFalse(self.gum._remote_moved)
+
+    def test_own_commit_stops_reset(self):
+        self.add(self.local, 'f.txt', 'local')
+        self.assertTrue(self.gum.move_to_git_remote('test/run'))
+        self.gum._check_github_for_update()
+        self.assertFalse(self.gum._rewritten)
+        self.assertEqual(2, self.gum._num_commits_ahead)
+
+    def test_other_branch_or_same_remote_no_move(self):
+        self.assertFalse(self.gum.move_to_git_remote('dev'))
+        with mock.patch.object(sickgear, 'GIT_REMOTE', 'origin'):
+            self.assertFalse(self.gum.move_to_git_remote('test/run'))
+        self.assertEqual('origin/test/run', self.git(self.local, 'rev-parse', '--abbrev-ref', '@{upstream}'))
 
 
 if '__main__' == __name__:

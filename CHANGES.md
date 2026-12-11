@@ -80,6 +80,7 @@
 * Change an update to save local edits on the git stash before a reset or branch change throws them away
 * Fix the update of a branch that tracks another remote, fetch and pull from it, not only the git remote setting
 * Fix the update check names GitHub in its error and newer version link when the git remote is another site
+* Change Checkout Branch of the branch in use to reset to the new remote after a change of the git remote setting
 * Change a restart from the menu to keep the page in view under an overlay, then reload it with fresh data
 * Fix the shutdown and restart pages showing the shut down tick only by chance, and a new port or https left stuck
 * Fix the log filter masking a short login value inside other text, e.g. a git commit hash
