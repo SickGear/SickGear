@@ -14,7 +14,6 @@
 # You should have received a copy of the GNU General Public License
 # along with SickGear.  If not, see <http://www.gnu.org/licenses/>.
 
-from sys import version_info
 from gzip import GzipFile
 
 from requests.utils import guess_json_utf
@@ -27,77 +26,17 @@ if False:
     # noinspection PyUnresolvedReferences
     from requests.models import Response as requests_Response
 
-notPY2 = 2 != version_info[0]
-
-
-class BaseJsonEncoder(object):
-    is_orjson = True
-
-    def default(self, data):
-        raise TypeError
-
-
-is_orjson = False
-has_simplejson = False
 JSON_INDENT = 2
-ORJSON_OPTIONS = None
-OPT_SORT_KEYS = None
 try:
-    import orjson as json
-    from orjson import JSONDecodeError, JSONEncodeError
-
-    json.JSONEncoder = BaseJsonEncoder
-
-    # noinspection PyUnresolvedReferences
-    is_orjson = getattr(json.JSONEncoder, 'is_orjson', False)
-    ORJSON_OPTIONS = json.OPT_NON_STR_KEYS | json.OPT_SORT_KEYS | json.OPT_INDENT_2
-    OPT_NON_STR_KEYS = json.OPT_NON_STR_KEYS
-    OPT_SORT_KEYS = json.OPT_SORT_KEYS
-    OPT_INDENT_2 = json.OPT_INDENT_2
-
-    try:
-        import simplejson as json_fallback
-    except ImportError:
-        import json as json_fallback
-
-    def _dump(obj, fp, *args, **kw):
-        fp.write(json.dumps(obj, *args, **kw))
-
-    def _load(fp, *args, **kwargs):
-        return json.loads(fp.read(), *args, **kwargs)
-
-    json.dump = _dump
-    json.load = _load
-
+    import simplejson as json
 except ImportError:
-    JSONDecodeError = ValueError
-
-    class JSONEncodeError(ValueError, TypeError):
-        pass
-
-    try:
-        import simplejson as json
-
-        if notPY2:
-            from simplejson import JSONDecodeError
-        has_simplejson = True
-    except ImportError:
-        import json
-
-        if notPY2:
-            from json import JSONDecodeError
-    json_fallback = json
+    import json
 
 JSONEncoder = json.JSONEncoder
 
 
 def invoke_json(method, *arg, **kwargs):
-    try:
-        result = getattr(json, method)(*arg, **kwargs)
-    except (JSONDecodeError, JSONEncodeError):
-        result = getattr(json_fallback, method)(*arg, **kwargs)
-
-    return decode_str(result)
+    return decode_str(getattr(json, method)(*arg, **kwargs))
 
 
 def invoke_load(method, *arg, **kwargs):
@@ -123,7 +62,7 @@ def invoke_load(method, *arg, **kwargs):
 
 
 def json_dump(*arg, **kwargs):
-    if is_orjson or not isinstance(arg[1], GzipFile):
+    if not isinstance(arg[1], GzipFile):
         return invoke_json('dump', *arg, **kwargs)
 
     # necessary because standard json doesn't support GzipFile
@@ -139,7 +78,7 @@ def json_dumps(*arg, **kwargs):
 
 
 def json_load(*arg, **kwargs):
-    if is_orjson or not isinstance(arg[0], GzipFile):
+    if not isinstance(arg[0], GzipFile):
         return invoke_load('load', *arg, **kwargs)
 
     res = arg[0].read().decode('utf-8')

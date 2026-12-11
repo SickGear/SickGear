@@ -76,7 +76,7 @@ import exceptions_helper
 import sg_helpers
 import sickgear
 from exceptions_helper import ex, MultipleShowObjectsException
-from json_helper import json_dumps, json_loads, json_dump, json_load, is_orjson, JSONEncoder
+from json_helper import json_dumps, json_loads, json_dump, json_load, JSONEncoder
 from sg_helpers import copy_file, remove_file, scantree, is_virtualenv, strip_html_tags
 from sg_futures import SgThreadPoolExecutor
 from . import classes, clients, config, db, failed_history, helpers, history, image_cache, log_index, logger, \
@@ -114,31 +114,19 @@ from _23 import decode_bytes, decode_str, getargspec, \
 from sg_lang_codes import alpha2_to_alpha3, alpha3_to_alpha2, lang_to_country, language_to_alpha2
 from tvinfo_base import TVInfoShow
 
-if is_orjson:
-    def orjson_default(obj):
+
+class PythonObjectEncoder(JSONEncoder):
+    def default(self, obj):
         if isinstance(obj, set):
             return list(obj)
-        # elif isinstance(obj, datetime):
-        #     return SGDatetime.sbfdatetime(obj, d_preset=dateFormat, t_preset='%H:%M %z')
-        # elif isinstance(obj, dt_date):
-        #     return SGDatetime.sbfdate(obj, d_preset=dateFormat)
-        raise TypeError
+        elif isinstance(obj, datetime):
+            return obj.strftime('%Y-%m-%d %H:%M %z')
+        elif isinstance(obj, dt_date):
+            return obj.strftime('%Y-%m-%d')
+        return JSONEncoder.default(self, obj)
 
-    json_enc_kw = {'default': orjson_default}
 
-else:
-
-    class PythonObjectEncoder(JSONEncoder):
-        def default(self, obj):
-            if isinstance(obj, set):
-                return list(obj)
-            elif isinstance(obj, datetime):
-                return obj.strftime('%Y-%m-%d %H:%M %z')
-            elif isinstance(obj, dt_date):
-                return obj.strftime('%Y-%m-%d')
-            return JSONEncoder.default(self, obj)
-
-    json_enc_kw = {'cls': PythonObjectEncoder}
+json_enc_kw = {'cls': PythonObjectEncoder}
 
 # noinspection PyUnreachableCode
 if False:

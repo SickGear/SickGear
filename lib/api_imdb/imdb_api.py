@@ -31,7 +31,7 @@ from tvinfo_base import (
     TVInfoBase, TVInfoIDs, TVInfoShow, TVInfoSeason, TVInfoEpisode, TVInfoImage, TVInfoImageType, TVInfoImageSize,
     BaseTVinfoError, CastList, RoleTypes)
 from sg_helpers import clean_data, enforce_type, get_url, try_int, ConnectionSkipException
-from json_helper import json_loads, json_dumps, is_orjson, JSONEncoder, JSON_INDENT
+from json_helper import json_loads, json_dumps, JSONEncoder, JSON_INDENT
 
 
 # noinspection PyUnreachableCode
@@ -46,23 +46,19 @@ log.addHandler(logging.NullHandler())
 id_regex = re.compile(r'(?:tt|nm)(\d{7,10})', flags=re.I)
 img_uri_regex = re.compile(r'(?im)(.*V1_?)(\..*?)$', flags=re.I)
 
-if is_orjson:
-    from json_helper import OPT_SORT_KEYS
-    json_enc_kw = {'option': OPT_SORT_KEYS}
 
-else:
+class PythonObjectEncoder(JSONEncoder):
+    def default(self, obj):
+        if isinstance(obj, set):
+            return list(obj)
+        elif isinstance(obj, datetime.datetime):
+            return obj.strftime('%Y-%m-%d %H:%M %z')
+        elif isinstance(obj, datetime.date):
+            return obj.strftime('%Y-%m-%d')
+        return JSONEncoder.default(self, obj)
 
-    class PythonObjectEncoder(JSONEncoder):
-        def default(self, obj):
-            if isinstance(obj, set):
-                return list(obj)
-            elif isinstance(obj, datetime.datetime):
-                return obj.strftime('%Y-%m-%d %H:%M %z')
-            elif isinstance(obj, datetime.date):
-                return obj.strftime('%Y-%m-%d')
-            return JSONEncoder.default(self, obj)
 
-    json_enc_kw = {'cls': PythonObjectEncoder, 'indent': JSON_INDENT, 'sort_keys': True}
+json_enc_kw = {'cls': PythonObjectEncoder, 'indent': JSON_INDENT, 'sort_keys': True}
 
 
 def _get_response_imdb(payload):
