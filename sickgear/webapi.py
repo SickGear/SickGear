@@ -41,7 +41,7 @@ import exceptions_helper
 import sickgear
 from . import webserve
 from exceptions_helper import ex
-from json_helper import is_orjson, json_dumps, JSON_INDENT, json_loads, JSONEncoder, ORJSON_OPTIONS
+from json_helper import json_dumps, JSON_INDENT, json_loads, JSONEncoder
 from . import classes, db, helpers, history, image_cache, logger, network_timezones, processTV, search_queue, ui
 from .common import ARCHIVED, DOWNLOADED, FAILED, IGNORED, SKIPPED, SNATCHED, SNATCHED_ANY, SNATCHED_BEST, \
     SNATCHED_PROPER, UNAIRED, UNKNOWN, WANTED, Quality, qualityPresetStrings, statusStrings
@@ -114,9 +114,8 @@ class ApiServerLoading(webserve.BaseHandler):
     post = get
 
 
-if is_orjson:
-
-    def orjson_default(obj):
+class PythonObjectEncoder(JSONEncoder):
+    def default(self, obj):
         if isinstance(obj, set):
             return list(obj)
         elif isinstance(obj, TVEpisode):
@@ -127,27 +126,10 @@ if is_orjson:
             return SGDatetime.sbfdatetime(obj, d_preset=dateFormat, t_preset='%H:%M %z')
         elif isinstance(obj, datetime.date):
             return SGDatetime.sbfdate(obj, d_preset=dateFormat)
-        raise TypeError
+        return JSONEncoder.default(self, obj)
 
-    json_enc_kw = {'default': orjson_default, 'option': ORJSON_OPTIONS}
 
-else:
-
-    class PythonObjectEncoder(JSONEncoder):
-        def default(self, obj):
-            if isinstance(obj, set):
-                return list(obj)
-            elif isinstance(obj, TVEpisode):
-                return {'season': obj.season, 'episode': obj.episode}
-            elif isinstance(obj, TVShow):
-                return {'name': obj.name, 'indexer': obj.tvid, 'indexer_id': obj.prodid}
-            elif isinstance(obj, datetime.datetime):
-                return SGDatetime.sbfdatetime(obj, d_preset=dateFormat, t_preset='%H:%M %z')
-            elif isinstance(obj, datetime.date):
-                return SGDatetime.sbfdate(obj, d_preset=dateFormat)
-            return JSONEncoder.default(self, obj)
-
-    json_enc_kw = {'cls': PythonObjectEncoder, 'indent': JSON_INDENT, 'sort_keys': True}
+json_enc_kw = {'cls': PythonObjectEncoder, 'indent': JSON_INDENT, 'sort_keys': True}
 
 
 class Api(webserve.BaseHandler):
