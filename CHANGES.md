@@ -88,6 +88,7 @@
 * Add a note on the provider page and in the log for NZBHydra 2 indexers that wait for their first recent search
 * Change a NZBHydra 2 provider to show the NZBHydra icon, not the warning icon and the "read this" link
 * Add the Snatch Cache page to the Manage menu
+* Change backlog and manual search to add their results for the searched episodes to the snatch cache
 
 
 [develop]
