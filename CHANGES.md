@@ -1,4 +1,9 @@
-﻿### 3.37.11 (2026-12-08 20:35:00 UTC)
+﻿### 3.37.12 (2026-12-11 09:15:00 UTC)
+
+* Change to stop using orjson, use the bundled simplejson or Python's json, and drop orjson from recommended.txt
+
+
+### 3.37.11 (2026-12-08 20:35:00 UTC)
 
 * Change add support for Python 3.15.3, 3.14.11
 

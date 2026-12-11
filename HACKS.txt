@@ -20,6 +20,7 @@ Libs with customisations...
 /lib/imdbpie
 /lib/language_data/names.py
 /lib/lockfile/mkdirlockfile.py
+/lib/niquests/models.py
 /lib/rtorrent
 /lib/scandir/scandir.py
 /lib/send2trash
