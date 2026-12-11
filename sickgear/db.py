@@ -14,6 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with SickGear.  If not, see <http://www.gnu.org/licenses/>.
 
+import contextlib
 import datetime
 import itertools
 import os.path
@@ -154,6 +155,9 @@ class DBConnection(object):
         # type: (AnyStr, Optional[AnyStr], Dict) -> None
 
         self.new_db = False
+        # True while an upgrade step runs in one transaction, see upgrade_step
+        self.in_upgrade_step = False
+        self.after_upgrade_step = []
         db_src = db_filename(filename)
 
         self.filename = filename
@@ -284,12 +288,16 @@ class DBConnection(object):
                             sql_result.append(cursor.execute(*tuple(cur_query)).fetchall())
                             affected += max(0, cursor.rowcount)  # a select gives -1
 
-                    self.connection.commit()
+                    if not self.in_upgrade_step:
+                        self.connection.commit()
                     if log_transaction and 0 < affected:
                         logger.debug(f'Transaction with {len(queries)} queries executed affected at least {affected:d}'
                                      f' row{helpers.maybe_plural(affected)}')
                     return sql_result
                 except sqlite3.OperationalError as e:
+                    if self.in_upgrade_step:
+                        # a retry of the queries alone would leave the step half done, upgrade_step rolls it all back
+                        raise
                     sql_result = []
                     if self.connection:
                         self.connection.rollback()
@@ -297,7 +305,7 @@ class DBConnection(object):
                         raise
                     attempt += 1
                 except sqlite3.DatabaseError as e:
-                    if self.connection:
+                    if self.connection and not self.in_upgrade_step:
                         self.connection.rollback()
                     logger.error(f'Fatal error executing query: {ex(e)}')
                     raise
@@ -321,6 +329,11 @@ class DBConnection(object):
             if None is query:
                 return
 
+            if self.in_upgrade_step and query.strip().upper().startswith('VACUUM'):
+                # VACUUM can't run inside a transaction, upgrade_step runs it once the step is saved
+                self.after_upgrade_step.append(query)
+                return
+
             args = db_args(args)
 
             sql_result = None
@@ -334,7 +347,8 @@ class DBConnection(object):
                     else:
                         logger.log(f'{self.filename}: {query} with args {args!s}', logger.DB)
                         sql_result = self.connection.execute(query, args)
-                    self.connection.commit()
+                    if not self.in_upgrade_step:
+                        self.connection.commit()
                     # get out of the connection attempt loop since we were successful
                     break
                 except sqlite3.OperationalError as e:
@@ -464,6 +478,38 @@ class DBConnection(object):
         # type: (AnyStr, int) -> None
         logger.load_log(f'Upgrading {self.filename}', to_log, log_level)
 
+    @contextlib.contextmanager
+    def upgrade_step(self):
+        """
+        Run one upgrade step, its execute(), as one transaction. A step either saves whole or not at all, so a stop part
+        way, e.g. a power cut, a killed process, or a container stopped before the step ends, leaves the db as it was
+        before the step, and the next start runs the step again from its start.
+
+        Inside a step, action() and mass_action() do not commit, an error raises and rolls back the whole step, and a
+        VACUUM waits until the step is saved. A step must not commit itself, nor run work on this db file through
+        another connection, as that waits on the lock this step holds.
+        """
+        with db_lock:
+            if self.connection.in_transaction:
+                self.connection.commit()
+            self.connection.execute('BEGIN')
+        self.in_upgrade_step = True
+        try:
+            yield
+            with db_lock:
+                self.connection.commit()
+        except (BaseException, Exception):
+            if self.connection:
+                with db_lock:
+                    self.connection.rollback()
+            self.after_upgrade_step = []
+            raise
+        finally:
+            self.in_upgrade_step = False
+        for cur_query in dict.fromkeys(self.after_upgrade_step):
+            self.action(cur_query)
+        self.after_upgrade_step = []
+
 
 def sanity_check_db(connection, sanity_check):
     sanity_check(connection).check()
@@ -515,7 +561,8 @@ def _process_upgrade(connection, upgrade_class):
         try:
             # only do backup if it's not a new db
             0 < db_version and backup_database(connection, connection.filename, db_version)
-            instance.execute()
+            with connection.upgrade_step():
+                instance.execute()
             cleanup_old_db_backups(connection.filename)
         except (BaseException, Exception):
             # attempting to restore previous DB backup and perform upgrade
@@ -792,7 +839,10 @@ def migration_code(sg_db):
                 continue
             try:
                 update = schema[db_version](sg_db)
-                db_version = update.execute()
+                # a copy of the db as it is before each step, e.g. sickbeard.db.v20017, a new db has none
+                backup_database(sg_db, sg_db.filename, db_version)
+                with sg_db.upgrade_step():
+                    db_version = update.execute()
                 cleanup_old_db_backups(sg_db.filename)
             except (BaseException, Exception) as e:
                 sg_db.close()
@@ -826,6 +876,10 @@ def backup_database(db_connection, filename, version):
 
     if db_connection.new_db:
         logger.debug('new db, no backup required')
+        return
+
+    if db_connection.in_upgrade_step:
+        # the copy is made before a step begins, a copy made part way through a step could hold half of it
         return
 
     logger.log('Backing up database before upgrade')

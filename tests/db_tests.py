@@ -137,6 +137,30 @@ class DBBasicTests(test.SickbeardTestDBCase):
         self.assertEqual(1, len(lines), lines)
         self.assertRegex(lines[0], r'^cache\.db structure is up-to-date, \d+ checks$')
 
+    def test_upgrade_step_whole_or_nothing(self):
+        # a step that fails part way leaves no part of it, a VACUUM waits until the step is saved
+        with test.db.DBConnection('cache.db') as sg_db:
+            with self.assertRaises(ValueError):
+                with sg_db.upgrade_step():
+                    sg_db.action('ALTER TABLE lastUpdate ADD step_col_a NUMERIC')
+                    sg_db.mass_action([['ALTER TABLE lastUpdate ADD step_col_b NUMERIC']])
+                    sg_db.action('VACUUM')
+                    raise ValueError('stop part way')
+            self.assertFalse(sg_db.has_column('lastUpdate', 'step_col_a'))
+            self.assertFalse(sg_db.has_column('lastUpdate', 'step_col_b'))
+            self.assertEqual([], sg_db.after_upgrade_step)
+
+            queries = []
+            sg_db.connection.set_trace_callback(queries.append)
+            with sg_db.upgrade_step():
+                sg_db.action('ALTER TABLE lastUpdate ADD step_col_a NUMERIC')
+                sg_db.action('VACUUM')
+                self.assertTrue(sg_db.connection.in_transaction)
+            sg_db.connection.set_trace_callback(None)
+            self.assertTrue(sg_db.has_column('lastUpdate', 'step_col_a'))
+            self.assertFalse(sg_db.connection.in_transaction)
+            self.assertEqual('VACUUM', queries[-1])
+
 
 if '__main__' == __name__:
     print('==================')
