@@ -7720,7 +7720,8 @@ class Manage(MainHandler):
             dict(title='Backlog Overview', icon='backlog', path='manage/backlog-overview/'),
             dict(title='Search Tasks', icon='search', path='manage/search-tasks/'),
             dict(title='Show Tasks', icon='showqueue', path='manage/show-tasks/'),
-            dict(title='Episode Overview', icon='episodestatus', path='manage/episode-overview/')]
+            dict(title='Episode Overview', icon='episodestatus', path='manage/episode-overview/'),
+            dict(title='Snatch Cache', icon='list', path='cache/')]
                 + (sickgear.USE_SUBTITLES
                    and [dict(title='Subtitles Missed', icon='subtitles', path='manage/subtitle-missed/')] or [])
                 + (sickgear.USE_FAILED_DOWNLOADS
