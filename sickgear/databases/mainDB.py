@@ -320,28 +320,70 @@ class InitialSchema(db.SchemaUpgrade):
     # ======================
     # = Main DB Migrations =
     # ======================
-    # Add new migrations at the bottom of the list; subclass the previous migration.
-    # 0 -> 20009
+    # A new db is made here at the latest layout in one go, and runs no upgrade step. To change the layout:
+    # 1. add a step at the bottom of this file (an existing db is changed by the step), and add it to the schema list of
+    #    db.migration_code
+    # 2. make the same change to the tables and indexes below, and raise the version this inserts to the one the new
+    #    step sets, so a new db is made as the step leaves an existing one
+    # A step runs as one transaction (db.DBConnection.upgrade_step), so a stop part way leaves the db as before it;
+    # write steps as the existing ones do, with self.connection.action or mass_action, no commit of its own, and no other
+    # connection to this db. If this list is not brought up to date, a new db is made at the older version, then the
+    # newer steps run on it, which works, but is slower and is the case this list is here to avoid.
+    # 0 -> 20019
     def execute(self):
-        db.backup_database(self.connection, 'sickbeard.db', self.call_check_db_version())
-
         if not self.has_table('tv_shows') and not self.has_table('db_version'):
             queries = [
                 # anime allow and block list
                 'CREATE TABLE allowlist (show_id INTEGER, range TEXT, keyword TEXT, indexer NUMERIC)',
+                'CREATE INDEX idx_id_indexer_allowlist ON allowlist (indexer, show_id)',
                 'CREATE TABLE blocklist (show_id INTEGER, range TEXT, keyword TEXT, indexer NUMERIC)',
+                'CREATE INDEX idx_id_indexer_blocklist ON blocklist (indexer, show_id)',
+                # cast, characters and persons
+                'CREATE TABLE castlist (id INTEGER PRIMARY KEY AUTOINCREMENT, indexer NUMERIC NOT NULL,'
+                ' indexer_id NUMERIC NOT NULL, character_id NUMERIC NOT NULL, sort_order NUMERIC DEFAULT 0 NOT NULL,'
+                ' updated NUMERIC)',
+                'CREATE INDEX idx_castlist ON castlist (indexer, indexer_Id)',
+                'CREATE UNIQUE INDEX idx_unique_castlist ON castlist (indexer, indexer_id, character_id)',
+                'CREATE TABLE characters (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, name TEXT, bio TEXT,'
+                ' thumb_url TEXT, image_url TEXT, updated NUMERIC)',
+                'CREATE TABLE character_ids (id INTEGER PRIMARY KEY AUTOINCREMENT, src NUMERIC NOT NULL,'
+                ' src_id NUMERIC NOT NULL, character_id NUMERIC NOT NULL)',
+                'CREATE UNIQUE INDEX idx_unique_character_ids ON character_ids (src, character_id)',
+                'CREATE INDEX idx_character_ids ON character_ids (character_id)',
+                'CREATE TABLE character_person_map (id INTEGER PRIMARY KEY AUTOINCREMENT,'
+                ' character_id NUMERIC NOT NULL, person_id NUMERIC NOT NULL)',
+                'CREATE INDEX idx_character_person_map_character ON character_person_map (character_id)',
+                'CREATE INDEX idx_character_person_map_person ON character_person_map (person_id)',
+                'CREATE UNIQUE INDEX idx_unique_character_person ON character_person_map (character_id, person_id)',
+                'CREATE TABLE character_person_years (character_id NUMERIC NOT NULL, person_id NUMERIC NOT NULL,'
+                ' start_year NUMERIC, end_year NUMERIC)',
+                'CREATE UNIQUE INDEX idx_unique_character_person_years'
+                ' ON character_person_years (character_id, person_id)',
+                'CREATE INDEX idx_character_person_years ON character_person_years (character_id)',
+                'CREATE TABLE persons (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, gender INTEGER,'
+                ' birthdate NUMERIC, deathdate NUMERIC, birthplace TEXT, deathplace TEXT, height NUMERIC,'
+                ' realname TEXT, nicknames TEXT, akas TEXT, homepage TEXT, bio TEXT, thumb_url TEXT, image_url TEXT,'
+                ' updated NUMERIC)',
+                'CREATE TABLE person_ids (id INTEGER PRIMARY KEY AUTOINCREMENT, src INTEGER NOT NULL,'
+                ' src_id TEXT NOT NULL, person_id NUMERIC NOT NULL)',
+                'CREATE UNIQUE INDEX idx_unique_person_ids ON person_ids (src, person_id)',
+                'CREATE INDEX idx_person_ids ON person_ids (person_id)',
                 # db_version
                 'CREATE TABLE db_version (db_version INTEGER)',
-                'INSERT INTO db_version (db_version) VALUES (20008)',
+                'INSERT INTO db_version (db_version) VALUES (20019)',
                 # flags
                 'CREATE TABLE flags (flag PRIMARY KEY NOT NULL)',
                 # history
                 'CREATE TABLE history (action NUMERIC, date NUMERIC, showid NUMERIC, season NUMERIC, episode NUMERIC,'
-                ' quality NUMERIC, resource TEXT, provider TEXT, version NUMERIC, hide NUMERIC DEFAULT 0)',
+                ' quality NUMERIC, resource TEXT, provider TEXT, version NUMERIC, hide NUMERIC DEFAULT 0,'
+                ' indexer NUMERIC, puid TEXT, client INTEGER, client_uid TEXT)',
+                'CREATE INDEX idx_id_indexer_history ON history (indexer, showid)',
                 # imdb_info
-                'CREATE TABLE imdb_info (indexer_id INTEGER PRIMARY KEY, imdb_id TEXT, title TEXT, year NUMERIC,'
+                'CREATE TABLE imdb_info (indexer NUMERIC, indexer_id NUMERIC, imdb_id TEXT, title TEXT, year NUMERIC,'
                 ' akas TEXT, runtimes NUMERIC, genres TEXT, countries TEXT, country_codes TEXT, certificates TEXT,'
-                ' rating TEXT, votes INTEGER, last_update NUMERIC)',
+                ' rating TEXT, votes INTEGER, last_update NUMERIC, is_mini_series INTEGER DEFAULT 0,'
+                ' episode_count NUMERIC, PRIMARY KEY (indexer,indexer_id))',
+                'CREATE INDEX idx_id_indexer_imdb_info ON imdb_info (indexer,indexer_id)',
                 # indexer_mapping
                 'CREATE TABLE indexer_mapping (indexer_id INTEGER, indexer NUMERIC, mindexer_id INTEGER NOT NULL,'
                 ' mindexer NUMERIC, date NUMERIC NOT NULL DEFAULT 0, status INTEGER NOT NULL DEFAULT 0,'
@@ -352,29 +394,43 @@ class InitialSchema(db.SchemaUpgrade):
                 ' last_run_backlog NUMERIC NOT NULL DEFAULT 1)',
                 # scene_exceptions
                 'CREATE TABLE scene_exceptions (exception_id INTEGER PRIMARY KEY, indexer_id INTEGER KEY,'
-                ' show_name TEXT, season NUMERIC, custom NUMERIC)',
+                ' show_name TEXT, season NUMERIC, custom NUMERIC, indexer NUMERIC)',
+                'CREATE INDEX idx_id_indexer_scene_exceptions ON scene_exceptions (indexer, indexer_id)',
                 # scene_exceptions_refresh
                 'CREATE TABLE scene_exceptions_refresh (list TEXT PRIMARY KEY, last_refreshed INTEGER)',
                 # scene_numbering
                 'CREATE TABLE scene_numbering (indexer TEXT, indexer_id INTEGER, season INTEGER, episode INTEGER,'
                 ' scene_season INTEGER, scene_episode INTEGER, absolute_number NUMERIC, scene_absolute_number NUMERIC,'
-                ' PRIMARY KEY (indexer_id, season, episode))',
+                ' PRIMARY KEY (indexer,indexer_id,season,episode))',
+                # switch_ep_result
+                'CREATE TABLE switch_ep_result (old_indexer NUMERIC NOT NULL, old_indexer_id NUMERIC NOT NULL,'
+                ' new_indexer NUMERIC NOT NULL, new_indexer_id NUMERIC NOT NULL, season NUMERIC NOT NULL,'
+                ' episode NUMERIC NOT NULL, reason NUMERIC DEFAULT 0)',
+                'CREATE INDEX idx_switch_ep_result ON switch_ep_result (new_indexer, new_indexer_id)',
+                'CREATE INDEX idx_unique_switch_ep_result'
+                ' ON switch_ep_result (new_indexer, new_indexer_id, season, episode, reason)',
+                'CREATE INDEX idx_switch_ep_result_old ON switch_ep_result (old_indexer, old_indexer_id)',
                 # tv_episodes
                 'CREATE TABLE tv_episodes (episode_id INTEGER PRIMARY KEY, showid NUMERIC, indexerid NUMERIC,'
                 ' indexer NUMERIC, name TEXT, season NUMERIC, episode NUMERIC, description TEXT, airdate NUMERIC,'
                 ' hasnfo NUMERIC, hastbn NUMERIC, status NUMERIC, location TEXT, file_size NUMERIC, release_name TEXT,'
                 ' subtitles TEXT, subtitles_searchcount NUMERIC, subtitles_lastsearch TIMESTAMP, is_proper NUMERIC,'
                 ' scene_season NUMERIC, scene_episode NUMERIC, absolute_number NUMERIC, scene_absolute_number NUMERIC,'
-                ' version NUMERIC, release_group TEXT)',
-                'CREATE INDEX idx_showid ON tv_episodes (showid)',
-                'CREATE INDEX idx_tv_episodes_showid_airdate ON tv_episodes (showid,airdate)',
+                " version NUMERIC, release_group TEXT, timezone TEXT DEFAULT '', airtime NUMERIC,"
+                " runtime NUMERIC DEFAULT 0, timestamp NUMERIC, network TEXT DEFAULT '',"
+                " network_country TEXT DEFAULT '', network_country_code TEXT DEFAULT '', network_id NUMERIC,"
+                ' network_is_stream INTEGER, video_codec INTEGER)',
                 'CREATE INDEX idx_sta_epi_air ON tv_episodes (status,episode, airdate)',
                 'CREATE INDEX idx_sta_epi_sta_air ON tv_episodes (season,episode, status, airdate)',
                 'CREATE INDEX idx_status ON tv_episodes (status,season,episode,airdate)',
+                'CREATE INDEX idx_tv_ep_ids ON tv_episodes (indexer, showid)',
+                'CREATE INDEX idx_tv_episodes_showid_airdate ON tv_episodes (indexer,showid,airdate)',
+                'CREATE UNIQUE INDEX idx_tv_episodes_unique ON tv_episodes (indexer,showid,season,episode)',
                 # tv_episodes_watched
                 'CREATE TABLE tv_episodes_watched (tvep_id NUMERIC NOT NULL, clientep_id TEXT, label TEXT,'
                 ' played NUMERIC NOT NULL DEFAULT 0, date_watched NUMERIC NOT NULL, date_added NUMERIC,'
                 ' status NUMERIC, location TEXT, file_size NUMERIC, hide INT NOT NULL DEFAULT 0)',
+                'CREATE UNIQUE INDEX idx_tv_episodes_watchlist ON tv_episodes_watched (location,label)',
                 # tv_shows
                 'CREATE TABLE tv_shows (show_id INTEGER PRIMARY KEY, indexer_id NUMERIC, indexer NUMERIC,'
                 ' show_name TEXT, location TEXT, network TEXT, genre TEXT, classification TEXT, runtime NUMERIC,'
@@ -382,12 +438,21 @@ class InitialSchema(db.SchemaUpgrade):
                 ' air_by_date NUMERIC, lang TEXT, subtitles NUMERIC, notify_list TEXT, imdb_id TEXT,'
                 ' last_update_indexer NUMERIC, dvdorder NUMERIC, archive_firstmatch NUMERIC, rls_require_words TEXT,'
                 ' rls_ignore_words TEXT, sports NUMERIC, anime NUMERIC, scene NUMERIC, overview TEXT, tag TEXT,'
-                ' prune INT DEFAULT 0)',
-                'CREATE UNIQUE INDEX idx_indexer_id ON tv_shows (indexer_id)',
+                ' prune INT DEFAULT 0, rls_global_exclude_ignore TEXT, rls_global_exclude_require TEXT,'
+                " timezone TEXT DEFAULT '', airtime NUMERIC, network_country TEXT DEFAULT '',"
+                " network_country_code TEXT DEFAULT '', network_id NUMERIC, network_is_stream INTEGER,"
+                " src_update_timestamp INTEGER, prev_name TEXT DEFAULT '')",
+                'CREATE UNIQUE INDEX idx_indexer_id ON tv_shows (indexer,indexer_id)',
                 # tv_shows_not_found
                 'CREATE TABLE tv_shows_not_found (indexer NUMERIC NOT NULL, indexer_id NUMERIC NOT NULL,'
                 ' fail_count NUMERIC NOT NULL DEFAULT 0, last_check NUMERIC NOT NULL, last_success NUMERIC,'
                 ' PRIMARY KEY (indexer_id, indexer))',
+                # tv_src_switch
+                'CREATE TABLE tv_src_switch (old_indexer NUMERIC NOT NULL, old_indexer_id NUMERIC NOT NULL,'
+                ' new_indexer NUMERIC NOT NULL, new_indexer_id NUMERIC, force_id NUMERIC DEFAULT 0 NOT NULL,'
+                ' set_pause INTEGER DEFAULT 0 NOT NULL, mark_wanted INTEGER DEFAULT 0 NOT NULL,'
+                ' status NUMERIC DEFAULT 0 NOT NULL, action_id INTEGER NOT NULL, uid NUMERIC NOT NULL)',
+                'CREATE UNIQUE INDEX idx_unique_tv_src_switch ON tv_src_switch (old_indexer, old_indexer_id)',
                 # webdl_types
                 'CREATE TABLE webdl_types (dname TEXT NOT NULL, regex TEXT NOT NULL)',
                 # xem_refresh

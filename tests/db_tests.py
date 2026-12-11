@@ -161,6 +161,23 @@ class DBBasicTests(test.SickbeardTestDBCase):
             self.assertFalse(sg_db.connection.in_transaction)
             self.assertEqual('VACUUM', queries[-1])
 
+    def test_new_db_made_at_latest_version(self):
+        # a new db is made at the latest version in one go by its InitialSchema, it runs no other upgrade step
+        import os
+        for cur_module, cur_upgrade in ((mainDB, lambda _db: db.migration_code(_db)),
+                                        (cache_db, lambda _db: db.upgrade_database(_db, cache_db.InitialSchema)),
+                                        (failed_db, lambda _db: db.upgrade_database(_db, failed_db.InitialSchema))):
+            cur_file = f'new_{cur_module.__name__.split(".")[-1]}.db'
+            try:
+                with test.db.DBConnection(cur_file) as sg_db, \
+                        mock.patch.object(db.DBConnection, 'upgrade_step', autospec=True,
+                                          side_effect=db.DBConnection.upgrade_step) as step:
+                    cur_upgrade(sg_db)
+                    self.assertEqual(cur_module.MAX_DB_VERSION, sg_db.check_db_version(), cur_file)
+                    self.assertEqual(1, step.call_count, cur_file)
+            finally:
+                os.remove(os.path.join(test.TESTDIR, cur_file))
+
 
 if '__main__' == __name__:
     print('==================')

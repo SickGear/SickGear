@@ -87,6 +87,7 @@
 * Change log one line per database at start for its upgrade checks, not two lines for each step not needed
 * Change log no database transaction line per query batch, it repeats other lines and miscounts selects
 * Fix SickGear failing every start after it was killed part way through a database upgrade
+* Change new installs to create each database at its latest version, with no upgrade steps
 * Change the warning that a file modify date cannot be set to once per file and run, then a debug line
 * Fix the image lookup logs a show not found on another tv info source as not found on its own source
 * Change a scheduled media processing run with no file to log at debug, as Success, no media to process every 2 minutes
