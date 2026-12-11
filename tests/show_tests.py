@@ -458,24 +458,56 @@ class ShowAddTests(test.SickbeardTestDBCase):
                                       statusStrings[expected]))
 
 
-class ShowRefreshTests(unittest.TestCase):
+class ShowRefreshTests(test.SickbeardTestDBCase):
 
     def test_metadata_is_forced_by_a_user_only(self):
         org_xem = sickgear.scene_exceptions.MEMCACHE.get('release_map_xem')
         sickgear.scene_exceptions.MEMCACHE['release_map_xem'] = {1: []}
+        # a folder that can not be listed gets the full refresh
         try:
-            for cur_force, cur_scheduled, cur_expect in [
-                # the daily update forces the refresh of each show that it does not update
-                (True, True, False),
-                # a refresh that a user forces writes the metadata files again
-                (True, False, True),
-                (False, True, False),
-                (False, False, False),
-            ]:
-                show_obj = mock.Mock(tvid=1, prodid=123, unique_name='Show')
-                QueueItemRefresh(show_obj, force=cur_force, scheduled_update=cur_scheduled).run()
-                show_obj.write_metadata.assert_called_once_with(force=cur_expect)
-                show_obj.refresh_dir.assert_called_once()
+            with mock.patch('sickgear.show_queue.dir_signature', return_value=None), \
+                    mock.patch.object(sickgear, 'show_queue_scheduler', create=True):
+                for cur_force, cur_scheduled, cur_expect in [
+                    # the daily update forces the refresh of each show that it does not update
+                    (True, True, False),
+                    # a refresh that a user forces writes the metadata files again
+                    (True, False, True),
+                    (False, True, False),
+                    (False, False, False),
+                ]:
+                    show_obj = mock.Mock(tvid=1, prodid=123, unique_name='Show')
+                    QueueItemRefresh(show_obj, force=cur_force, scheduled_update=cur_scheduled).run()
+                    show_obj.write_metadata.assert_called_once_with(force=cur_expect)
+                    show_obj.refresh_dir.assert_called_once()
+        finally:
+            if None is org_xem:
+                sickgear.scene_exceptions.MEMCACHE.pop('release_map_xem')
+            else:
+                sickgear.scene_exceptions.MEMCACHE['release_map_xem'] = org_xem
+
+    def test_daily_update_skips_an_unchanged_folder(self):
+        org_xem = sickgear.scene_exceptions.MEMCACHE.get('release_map_xem')
+        sickgear.scene_exceptions.MEMCACHE['release_map_xem'] = {1: []}
+        with db.DBConnection('cache.db') as sg_db:
+            sg_db.upsert('lastUpdate', {'time': 7}, {'provider': 'refresh_sig_1:123'})
+        try:
+            with mock.patch('sickgear.show_queue.dir_signature', return_value=7), \
+                    mock.patch('sickgear.show_queue.full_refresh_due', return_value=False), \
+                    mock.patch.object(sickgear, 'show_queue_scheduler', create=True) as scheduler:
+                for cur_scheduled, cur_kwargs, cur_scan in [
+                    (True, {}, False),
+                    # an update that changed the episodes of the show
+                    (True, {'full_refresh': True}, True),
+                    # a refresh by a user
+                    (False, {}, True),
+                ]:
+                    show_obj = mock.Mock(tvid=1, prodid=123, tvid_prodid='1:123', unique_name='Show')
+                    QueueItemRefresh(show_obj, force=True, scheduled_update=cur_scheduled, **cur_kwargs).run()
+                    self.assertEqual(cur_scan, show_obj.refresh_dir.called)
+                    self.assertEqual(cur_scan, show_obj.write_metadata.called)
+                    show_obj.populate_cache.assert_called_once()
+            self.assertEqual([mock.call('light'), mock.call('full')],
+                             scheduler.action.count_daily_update.call_args_list)
         finally:
             if None is org_xem:
                 sickgear.scene_exceptions.MEMCACHE.pop('release_map_xem')
@@ -506,7 +538,8 @@ class DailyUpdateEndTests(test.SickbeardTestDBCase):
                 queue.check_events()
             self.assertEqual([], lines)
             queue.check_events()
-            self.assertEqual(['Daily show update finished in 41 minutes: 2 shows updated, 3 refreshed'], lines)
+            self.assertEqual(['Daily show update finished in 41 minutes: 2 shows updated, 3 refreshed'
+                              ' (0 full, 0 with an unchanged folder skipped, 0 weekly full)'], lines)
             self.assertFalse(queue.daily_update_running)
         finally:
             sickgear.update_show_scheduler, show_queue.logger.log = org_scheduler, org_log

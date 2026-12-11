@@ -1589,7 +1589,9 @@ def init_stage_2():
     # queues must be first
     show_queue_scheduler = scheduler.Scheduler(
         show_queue.ShowQueue(),
-        cycle_time=datetime.timedelta(seconds=3),
+        # a cycle starts at most one show task, a refresh that skips an unchanged folder takes under a second, at 3 s
+        # the daily update of a few hundred shows waited on the cycle, not on the work
+        cycle_time=datetime.timedelta(seconds=1),
         thread_name='SHOWQUEUE')
 
     search_queue_scheduler = scheduler.Scheduler(
