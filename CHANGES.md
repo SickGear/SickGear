@@ -19,18 +19,34 @@
 * Remove jQuery selectboxes 2.2.6, the provider lists add and remove entries with plain jQuery
 * Remove numeric 1.2.6, nothing uses it
 * Remove object-fit-images 3.2.4, all current browsers support object-fit
-* Change log no debug line per episode for its status check and file name pattern in a show update, 6,500 a night
-* Add a Downloads column after Size on the bulk change page, it sorts shows by share downloaded, and drop Quality
-* Change the warning that a file modify date cannot be set to once per file and run, then a debug line
-* Fix the image lookup logs a show not found on another tv info source as not found on its own source
-* Change log no database transaction line per query batch, it repeats other lines and miscounts selects
-* Fix the update check names GitHub in its error and newer version link when the git remote is another site
-* Change log one line per database at start for its upgrade checks, not two lines for each step not needed
-* Change an update after a force push of the same code to reset the branch, not stop as ahead of the remote
-* Change dark theme links and quality buttons back to pre-3.37.0 colours, and make menus and form controls dark
-* Add theme NoGlare: the dark theme with dark status colours and badges, and no bright fill behind text
-* Change episode NFO and TBN mark tips to name the file and say if it exists, not just Yes or No
-* Change the Shows menu to mark History, not a layout icon beside it, when a history layout page is open
+* Add a snatch cache in Config/Search that keeps releases of your shows for days, for an episode wanted later
+* Change the snatch cache to its own snatch.db, keeping links without the parts a provider repeats, 40% less space
+* Change backlog and manual search to add their results for the searched episodes to the snatch cache
+* Change the provider cache to log "Add to cache" only for a release new since the last update
+* Change torrent results to keep their size, so a failed torrent release is not taken again from the cache
+* Change the Cache page to show the newest 100 releases of each provider, a show name, and what the cache uses
+* Change the Cache page, renamed Snatch Cache, to open on wanted and today's releases, the rest a click away
+* Add to Snatch Cache the reason a search skips a release, with a FAQ link, the pick order and a snatch's rank
+* Add the Snatch Cache page to the Manage menu
+* Add NZBHydra 2 indexers setting to newznab provider config, tick the indexers to search from names Hydra returns
+* Add NZBHydra 2 indexers that are also an enabled provider here are searched here only, ticking one moves it
+* Change NZBHydra 2 to find the host of each new indexer and search it once known, unless unticked or searched here
+* Add a note on the provider page and in the log for NZBHydra 2 indexers that wait for their first recent search
+* Change NZBHydra 2 to search once by name, season and episode, prefer indexer priority then newest, log the indexer
+* Change NZBHydra 2 searches to send no maxage, Hydra has its own "Maximum results age" setting
+* Change a NZBHydra 2 provider to show the NZBHydra icon, not the warning icon and the "read this" link
+* Change a newznab provider with an API key to send the key with its first caps request
+* Fix newznab fallback caps set episode instead of text search when a provider returns no caps
+* Fix map NZBHydra 2 TV category names of the form 'TV UHD' to SickGear search categories
+* Fix newznab categories to keep category numbers only, a name in them failed each NZBHydra 2 search
+* Fix a newznab search sending a show name with a quote or non-ASCII letter encoded twice, e.g. %2522 for "
+* Fix the log of a newznab search of more than one page, the last page was not logged and each line came a page late
+* Change The Pirate Bay and TokyoToshokan to fetch direct, FlareSolverr only for a detected block
+* Fix The Pirate Bay search stopping with KeyError 'api' after its home page check fails
+* Fix recent search logging a warning each run for a private provider title with SxxEyy and an air date
+* Change a private provider search to wait 90 seconds, not 30, for a slow site to answer
+* Change usenet retention to 5000 days, not 500, for a new install and a config still on the old 500 default
+* Fix a release name that ends in a bracketed quality, e.g. Show.S01E01.(1080p.WEB-DL.-.GRP), parsed as Unknown quality
 * Change the view-log page to a scrolling log pane that new lines stream into as they are written
 * Add find, source filter, error and warning jumps, and level and snatch colours to the view-log page
 * Change view-log find to mark and step through matches, and add download lines, a snatch jump, and Unwrap
@@ -39,56 +55,40 @@
 * Change the view-log pane to load older lines on scroll up while keeping a set number of lines in the page
 * Change the view-log label of a file with a scrambled name to show its nzb name and the file name
 * Add a "Start of today's log" divider in the view-log pane where yesterday's lines end
-* Change the Shows menu to mark the find row on the add shows pages, and the find tips to read find the show
-* Change an update to save local edits on the git stash before a reset or branch change throws them away
-* Change a scheduled media processing run with no file to log at debug, as Success, no media to process every 2 minutes
-* Change a restart from the menu to keep the page in view under an overlay, then reload it with fresh data
-* Fix the shutdown and restart pages showing the shut down tick only by chance, and a new port or https left stuck
-* Change the snap to Python 3 on core24 with the recommended packages and UnRAR 7.23, it was still set up for Python 2
-* Change Check for Updates and the Emby, Kodi and Plex library updates to stay on the page they were used on
-* Change the provider cache to log "Add to cache" only for a release new since the last update
-* Change torrent results to keep their size, so a failed torrent release is not taken again from the cache
-* Add a snatch cache in Config/Search that keeps releases of your shows for days, for an episode wanted later
-* Change the Cache page to show the newest 100 releases of each provider, a show name, and what the cache uses
-* Change the Emby, Kodi and Plex library updates to one call for a show, not one for each episode renamed or processed
-* Fix recent search logging a warning each run for a private provider title with SxxEyy and an air date
-* Change a private provider search to wait 90 seconds, not 30, for a slow site to answer
-* Fix the log filter masking a short login value inside other text, e.g. a git commit hash
+* Add theme NoGlare: the dark theme with dark status colours and badges, and no bright fill behind text
+* Change dark theme links and quality buttons back to pre-3.37.0 colours, and make menus and form controls dark
+* Change dark theme top bar text and footer links for contrast, underline footer links, and pad the footer on phones
 * Add to the page foot how long the page took to make and to show, and use the compact foot of the log page on all pages
-* Add ntfy notifications to your own ntfy server, best reached over WireGuard
-* Fix the log saying a thread "has exit" at shutdown, and name the database in each "Checking database structure" line
-* Fix the update of a branch that tracks another remote, fetch and pull from it, not only the git remote setting
-* Change usenet retention to 5000 days, not 500, for a new install and a config still on the old 500 default
-* Fix a release name that ends in a bracketed quality, e.g. Show.S01E01.(1080p.WEB-DL.-.GRP), parsed as Unknown quality
-* Fix a newznab search sending a show name with a quote or non-ASCII letter encoded twice, e.g. %2522 for "
-* Fix the log of a newznab search of more than one page, the last page was not logged and each line came a page late
-* Change The Pirate Bay and TokyoToshokan to fetch direct, FlareSolverr only for a detected block
-* Fix The Pirate Bay search stopping with KeyError 'api' after its home page check fails
+* Change the footer to count down next searches, mark a stopped search or low free space, and link the counts
+* Change the Shows menu to mark History, not a layout icon beside it, when a history layout page is open
+* Change the Shows menu to mark the find row on the add shows pages, and the find tips to read find the show
+* Add a Downloads column after Size on the bulk change page, it sorts shows by share downloaded, and drop Quality
+* Change episode NFO and TBN mark tips to name the file and say if it exists, not just Yes or No
 * Add a setting to look for new fanart of each show weekly or monthly, a new image replaces the oldest unrated one
 * Change the show page episode status label to "Set selected to"
 * Change the show picker on the show page to keep each name on one line
-* Change notification pop-ups to show as they happen, not up to 3 s later
 * Fix names made only of digits sorting as numbers in History compact and show page episode lists
-* Change a request for a missing .map file, sent by browser developer tools, to log at debug, not as a warning
-* Change dark theme top bar text and footer links for contrast, underline footer links, and pad the footer on phones
-* Change the footer to count down next searches, mark a stopped search or low free space, and link the counts
 * Change the daily show update to scan the files of an unchanged show folder once a week, not every day
-* Change the snatch cache to its own snatch.db, keeping links without the parts a provider repeats, 40% less space
-* Change the Cache page, renamed Snatch Cache, to open on wanted and today's releases, the rest a click away
-* Add to Snatch Cache the reason a search skips a release, with a FAQ link, the pick order and a snatch's rank
-* Fix newznab fallback caps set episode instead of text search when a provider returns no caps
-* Fix map NZBHydra 2 TV category names of the form 'TV UHD' to SickGear search categories
-* Fix newznab categories to keep category numbers only, a name in them failed each NZBHydra 2 search
-* Change a newznab provider with an API key to send the key with its first caps request
-* Add NZBHydra 2 indexers setting to newznab provider config, tick the indexers to search from names Hydra returns
-* Change NZBHydra 2 to search once by name, season and episode, prefer indexer priority then newest, log the indexer
-* Change NZBHydra 2 searches to send no maxage, Hydra has its own "Maximum results age" setting
-* Add NZBHydra 2 indexers that are also an enabled provider here are searched here only, ticking one moves it
-* Change NZBHydra 2 to find the host of each new indexer and search it once known, unless unticked or searched here
-* Add a note on the provider page and in the log for NZBHydra 2 indexers that wait for their first recent search
-* Change a NZBHydra 2 provider to show the NZBHydra icon, not the warning icon and the "read this" link
-* Add the Snatch Cache page to the Manage menu
-* Change backlog and manual search to add their results for the searched episodes to the snatch cache
+* Change log no debug line per episode for its status check and file name pattern in a show update, 6,500 a night
+* Add ntfy notifications to your own ntfy server, best reached over WireGuard
+* Change notification pop-ups to show as they happen, not up to 3 s later
+* Change the Emby, Kodi and Plex library updates to one call for a show, not one for each episode renamed or processed
+* Change Check for Updates and the Emby, Kodi and Plex library updates to stay on the page they were used on
+* Change an update after a force push of the same code to reset the branch, not stop as ahead of the remote
+* Change an update to save local edits on the git stash before a reset or branch change throws them away
+* Fix the update of a branch that tracks another remote, fetch and pull from it, not only the git remote setting
+* Fix the update check names GitHub in its error and newer version link when the git remote is another site
+* Change a restart from the menu to keep the page in view under an overlay, then reload it with fresh data
+* Fix the shutdown and restart pages showing the shut down tick only by chance, and a new port or https left stuck
+* Fix the log filter masking a short login value inside other text, e.g. a git commit hash
+* Fix the log saying a thread "has exit" at shutdown, and name the database in each "Checking database structure" line
+* Change log one line per database at start for its upgrade checks, not two lines for each step not needed
+* Change log no database transaction line per query batch, it repeats other lines and miscounts selects
+* Change the warning that a file modify date cannot be set to once per file and run, then a debug line
+* Fix the image lookup logs a show not found on another tv info source as not found on its own source
+* Change a scheduled media processing run with no file to log at debug, as Success, no media to process every 2 minutes
+* Change a request for a missing .map file, sent by browser developer tools, to log at debug, not as a warning
+* Change the snap to Python 3 on core24 with the recommended packages and UnRAR 7.23, it was still set up for Python 2
 
 
 [develop]
