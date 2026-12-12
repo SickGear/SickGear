@@ -396,6 +396,7 @@ class ProviderRetryTests(unittest.TestCase):
         self.provider.should_skip = lambda **kwargs: False
         self.provider.is_public_access = lambda: True
         self.provider.fails.save_list = lambda: None
+        generic.TUNNEL_ENDPOINT_ERRORS['count'] = 0
 
     def fetch(self, error):
         with mock.patch.object(self.generic.helpers, 'get_url', side_effect=[error, 'data']) as fetch:
@@ -547,7 +548,7 @@ class ProviderRetryTests(unittest.TestCase):
 
     def test_endpoint_server_error_tried_again_not_site_down(self):
         # a 500 answer of the endpoint to the CONNECT is its own error, seen just after a new login, it is tried
-        # again after a short wait, the endpoint is not rested and the site is not called down
+        # again after a short wait and the site is not called down; a run of three renews the login
         sg, tunnel = self.generic.sickgear, self.generic.sg_tunnel
         server_error = requests.exceptions.ProxyError(
             "ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 500 Internal Server Error'))")
@@ -571,8 +572,54 @@ class ProviderRetryTests(unittest.TestCase):
                     notes = ' '.join(str(cur_call.args[0]) for cur_call in log.call_args_list)
                     self.assertIn('its endpoint answered with a server error', notes)
                     self.assertNotIn('site down', notes)
-            failed.assert_not_called()
+            if data:
+                failed.assert_not_called()
+            else:
+                failed.assert_called_once_with('https://u:p@192.0.2.1:443', 407)
             self.assertEqual(len([r for r in results if r is server_error]), sleep.call_count)
+            self.assertEqual(0, self.generic.TUNNEL_ENDPOINT_ERRORS['count'])
+
+    def tunnel_fetch(self, results, direct_error=None):
+        # a direct fetch that fails with direct_error, then the tunnel route that gives results
+        sg, tunnel = self.generic.sickgear, self.generic.sg_tunnel
+        self.provider._provider_data = lambda: {}
+        self.provider._tunnel_note = None
+        self.provider._tunnel_on = False  # direct first, as after a direct fetch
+        with mock.patch.object(sg, 'PROVIDER_TUNNEL', True), mock.patch.object(sg, 'PROXY_SETTING', ''), \
+                mock.patch.object(sg, 'PROVIDER_TUNNEL_EXCLUDE', []), \
+                mock.patch.object(tunnel, 'load'), mock.patch.object(tunnel, 'succeeded'), \
+                mock.patch.object(tunnel, 'proxy', return_value='https://u:p@192.0.2.1:443'), \
+                mock.patch.object(tunnel, 'failed') as failed, mock.patch.object(self.generic.time, 'sleep'), \
+                mock.patch.object(self.generic.helpers, 'get_url',
+                                  side_effect=[direct_error or requests.exceptions.ConnectionError('refused')]
+                                  + results), \
+                mock.patch.object(self.generic.logger, 'log'):
+            return self.provider.get_url('https://blocked.example/'), failed
+
+    def test_endpoint_server_errors_counted_apart_from_the_provider(self):
+        # the server errors of the tunnel endpoint are a count of the tunnel, a provider is not slowed down for them
+        server_error = requests.exceptions.ProxyError(
+            "ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 500 Internal Server Error'))")
+        data, failed = self.tunnel_fetch([server_error] * 3)
+        self.assertIsNone(data)
+        self.assertEqual(0, self.provider.failure_count)
+        failed.assert_called_once_with('https://u:p@192.0.2.1:443', 407)
+        # a site down behind the tunnel is a fault of the provider, it is counted
+        site_down = requests.exceptions.ConnectionError('Tunnel connection failed: 502 Bad Gateway')
+        data, failed = self.tunnel_fetch([site_down])
+        self.assertIsNone(data)
+        self.assertEqual(1, self.provider.failure_count)
+
+    def test_endpoint_server_errors_in_a_row_across_fetches(self):
+        # the run is of the tunnel, over fetches and providers, a fetch through the tunnel ends it
+        server_error = requests.exceptions.ProxyError(
+            "ProxyError('Unable to connect to proxy', OSError('Tunnel connection failed: 500 Internal Server Error'))")
+        _, failed = self.tunnel_fetch([server_error, 'tunnel data'])
+        self.assertEqual(0, self.generic.TUNNEL_ENDPOINT_ERRORS['count'])
+        failed.assert_not_called()
+        self.generic.TUNNEL_ENDPOINT_ERRORS['count'] = 2
+        _, failed = self.tunnel_fetch([server_error, 'tunnel data'])
+        failed.assert_called_once_with('https://u:p@192.0.2.1:443', 407)
 
     def test_tunnel_choices_saved_where_they_differ_from_the_default(self):
         from sickgear.config import provider_tunnel_choices
