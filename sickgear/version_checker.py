@@ -274,6 +274,9 @@ class SoftwareUpdater(Job):
     def list_remote_branches(self):
         return self.updater.list_remote_branches()
 
+    def move_to_git_remote(self, branch):
+        return 'git' == self.install_type and self.updater.move_to_git_remote(branch)
+
     def list_remote_pulls(self):
         return self.updater.list_remote_pulls()
 
@@ -326,6 +329,7 @@ class GitUpdateManager(UpdateManager):
         self._num_commits_behind = 0
         self._num_commits_ahead = 0
         self._rewritten = False  # True when a force push rebuilt the remote branch with the local code in it
+        self._remote_moved = False  # True when a branch checkout moved the upstream to the git remote setting
         self._cur_pr_number = self.get_cur_pr_number()
 
     def _find_working_git(self):
@@ -620,6 +624,16 @@ class GitUpdateManager(UpdateManager):
                     self._rewritten = True
                     self._num_commits_ahead = 0
 
+            if self._remote_moved and self._num_commits_ahead:
+                # the commits ahead are from the old remote, a pull would merge them into the branch of the new one
+                own, _, _ = self._run_git(['rev-list', '--no-merges', 'HEAD', '--not', '--remotes'], fail_ok=True)
+                if (own or '').strip():
+                    logger.warning('The branch has commits of its own that no remote has, no reset to the new remote')
+                else:
+                    logger.log('The branch follows a new git remote, an update resets to it')
+                    self._rewritten = True
+                    self._num_commits_ahead = 0
+
             logger.debug(f'cur_commit = {self._cur_commit_hash}'
                          f', newest_commit = {self._newest_commit_hash}'
                          f', num_commits_behind = {self._num_commits_behind}'
@@ -680,7 +694,7 @@ class GitUpdateManager(UpdateManager):
             logger.error(f"Unable to contact git remote {sickgear.GIT_REMOTE}, can't check for update: {e!r}")
             return False
 
-        if 0 < self._num_commits_behind:
+        if 0 < self._num_commits_behind or self._rewritten:
             return True
 
         if self._cur_pr_number and self._cur_commit_hash != self._newest_commit_hash:
@@ -779,6 +793,30 @@ class GitUpdateManager(UpdateManager):
         finally:
             self._old_branch = None
             self._old_commit_hash = None
+            self._remote_moved = False
+
+    def move_to_git_remote(self, branch):
+        # type: (AnyStr) -> bool
+        """
+        a checkout of the branch in use, after a change of the git remote setting, takes the branch of the new remote:
+        the upstream moves there and the update resets to it, in place of a pull from the old remote
+
+        :param branch: the branch to check out
+        :return: True when the upstream moved
+        """
+        if branch != self._find_installed_branch() or not self._upstream_remote():
+            return False
+        _, _, exit_status = self._run_git(['fetch', f'{sickgear.GIT_REMOTE}'], fail_ok=True)
+        if 0 == exit_status:
+            _, _, exit_status = self._run_git(
+                ['rev-parse', '--verify', '--quiet', f'refs/remotes/{sickgear.GIT_REMOTE}/{branch}'], fail_ok=True)
+        if 0 == exit_status:
+            _, _, exit_status = self._run_git(['branch', f'--set-upstream-to={sickgear.GIT_REMOTE}/{branch}'])
+        if 0 != exit_status:
+            return False
+        logger.log(f'The branch {branch} now follows the git remote {sickgear.GIT_REMOTE}')
+        self._remote_moved = True
+        return True
 
     def list_remote_branches(self):
         output, _, exit_status = self._run_git(['ls-remote', '--heads', f'{sickgear.GIT_REMOTE}'])

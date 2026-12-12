@@ -2611,6 +2611,7 @@ class Home(MainHandler):
                                      ' Check your log for more information.')
 
     def branch_checkout(self, branch, overlay=None):
+        sickgear.update_software_scheduler.action.move_to_git_remote(branch)
         sickgear.BRANCH = branch
         ui.notifications.message('Checking out branch: ', branch)
         return self.update(sickgear.PID, overlay=overlay)
