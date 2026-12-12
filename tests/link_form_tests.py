@@ -6,9 +6,10 @@ from unittest import mock
 
 import test_lib as test  # must be before import sickgear
 
+import sickgear
 from sickgear import db
-from sickgear.tvcache import HANDOVER_SCRIPT, ReleaseLinks, ReleaseProviders, ReleaseTrackers, export_provider_cache, \
-    form_links, link_fill, link_form, release_id
+from sickgear.tvcache import ReleaseLinks, ReleaseProviders, ReleaseTrackers, export_provider_cache, \
+    form_links, handover_script, link_fill, link_form, release_id
 
 KEY1, KEY2 = 'K1secret1234567890', 'K2secret0987654321'
 OLD_URL, NEW_URL = 'https://api.nz.example/', 'https://new.nz.example/'
@@ -123,10 +124,15 @@ class LinkFormTest(test.SickbeardTestDBCase):
                 'SELECT url FROM provider_cache')])
             cache_db.action('DROP TABLE provider_cache')
 
-    def test_hand_over_script_compiles(self):
-        # the git hook script leaves out a link with a placeholder, as it cannot read the settings
-        compile(HANDOVER_SCRIPT, 'handover', 'exec')
-        self.assertIn("'url', 'key', 'api_key'", HANDOVER_SCRIPT)
+    def test_hand_over_script_has_the_one_list_of_names(self):
+        # the git hook script cannot read provider settings, so it leaves out a link with a placeholder; its names come
+        # from LINK_ATTRS, as the names of link_form do
+        script = handover_script()
+        compile(script, 'handover', 'exec')
+        self.assertNotIn('LINK_NAMES', script)
+        self.assertIn(repr(('url',) + sickgear.GenericProvider.LINK_ATTRS), script)
+        self.assertEqual(('passkey', 'api_key', 'key', 'digest', 'hash', 'uid', 'user_authkey', 'user_passkey',
+                          '_token', '_dkey'), sickgear.GenericProvider.LINK_ATTRS)
 
 
 if '__main__' == __name__:

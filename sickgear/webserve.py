@@ -10605,7 +10605,7 @@ class ConfigProviders(Config):
 
         # the login settings of a provider, a setting not saved yet (None) is the same as an empty one
         login_of = (lambda p: [getattr(p, cur_a, None) or '' for cur_a in (
-            'username', 'uid', 'password', 'api_key', 'passkey', 'digest', 'hash')])
+            ('username', 'uid', 'password') + sickgear.GenericProvider.AUTH_ATTRS)])
 
         def login_changed(p, was):
             if was != login_of(p):
@@ -10631,6 +10631,7 @@ class ConfigProviders(Config):
                     src_id_prefix + attr, '').split(',')]))
                 torrent_src.url_home = ([url_edit], [])[not url_edit]
 
+            # the secret fields of the torrent provider page, not AUTH_ATTRS, a name with no field here would be emptied
             for attr in [x for x in ['password', 'api_key', 'passkey', 'digest', 'hash'] if hasattr(torrent_src, x)]:
                 key = str(kwargs.get(src_id_prefix + attr, '')).strip()
                 if 'password' == attr:
@@ -10678,6 +10679,7 @@ class ConfigProviders(Config):
             src_id_prefix = nzb_src.get_id() + '_'
             login_was = login_of(nzb_src)
 
+            # the secret fields of the nzb provider page, not AUTH_ATTRS, newznab has a key with no field here
             for attr in [x for x in ['api_key', 'digest'] if hasattr(nzb_src, x)]:
                 key = str(kwargs.get(src_id_prefix + attr, '')).strip()
                 if not starify(key, True):

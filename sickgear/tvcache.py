@@ -47,31 +47,25 @@ def release_id(url):
     return int.from_bytes(hashlib.blake2b((url or '').encode('utf-8'), digest_size=8).digest(), 'big', signed=True)
 
 
-# the dupe details of a provider a link can carry, each stored in the snatch cache as {name}, as they change and
-# are kept out of snatch.db
-# kept the same as the names in HANDOVER_SCRIPT
-LINK_SECRETS = ('key', 'api_key', 'passkey', 'digest', 'hash', 'uid', 'user_authkey', 'user_passkey', '_token', '_dkey')
-
-
 def link_values(provider):
     # type: (AnyStr) -> Tuple[AnyStr, List[Tuple[AnyStr, AnyStr]]]
     """
     :param provider: a provider id
-    :return: the address the links of the provider begin with, and its settings a link can carry, longest first, as
-    the provider has them now; a provider that is gone has none
+    :return: the url that the links of the provider begin with, and the secrets a link can carry (LINK_ATTRS, each
+    kept as {name}), longest first, as the provider has them now; nothing for a provider that is gone
     """
     prov_obj = sickgear.providers.get_by_id(provider)
     if not prov_obj:
         return '', []
-    # the url held, the url property of a torrent provider fetches its home page
-    held = ('url', '_url')[isinstance(getattr(type(prov_obj), 'url', None), property)]
-    base = getattr(prov_obj, held, '') or ''
-    base = base.strip() if isinstance(base, str) and base.startswith('http') else ''
+    provider_cls = sickgear.GenericProvider
+    base = provider_cls.held_url(prov_obj)
+    base = base if base.startswith('http') else ''
     secrets = []
-    for cur_name in LINK_SECRETS:
+    for cur_name in provider_cls.LINK_ATTRS:
         value = getattr(prov_obj, cur_name, None)
-        if isinstance(value, str) and 4 <= len(value.strip()) and value.strip() not in ('0', 'sg=0'):
-            secrets.append((cur_name, value.strip()))
+        value = isinstance(value, str) and value.strip()
+        if provider_cls.is_auth(value) and 4 <= len(value):
+            secrets.append((cur_name, value))
     return base, sorted(secrets, key=lambda _s: -len(_s[1]))
 
 
@@ -493,8 +487,7 @@ except sqlite3.Error:
 snatch.close()
 # a link kept with a placeholder for the address or a dupe detail of its provider needs the settings, which this
 # script cannot read, so that release is left out; that code fills its cache again from the feeds
-rows = [_r for _r in rows if not any('{%s}' % _n in (_r['url'] or '') for _n in (
-    'url', 'key', 'api_key', 'passkey', 'digest', 'hash', 'uid', 'user_authkey', 'user_passkey', '_token', '_dkey'))]
+rows = [_r for _r in rows if not any('{%s}' % _n in (_r['url'] or '') for _n in LINK_NAMES)]
 cache = sqlite3.connect(cache_file, timeout=20)
 names = [_c[1] for _c in cache.execute('pragma table_info([provider_cache])')]
 if rows and names:
@@ -505,6 +498,14 @@ if rows and names:
             '], ['.join(cols), ','.join(['?'] * len(cols))), [[_r[_c] for _c in cols] for _r in rows])
 cache.close()
 '''
+
+
+def handover_script():
+    # type: (...) -> AnyStr
+    """
+    :return: the hand over script with LINK_NAMES filled from LINK_ATTRS, so the script and link_form use one list
+    """
+    return HANDOVER_SCRIPT.replace('LINK_NAMES', repr(('url',) + sickgear.GenericProvider.LINK_ATTRS))
 
 
 def install_git_handover():
@@ -520,7 +521,7 @@ def install_git_handover():
     hook = '\n'.join(['#!/bin/sh', HANDOVER_MARK, '"%s" "%s" "%s" "%s"' % tuple(paths), ''])
     try:
         with open(script, 'w', encoding='utf-8') as fh:
-            fh.write(HANDOVER_SCRIPT)
+            fh.write(handover_script())
         for cur_name in ('post-checkout', 'post-merge'):
             cur_file = os.path.join(git_dir, 'hooks', cur_name)
             if os.path.isfile(cur_file):
