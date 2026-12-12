@@ -12104,13 +12104,24 @@ class Cache(MainHandler):
                 else f'{seconds // 3600} h' if 86400 > seconds else f'{seconds // 86400} d')
 
     @staticmethod
+    def filled_links(rows):
+        """
+        :return: the link of each row with the address and dupe details its provider has now, the settings of each
+        provider read once
+        """
+        from .tvcache import link_fill, link_values
+        values = {}
+        return [link_fill(_r['provider'], _r['url'], values.setdefault(_r['provider'], link_values(_r['provider'])))
+                for _r in rows]
+
+    @staticmethod
     def page_rows(sql_result):
         from .tvcache import links_for_display
         places, lines, then = Cache.picks(sql_result)
         # the page gets the form of each link with placeholders for keys, the whole link is only fetched to copy it
         sql_result = [dict([(k, cur_row[k]) for k in cur_row.keys() if k not in ('url', 'link', 'link_id')]
                            + [('id', str(cur_row['id'])), ('link_tip', cur_tip)])
-                      for cur_row, cur_tip in zip(sql_result, links_for_display([_r['url'] for _r in sql_result]))]
+                      for cur_row, cur_tip in zip(sql_result, links_for_display(Cache.filled_links(sql_result)))]
 
         # the text of each cell made here, once for each provider, source and show, as a template call for each of a
         # thousand rows made the page slow
@@ -12462,8 +12473,10 @@ class Cache(MainHandler):
             self.set_status(400)
             return json_dumps({'url': ''})
         with db.DBConnection('snatch.db') as sg_db:
-            rows = sg_db.select('SELECT url FROM release_cache_url WHERE id = ?', [int(rid)])
-        return json_dumps({'url': rows and rows[0]['url'] or ''})
+            rows = sg_db.select('SELECT provider, url FROM release_cache_url WHERE id = ?', [int(rid)])
+        # the link with the address and dupe details its provider has now
+        from .tvcache import link_fill
+        return json_dumps({'url': rows and link_fill(rows[0]['provider'], rows[0]['url']) or ''})
 
 
 class CachedImages(MainHandler):

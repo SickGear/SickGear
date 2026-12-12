@@ -1578,8 +1578,9 @@ def init_stage_2():
     with db.DBConnection('snatch.db') as sg_db:
         db.upgrade_database(sg_db, snatch_db.InitialSchema)
         snatch_db.update_layout(sg_db)
-    from .tvcache import import_provider_cache, install_git_handover, note_snatch_cache_since
+    from .tvcache import form_links, import_provider_cache, install_git_handover, note_snatch_cache_since
     import_provider_cache()
+    form_links()
     note_snatch_cache_since()
     # a git checkout or merge to an older version outside SickGear still gets the kept releases
     install_git_handover()

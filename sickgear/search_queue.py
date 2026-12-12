@@ -24,7 +24,7 @@ import sickgear
 # noinspection PyPep8Naming
 from exceptions_helper import ex
 from . import common, db, failed_history, generic_queue, helpers, \
-    history, logger, network_timezones, properFinder, search, ui
+    history, logger, network_timezones, properFinder, search, tvcache, ui
 from .classes import Proper, SimpleNamespace
 from .search import wanted_episodes, get_aired_in_season, set_wanted_aired
 from .tv import TVEpisode
@@ -437,7 +437,7 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
                     ep_nbs = [int(_n) for _n in cur_result['episodes'].split('|') if len(_n)]
                     ep_nb = None if not ep_nbs else ep_nbs[0]
                     propers.setdefault(cur_result['provider'], []).append(
-                        Proper(cur_result['name'], cur_result['url'],
+                        Proper(cur_result['name'], tvcache.link_fill(cur_result['provider'], cur_result['url']),
                                datetime.datetime.fromtimestamp(cur_result['time']), show_obj, parsed_show_obj=show_obj,
                                size=cur_result['size'], puid=cur_result['uid'],
                                season=cur_result['season'], episode=ep_nb, episode_numbers=ep_nbs,
