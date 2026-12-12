@@ -1,4 +1,9 @@
-﻿### 3.37.12 (2026-12-11 09:15:00 UTC)
+﻿### 3.37.13 (2026-12-12 10:40:00 UTC)
+
+* Fix the tunnel route failing until restart when its login stops working, a new login is now made
+
+
+### 3.37.12 (2026-12-11 09:15:00 UTC)
 
 * Change to stop using orjson, use the bundled simplejson or Python's json, and drop orjson from recommended.txt
 
