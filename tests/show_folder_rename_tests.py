@@ -133,11 +133,11 @@ class ShowFolderRenameTests(test.SickbeardTestDBCase):
 
 
 class ShowPrevNameColumnTests(test.SickbeardTestDBCase):
-    """ a db at 20019 from the file size branch, which also took 20019, gets the prev_name column at start """
+    """ a db at 20019 without the prev_name column gets it at start """
 
     @staticmethod
-    def make_file_size_db():
-        # the test db is at 20019 with prev_name, made into the file size kind: size profiles and no prev_name
+    def make_db_without_prev_name():
+        # the test db made into one at 20019 with other tables and no prev_name
         with sickgear.db.DBConnection() as my_db:
             my_db.mass_action([
                 ['ALTER TABLE tv_shows DROP COLUMN prev_name'],
@@ -148,7 +148,7 @@ class ShowPrevNameColumnTests(test.SickbeardTestDBCase):
 
     def test_sanity_check_adds_column_and_show_saves(self):
         from sickgear.databases import mainDB
-        self.assertFalse(self.make_file_size_db())
+        self.assertFalse(self.make_db_without_prev_name())
         with sickgear.db.DBConnection() as my_db:
             self.assertEqual(20019, my_db.check_db_version())
             sickgear.db.sanity_check_db(my_db, mainDB.MainSanityCheck)
