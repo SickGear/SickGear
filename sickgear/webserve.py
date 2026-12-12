@@ -2770,6 +2770,13 @@ class Home(MainHandler):
                 '<a href="%s/home/edit-show?tvid_prodid=%s&tvsrc=0&srcid=%s#core-component-group3">replace it here</a>'
                 % (sickgear.WEB_ROOT, tvid_prodid, show_obj.prodid)]
 
+        if show_obj.folder_has_prev_name():
+            show_message += [
+                f'Renamed at {sickgear.TVInfoAPI(show_obj.tvid).name} from {html.escape(show_obj.prev_name)} to'
+                f' {html.escape(show_obj.name)}, the folder is still'
+                f' {html.escape(os.path.basename(os.path.normpath(show_obj._location)))},'
+                f' <a href="{sickgear.WEB_ROOT}/home/rename-show-folder?tvid_prodid={tvid_prodid}">rename the folder</a>']
+
         show_message = '.<br>'.join(show_message)
 
         # t.force_update = 'home/update-show?tvid_prodid=%s&amp;force=1&amp;web=1' % tvid_prodid
@@ -3879,6 +3886,52 @@ class Home(MainHandler):
         if direct:
             return json_dumps({'result': 'success'})
         self.redirect('/home/view-show?tvid_prodid=%s' % tvid_prodid)
+
+    def rename_show_folder(self, tvid_prodid=None, auto=None, **kwargs):
+        """
+        the folder of a show renamed at its tv info source, with the old name still, renamed to the new name; a get shows
+        the change, a post makes it, then the list of episode files to rename to the new name shows
+        """
+        show_obj = helpers.find_show_by_id(tvid_prodid)
+        if None is show_obj:
+            return self._generic_message('Error', 'Show not in show list')
+        if not show_obj.folder_has_prev_name():
+            return self.redirect(f'/home/view-show?tvid_prodid={show_obj.tvid_prodid}')
+
+        e = html.escape
+        # noinspection PyProtectedMember
+        old_path, new_path = os.path.normpath(show_obj._location), show_obj.folder_after_rename()
+        refused = show_obj.folder_rename_refused()
+        if 'POST' == self.request.method and not refused:
+            if config.checkbox_to_value(auto):
+                sickgear.SHOW_FOLDER_RENAME_AUTO = True
+                sickgear.save_config()
+            refused = show_obj.rename_folder()
+            if not refused:
+                ui.notifications.message('Renamed the show folder', e(new_path))
+                return self.redirect(f'/home/rename-media?tvid_prodid={show_obj.tvid_prodid}')
+
+        show_url = f'{sickgear.WEB_ROOT}/home/view-show?tvid_prodid={show_obj.tvid_prodid}'
+        message = (f'<p>{sickgear.TVInfoAPI(show_obj.tvid).name} renamed <b>{e(show_obj.prev_name)}</b>'
+                   f' to <b>{e(show_obj.name)}</b>.</p>'
+                   f'<p>Folder <tt>{e(old_path)}</tt><br>becomes <tt>{e(new_path)}</tt></p>')
+        if refused:
+            message += (f'<p class="red-text">The folder can not be renamed now, {e(refused)}.</p>'
+                        f'<p><a class="btn" href="{show_url}">Back to the show</a></p>')
+        else:
+            message += (
+                '<p>A media server or another program that uses this folder keeps the old path until its library'
+                ' is updated.</p>'
+                f'<form method="post" action="{sickgear.WEB_ROOT}/home/rename-show-folder">{self.xsrf_form_html()}'
+                f'<input type="hidden" name="tvid_prodid" value="{show_obj.tvid_prodid}">'
+                + ('' if sickgear.SHOW_FOLDER_RENAME_AUTO else
+                   '<p><label><input type="checkbox" name="auto"> From now on, rename the folder of a renamed show by'
+                   ' itself when no episode has aired and it has no files (a setting at Config &gt; General &gt;'
+                   ' Misc)</label></p>')
+                + '<p>Next, a list of the episode files to rename to the new name shows, to rename them or not.</p>'
+                f'<input type="submit" class="btn" value="Rename folder"> <a class="btn" href="{show_url}">Cancel</a>'
+                '</form>')
+        return self._generic_message('Rename show folder', message)
 
     def rename_media(self, tvid_prodid=None):
 
@@ -9704,7 +9757,7 @@ class ConfigGeneral(Config):
                      trash_remove_show=None, trash_rotate_logs=None,
                      log_dir=None, web_log=None,
                      indexer_default=None, indexer_timeout=None, tvinfo_show_cache_limit=None,
-                     show_dirs_with_dots=None,
+                     show_dirs_with_dots=None, show_folder_rename_auto=None,
                      update_notify=None, update_auto=None, update_interval=None, notify_on_update=None,
                      update_packages_notify=None, update_packages_auto=None, update_packages_menu=None,
                      update_packages_interval=None,
@@ -9753,6 +9806,7 @@ class ConfigGeneral(Config):
             sickgear.TVINFO_SHOW_CACHE_LIMIT = config.minimax(tvinfo_show_cache_limit, 10, 1, 1000)
             ShowContainer.max_entries = sickgear.TVINFO_SHOW_CACHE_LIMIT
         sickgear.SHOW_DIRS_WITH_DOTS = config.checkbox_to_value(show_dirs_with_dots)
+        sickgear.SHOW_FOLDER_RENAME_AUTO = config.checkbox_to_value(show_folder_rename_auto)
 
         # Updates
         config.schedule_update_software_notify(config.checkbox_to_value(update_notify))
