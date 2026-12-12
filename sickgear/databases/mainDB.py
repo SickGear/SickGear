@@ -48,8 +48,7 @@ class MainSanityCheck(db.DBSanityCheck):
         self.fix_tv_episodes_watchlist()
 
     def fix_show_prev_name(self):
-        # a db at 20019 from the file size branch, which took 20019 first, lacks the prev_name column of the show folder
-        # rename, also 20019; the column is added here, as no upgrade step runs at that version
+        # a db already at 20019 without the prev_name column runs no upgrade step, so the column is added here
         if not self.connection.has_column('tv_shows', 'prev_name'):
             logger.log('Adding the missing prev_name column to tv_shows')
             db.SchemaUpgrade(self.connection).add_column('tv_shows', 'prev_name', 'TEXT', default='')
