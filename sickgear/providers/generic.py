@@ -230,6 +230,11 @@ class ProviderFailList(object):
 class GenericProvider(object):
     NZB = 'nzb'
     TORRENT = 'torrent'
+    # setting names that hold a provider secret, the snatch cache keeps each in a link as {name}; AUTH_ATTRS are set by
+    # the user, LOGIN_ATTRS come from a login
+    AUTH_ATTRS = ('passkey', 'api_key', 'key', 'digest', 'hash')
+    LOGIN_ATTRS = ('uid', 'user_authkey', 'user_passkey', '_token', '_dkey')
+    LINK_ATTRS = AUTH_ATTRS + LOGIN_ATTRS
 
     def __init__(self, name, supports_backlog=False, anime_only=False):
         # type: (AnyStr, bool, bool) -> None
@@ -892,6 +897,24 @@ class GenericProvider(object):
         return True
 
     @staticmethod
+    def held_url(prov):
+        # type: (GenericProvider) -> AnyStr
+        """
+        :return: the url the provider has now; on a torrent provider it reads _url, as the url property looks for a
+        working home page when none is known yet
+        """
+        held = ('url', '_url')[isinstance(getattr(type(prov), 'url', None), property)]
+        return (getattr(prov, held, '') or '').strip()
+
+    @staticmethod
+    def is_auth(value):
+        # type: (Any) -> bool
+        """
+        :return: True for a set secret, False for empty, '0' or 'sg=0', which mean unset
+        """
+        return bool(value) and value not in ('0', 'sg=0')
+
+    @staticmethod
     def dedupe_auths(keys=False):
         dedupe = {}
         dupe = []
@@ -904,16 +927,15 @@ class GenericProvider(object):
             auths = set([])
             # username/uid and keys that a login gives only for log masking (keys=True),
             # same username at two sites is not a duplicate auth
-            for cur_kt in (['password', 'passkey', 'api_key', 'key', 'digest', 'cookies', 'hash', 'url']
-                           + ([], ['username', 'uid', 'user_authkey', 'user_passkey', '_token', '_dkey'])[keys]):
+            for cur_kt in (('password', 'cookies', 'url') + GenericProvider.AUTH_ATTRS
+                           + ((), ('username',) + GenericProvider.LOGIN_ATTRS)[keys]):
                 if 'url' == cur_kt:
-                    # read the url held, the url property of a torrent provider fetches its home page and that fetch
-                    # logs, so the log filter that calls this would start the fetch again from inside each log line
-                    held = ('url', '_url')[isinstance(getattr(type(cur_p), 'url', None), property)]
-                    auth = urlparse((getattr(cur_p, held, '') or '').strip()).query  # rss urls carry keys
+                    # held_url, not url: looking for a home page logs, so this log filter would start the search
+                    # again inside each log line
+                    auth = urlparse(GenericProvider.held_url(cur_p)).query  # rss urls carry keys
                 else:
                     auth = (getattr(cur_p, cur_kt, '') or '').strip()
-                if auth and '0' != auth and 'sg=0' != auth:
+                if GenericProvider.is_auth(auth):
                     auth = rxc_cookie.sub('', auth)
                     if '=' not in auth:
                         auths.add(auth)
