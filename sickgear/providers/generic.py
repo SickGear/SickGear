@@ -61,6 +61,12 @@ if False:
     from typing import Any, AnyStr, Callable, Dict, List, Match, Optional, Tuple, Union
 
 
+# server errors of a tunnel endpoint in a row, of every provider, apart from the fail count of each provider; this many
+# renew the tunnel login
+TUNNEL_ENDPOINT_ERRORS = {'count': 0}
+TUNNEL_ENDPOINT_RENEW = 3
+
+
 class HaltParseException(SickGearException):
     """Something requires the current processing to abort"""
 
@@ -650,8 +656,10 @@ class GenericProvider(object):
             else:
                 (use_failure_counter and
                  self.inc_failure_count(ProviderFail(fail_type=ProviderFailTypes.http, code=e.response.status_code)))
-        except requests.exceptions.ConnectionError:
-            use_failure_counter and self.inc_failure_count(ProviderFail(fail_type=ProviderFailTypes.connection))
+        except requests.exceptions.ConnectionError as e:
+            # a fault of the tunnel route is counted by the tunnel, a provider counts the faults of its own connection
+            (use_failure_counter and not getattr(e, 'sg_tunnel_fault', False)
+             and self.inc_failure_count(ProviderFail(fail_type=ProviderFailTypes.connection)))
         except requests.exceptions.ReadTimeout:
             use_failure_counter and self.inc_failure_count(ProviderFail(fail_type=ProviderFailTypes.timeout))
         except (requests.exceptions.Timeout, socket.timeout):
@@ -701,6 +709,7 @@ class GenericProvider(object):
             raise cause
         sg_tunnel.load(self._provider_data())
         endpoint_error = None
+        endpoint_fault = False
         for _ in range(3):
             proxy = sg_tunnel.proxy()
             if not proxy:
@@ -709,6 +718,7 @@ class GenericProvider(object):
                 data = helpers.get_url(url, *args, **dict(kwargs, tunnel_proxy=proxy, mute_connect_err=True))
             except requests.exceptions.HTTPError as e:
                 sg_tunnel.succeeded(proxy)  # the site answered through the tunnel
+                TUNNEL_ENDPOINT_ERRORS['count'] = 0
                 self._tunnel_use()
                 prepend = (f'[{self.name}] :: ', '')[f'[{self.name}]' in threading.current_thread().name]
                 logger.debug(f'{prepend}tunnel fetch got HTTP {getattr(e.response, "status_code", "?")} from {url}')
@@ -717,18 +727,29 @@ class GenericProvider(object):
                 fault = sg_tunnel.endpoint_fault(e)
                 if sg_tunnel.ENDPOINT_ERROR == fault:
                     # a server error of the endpoint, not of the site, it is often gone a moment later, so the
-                    # endpoint is not rested, it is tried again after a short wait
+                    # endpoint is not rested, it is tried again after a short wait; server errors that go on come from
+                    # a login the endpoint no longer takes, so a run of them rests the endpoint and renews the login
                     endpoint_error = sg_tunnel.scrub(ex(e))
+                    TUNNEL_ENDPOINT_ERRORS['count'] += 1
+                    if TUNNEL_ENDPOINT_RENEW <= TUNNEL_ENDPOINT_ERRORS['count']:
+                        TUNNEL_ENDPOINT_ERRORS['count'] = 0
+                        sg_tunnel.failed(proxy, 407)
                     time.sleep(2)
                     continue
                 if fault:
                     sg_tunnel.failed(proxy, fault)  # an endpoint or login fault, try the next endpoint
+                    endpoint_fault = True
                     continue
                 self._tunnel_log('no page via the tunnel route either (site down?)', sg_tunnel.scrub(ex(e)))
                 raise cause
             sg_tunnel.succeeded(proxy)
+            TUNNEL_ENDPOINT_ERRORS['count'] = 0
             self._tunnel_use()
             return data
+        if endpoint_error or endpoint_fault:
+            # a fault of the tunnel endpoints, not of the site, so it is not counted as a fail of the provider, the
+            # tunnel rests its endpoints and renews its login on its own
+            cause.sg_tunnel_fault = True
         if endpoint_error:
             self._tunnel_log('tunnel route not usable, its endpoint answered with a server error', endpoint_error)
             raise cause
