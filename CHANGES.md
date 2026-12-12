@@ -115,6 +115,7 @@
 * Fix view-log showing no restart divider or shutdown band on a page left open over a restart
 * Change NoGlare menus to open a dark list with a dark scroll bar, like the show picker
 * Update idna library 3.21 (44e1000) to 3.22 (cb49cea)
+* Change snatch cache links to hold a provider's address and dupe details as placeholders, so edits to them apply
 
 
 ### 3.37.13 (2026-12-12 10:40:00 UTC)

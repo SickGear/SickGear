@@ -19,6 +19,7 @@ import hashlib
 import itertools
 import os
 import re
+import sqlite3
 import sys
 import time
 
@@ -44,6 +45,72 @@ def release_id(url):
     :return: the row id of a release, a 64 bit hash of its full link, as a signed int for sqlite
     """
     return int.from_bytes(hashlib.blake2b((url or '').encode('utf-8'), digest_size=8).digest(), 'big', signed=True)
+
+
+# the dupe details of a provider a link can carry, each stored in the snatch cache as {name}, as they change and
+# are kept out of snatch.db
+# kept the same as the names in HANDOVER_SCRIPT
+LINK_SECRETS = ('key', 'api_key', 'passkey', 'digest', 'hash', 'uid', 'user_authkey', 'user_passkey', '_token', '_dkey')
+
+
+def link_values(provider):
+    # type: (AnyStr) -> Tuple[AnyStr, List[Tuple[AnyStr, AnyStr]]]
+    """
+    :param provider: a provider id
+    :return: the address the links of the provider begin with, and its settings a link can carry, longest first, as
+    the provider has them now; a provider that is gone has none
+    """
+    prov_obj = sickgear.providers.get_by_id(provider)
+    if not prov_obj:
+        return '', []
+    # the url held, the url property of a torrent provider fetches its home page
+    held = ('url', '_url')[isinstance(getattr(type(prov_obj), 'url', None), property)]
+    base = getattr(prov_obj, held, '') or ''
+    base = base.strip() if isinstance(base, str) and base.startswith('http') else ''
+    secrets = []
+    for cur_name in LINK_SECRETS:
+        value = getattr(prov_obj, cur_name, None)
+        if isinstance(value, str) and 4 <= len(value.strip()) and value.strip() not in ('0', 'sg=0'):
+            secrets.append((cur_name, value.strip()))
+    return base, sorted(secrets, key=lambda _s: -len(_s[1]))
+
+
+def link_form(provider, url, values=None):
+    # type: (AnyStr, AnyStr, Optional[Tuple[AnyStr, List[Tuple[AnyStr, AnyStr]]]]) -> AnyStr
+    """
+    :param provider: a provider id
+    :param url: a link the provider gave
+    :param values: link_values of the provider, read here when not given
+    :return: the link as the snatch cache keeps it, the address of the provider as {url}, each setting as {name}
+    """
+    base, secrets = values or link_values(provider)
+    url = url or ''
+    if base and url.startswith(base):
+        url = '{url}' + url[len(base):]
+    for cur_name, cur_value in secrets:
+        # a short value only where it stands alone, as the log filter does
+        url = re.sub((r'(?<![a-zA-Z0-9])%s(?![a-zA-Z0-9])', '%s')[7 < len(cur_value)] % re.escape(cur_value),
+                     '{%s}' % cur_name, url)
+    return url
+
+
+def link_fill(provider, form, values=None):
+    # type: (AnyStr, AnyStr, Optional[Tuple[AnyStr, List[Tuple[AnyStr, AnyStr]]]]) -> AnyStr
+    """
+    :param provider: a provider id
+    :param form: a link as the snatch cache keeps it, see link_form
+    :param values: link_values of the provider, read here when not given
+    :return: the link with the address and settings the provider has now
+    """
+    form = form or ''
+    if '{' not in form:
+        return form
+    base, secrets = values or link_values(provider)
+    if base and form.startswith('{url}'):
+        form = base + form[len('{url}'):]
+    for cur_name, cur_value in secrets:
+        form = form.replace('{%s}' % cur_name, cur_value)
+    return form
 
 
 def proper_level(title, show_obj, log=True):
@@ -299,6 +366,68 @@ def split_link(sg_db, provider, url):
     return link_id, link, trackers
 
 
+def form_links():
+    """
+    at each start, a link snatch.db keeps with the address or dupe details of its provider gets the placeholders of
+    link_form, e.g. the links of a build before link_form or of one run since without it, and a release its id from its
+    link as kept now; of a release kept twice, the row with that id already stays; the first run keeps a copy of
+    snatch.db
+    """
+    with db.DBConnection('snatch.db') as sg_db:
+        providers = {_r['pid']: _r['provider'] for _r in sg_db.select('SELECT pid, provider FROM release_provider')}
+        values = {_pid: link_values(_p) for _pid, _p in providers.items()}
+        sql_l = []
+        for cur_row in sg_db.select('SELECT link_id, provider, prefix, suffix FROM release_link'):
+            cur_values = values.get(cur_row['provider'])
+            if cur_values:
+                prefix, suffix = (link_form('', cur_row[_c], cur_values) for _c in ('prefix', 'suffix'))
+                if (prefix, suffix) != (cur_row['prefix'], cur_row['suffix']):
+                    sql_l.append(['UPDATE OR IGNORE release_link SET prefix = ?, suffix = ? WHERE link_id = ?',
+                                  [prefix, suffix, cur_row['link_id']]])
+        for cur_row in sg_db.select('SELECT provider, code, url FROM release_tracker'):
+            cur_values = values.get(cur_row['provider'])
+            if cur_values:
+                url = link_form('', cur_row['url'], cur_values)
+                if url != cur_row['url']:
+                    sql_l.append(['UPDATE OR IGNORE release_tracker SET url = ? WHERE provider = ? AND code = ?',
+                                  [url, cur_row['provider'], cur_row['code']]])
+        for cur_row in sg_db.select('SELECT seq, provider, link FROM release_cache'):
+            cur_values = values.get(cur_row['provider'])
+            if cur_values:
+                link = link_form('', cur_row['link'], cur_values)
+                if link != cur_row['link']:
+                    sql_l.append(['UPDATE release_cache SET link = ? WHERE seq = ?', [link, cur_row['seq']]])
+        if not sql_l:
+            return
+        with db.DBConnection() as main_db:
+            first = not main_db.has_flag('snatch_link_form')
+        if first:
+            # a copy as kept before the first change, for a return to a build without link_form
+            copy_file = sg_db.connection.execute('PRAGMA database_list').fetchone()[2] + '.v1-link-form'
+            if not os.path.isfile(copy_file):
+                with sqlite3.connect(copy_file) as copy_db:
+                    sg_db.connection.backup(copy_db)
+                copy_db.close()
+        sg_db.mass_action(sql_l)
+        # the id of a release is the hash of its link as kept now; a row whose new id another row has is a release kept
+        # twice, and goes
+        rows = sg_db.select('SELECT seq, id, url FROM release_cache_url')
+        new_ids = {_r['seq']: release_id(_r['url']) for _r in rows if release_id(_r['url']) != _r['id']}
+        new_ids and sg_db.mass_action([['UPDATE OR IGNORE release_cache SET id = ? WHERE seq = ?', [_id, _seq]]
+                                       for _seq, _id in new_ids.items()])
+        twice = [_r['seq'] for _r in sg_db.select('SELECT seq, id FROM release_cache')
+                 if _r['seq'] in new_ids and new_ids[_r['seq']] != _r['id']]
+        twice and sg_db.mass_action([['DELETE FROM release_cache WHERE seq = ?', [_seq]] for _seq in twice])
+        if first:
+            with db.DBConnection() as main_db:
+                main_db.add_flag('snatch_link_form')
+        removed = twice and f', removed {len(twice)} release{("s", "")[1 == len(twice)]} kept twice' or ''
+        logger.log(f'Changed {len(sql_l)} snatch cache link{("s", "")[1 == len(sql_l)]} to keep a provider address and'
+                   f' dupe details as placeholders{removed}')
+    ReleaseLinks.reset()
+    ReleaseTrackers.reset()
+
+
 def import_provider_cache():
     """
     move the releases of provider_cache in cache.db, as kept by an older version, into snatch.db; a link already there
@@ -316,13 +445,17 @@ def import_provider_cache():
         ReleaseTrackers.reset()
         with db.DBConnection('snatch.db') as snatch_db:
             sql_l = []
+            values = {}
             for cur_row in rows:
-                link_id, link, trackers = split_link(snatch_db, cur_row['provider'], cur_row['url'])
+                provider = cur_row['provider']
+                values.setdefault(provider, link_values(provider))
+                url = link_form(provider, cur_row['url'], values[provider])
+                link_id, link, trackers = split_link(snatch_db, provider, url)
                 sql_l.append([
                     'INSERT OR IGNORE INTO release_cache (id, provider, name, season, episodes, indexer, indexerid,'
                     ' link_id, link, trackers, time, quality, release_group, version, size, uid)'
                     ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                    [release_id(cur_row['url']), ReleaseProviders.get_id(snatch_db, cur_row['provider']),
+                    [release_id(url), ReleaseProviders.get_id(snatch_db, provider),
                      cur_row['name'], cur_row['season'],
                      cur_row['episodes'], cur_row['indexer'], cur_row['indexerid'], link_id, link, trackers,
                      cur_row['time'], cur_row['quality'], cur_row['release_group'], cur_row['version'],
@@ -358,6 +491,10 @@ try:
 except sqlite3.Error:
     rows = []
 snatch.close()
+# a link kept with a placeholder for the address or a dupe detail of its provider needs the settings, which this
+# script cannot read, so that release is left out; that code fills its cache again from the feeds
+rows = [_r for _r in rows if not any('{%s}' % _n in (_r['url'] or '') for _n in (
+    'url', 'key', 'api_key', 'passkey', 'digest', 'hash', 'uid', 'user_authkey', 'user_passkey', '_token', '_dkey'))]
 cache = sqlite3.connect(cache_file, timeout=20)
 names = [_c[1] for _c in cache.execute('pragma table_info([provider_cache])')]
 if rows and names:
@@ -494,6 +631,12 @@ def export_provider_cache():
         if not snatch_db.has_table('release_cache'):
             return
         rows = snatch_db.select('SELECT * FROM release_cache_url') or []
+    # each link with the address and dupe details of its provider, as that code keeps whole links
+    values = {}
+    rows = [dict(_r) for _r in rows]
+    for cur_row in rows:
+        values.setdefault(cur_row['provider'], link_values(cur_row['provider']))
+        cur_row['url'] = link_fill(cur_row['provider'], cur_row['url'], values[cur_row['provider']])
     with db.DBConnection('cache.db') as cache_db:
         if not rows or not cache_db.has_table('provider_cache'):
             return
@@ -795,6 +938,9 @@ class TVCache(object):
         :param source: the indexer behind an aggregating provider that gave the release, e.g. of NZBHydra 2
         :return:
         """
+        # the link as the snatch cache keeps it, so its id and pattern stay the same when a dupe detail or address
+        # changes
+        url = link_form(self.providerID, url)
         # a release kept in the cache through this update is in it, no parse and add again
         kept_ids = self.names_kept.get(name)
         if kept_ids:
@@ -1000,9 +1146,9 @@ class TVCache(object):
 
             ep_obj_list = [show_obj.get_episode(season, _en) for _en in ep_nbs]
 
-            # build a result object
+            # build a result object, its link with the address and dupe details the provider has now
             title = cur_result['name']
-            url = cur_result['url']
+            url = link_fill(self.providerID, cur_result['url'])
             size = cur_result['size']
             uid = cur_result['uid']
 
