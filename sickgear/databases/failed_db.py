@@ -24,15 +24,23 @@ TEST_BASE_VERSION = None  # the base production db version, only needed for TEST
 
 
 # Add new migrations at the bottom of the list; subclass the previous migration.
+# A new db is made by InitialSchema at the latest layout in one go, then the test() of each step finds it done. To change
+# the layout, add a step at the bottom (an existing db is changed by the step), make the same change to the tables
+# InitialSchema makes, and raise the version it inserts to MAX_DB_VERSION. Each step runs as one transaction
+# (db.DBConnection.upgrade_step), so write it as the existing ones are, with no commit of its own.
 class InitialSchema(db.SchemaUpgrade):
     def test(self):
         return self.has_table('failed')
 
     def execute(self):
         queries = [
-            ('CREATE TABLE failed (`release` TEXT);',),
+            ('CREATE TABLE failed (`release` TEXT, size NUMERIC, provider TEXT, puid TEXT, client INTEGER,'
+             ' client_uid TEXT);',),
+            ('CREATE TABLE history (date NUMERIC, size NUMERIC, release TEXT, provider TEXT, old_status NUMERIC,'
+             ' showid NUMERIC, season NUMERIC, episode NUMERIC, indexer NUMERIC, puid TEXT, client INTEGER,'
+             ' client_uid TEXT);',),
             ('CREATE TABLE db_version (db_version INTEGER);',),
-            ('INSERT INTO db_version (db_version) VALUES (?)', 1),
+            ('INSERT INTO db_version (db_version) VALUES (?)', 3),
         ]
         for query in queries:
             if 1 == len(query):

@@ -223,7 +223,9 @@ class SickGear(object):
         for o, a in opts:
             # Prints help message
             if o in ('-h', '--help'):
-                sys.exit(self.help_message())
+                # help asked for is not a failed start, so the exit code is 0
+                print(self.help_message())
+                sys.exit()
 
             # For now, we'll just silence the logging
             if o in ('-q', '--quiet'):
@@ -867,7 +869,10 @@ if '__main__' == __name__:
             if e.errno != errno.EINTR:
                 raise
     except SystemExit as e:
-        print(f'{ex(e)}')
+        if not isinstance(e.code, (int, type(None))):
+            print(f'{ex(e)}')
+        # a message or a code other than 0 is a failed start, so a service manager, e.g. systemd or docker, sees it fail
+        sys.exit(e.code if isinstance(e.code, (int, type(None))) else 1)
     except (BaseException, Exception) as e:
         import traceback
         print(traceback.format_exc())
