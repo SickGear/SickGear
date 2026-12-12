@@ -71,6 +71,7 @@
 * Change the daily show update to scan the files of an unchanged show folder once a week, not every day
 * Change log no debug line per episode for its status check and file name pattern in a show update, 6,500 a night
 * Add a show page note and button to rename the folder of a show its TV info source renamed
+* Change a show renamed at its TV info source to keep its old name as another name for searches
 * Add ntfy notifications to your own ntfy server, best reached over WireGuard
 * Change notification pop-ups to show as they happen, not up to 3 s later
 * Change the Emby, Kodi and Plex library updates to one call for a show, not one for each episode renamed or processed

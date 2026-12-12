@@ -113,6 +113,17 @@ class ShowFolderRenameTests(test.SickbeardTestDBCase):
         self.assertTrue(os.path.isdir(self.old_dir))
         self.assertEqual('Y Marshals', self.show_obj.prev_name)
 
+    def test_old_name_becomes_another_name(self):
+        from sickgear import scene_exceptions
+        self.show_obj.name = 'Marshals'
+        self.show_obj.add_old_name('Y Marshals')
+        # once only, and not the name itself in another case
+        self.show_obj.add_old_name('y marshals')
+        self.show_obj.add_old_name('MARSHALS')
+        self.assertEqual({-1: ['Y Marshals']},
+                         dict(scene_exceptions.ReleaseMap().get_show_exceptions(self.show_obj.tvid_prodid)))
+        self.assertIn('Y Marshals', scene_exceptions.ReleaseMap().get_alt_names(1, 77))
+
     def test_setting_off_never_renames(self):
         sickgear.SHOW_FOLDER_RENAME_AUTO = False
         self.add_episode(99999999)

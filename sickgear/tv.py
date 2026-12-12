@@ -1722,6 +1722,27 @@ class TVShow(TVShowBase):
         return bool(folder and self._prev_name
                     and folder.lower() == helpers.generate_show_dir_name(None, self._prev_name).lower())
 
+    def add_old_name(self, old_name):
+        # type: (AnyStr) -> None
+        """
+        the name before the tv info source renamed the show becomes another name of the show, so a release named after
+        it still matches and searches try it too; it is removed like any other name on the edit show page
+        """
+        from . import scene_exceptions
+        if not old_name or old_name.lower() == (self._name or '').lower():
+            return
+        if any(old_name.lower() == _n.lower()
+               for _names in scene_exceptions.ReleaseMap().get_show_exceptions(self.tvid_prodid).values()
+               for _n in _names):
+            return
+        with db.DBConnection() as my_db:
+            my_db.action('INSERT INTO [scene_exceptions] (indexer, indexer_id, show_name, season) VALUES (?,?,?,?)',
+                         [self.tvid, self.prodid, old_name, -1])
+        # the other names of the show load again from the db
+        scene_exceptions.MEMCACHE.get('release_map', {}).pop((self.tvid, self.prodid), None)
+        name_cache.build_name_cache(update_only_scene=True)
+        logger.log(f'{self.tvid_prodid}: Added [{old_name}] to the other names of [{self._name}]')
+
     def note_rename(self, old_name):
         # type: (AnyStr) -> None
         """
@@ -3078,6 +3099,7 @@ class TVShow(TVShowBase):
             old_name = self._name
             self.name = show_info['seriesname'].strip()
             if old_name and old_name != self._name:
+                self.add_old_name(old_name)
                 self.note_rename(old_name)
         except AttributeError:
             raise BaseTVinfoAttributenotfound(
