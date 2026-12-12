@@ -301,6 +301,8 @@ ADD_SHOWS_WO_DIR = False
 ADD_SHOWS_METALANG = 'en'
 CREATE_MISSING_SHOW_DIRS = False
 SHOW_DIRS_WITH_DOTS = False
+# a show renamed at its tv info source with no aired episode and no file gets the folder of its new name at its update
+SHOW_FOLDER_RENAME_AUTO = False
 RENAME_EPISODES = False
 RENAME_TBA_EPISODES = True
 RENAME_NAME_CHANGED_EPISODES = False
@@ -656,7 +658,7 @@ def init_stage_1(console_logging):
     # Misc
     global showList, showDict, switched_shows, provider_list, newznab_providers, torrent_rss_providers, \
         WEB_HOST, WEB_ROOT, ACTUAL_CACHE_DIR, CACHE_DIR, ZONEINFO_DIR, ADD_SHOWS_WO_DIR, ADD_SHOWS_METALANG, \
-        CREATE_MISSING_SHOW_DIRS, SHOW_DIRS_WITH_DOTS, \
+        CREATE_MISSING_SHOW_DIRS, SHOW_DIRS_WITH_DOTS, SHOW_FOLDER_RENAME_AUTO, \
         RECENTSEARCH_STARTUP, NAMING_FORCE_FOLDERS, SOCKET_TIMEOUT, DEBUG, TVINFO_DEFAULT, \
         CONFIG_FILE, CONFIG_VERSION, CONFIG_OLD, CONFIG_LOADED, \
         REMOVE_FILENAME_CHARS, IMPORT_DEFAULT_CHECKED_SHOWS, WANTEDLIST_CACHE, MODULE_UPDATE_STRING, EXT_UPDATES, \
@@ -1045,6 +1047,7 @@ def init_stage_1(console_logging):
     NFO_RENAME = bool(check_setting_int(CFG, 'General', 'nfo_rename', 1))
     CREATE_MISSING_SHOW_DIRS = bool(check_setting_int(CFG, 'General', 'create_missing_show_dirs', 0))
     SHOW_DIRS_WITH_DOTS = bool(check_setting_int(CFG, 'General', 'show_dirs_with_dots', 0))
+    SHOW_FOLDER_RENAME_AUTO = bool(check_setting_int(CFG, 'General', 'show_folder_rename_auto', 0))
     ADD_SHOWS_WO_DIR = bool(check_setting_int(CFG, 'General', 'add_shows_wo_dir', 0))
     ADD_SHOWS_METALANG = check_setting_str(CFG, 'General', 'add_shows_metalang', 'en')
     REMOVE_FILENAME_CHARS = check_setting_str(CFG, 'General', 'remove_filename_chars', '')
@@ -2083,6 +2086,7 @@ def _save_config(force=False, **kwargs):
     new_config['General']['airdate_episodes'] = int(AIRDATE_EPISODES)
     new_config['General']['create_missing_show_dirs'] = int(CREATE_MISSING_SHOW_DIRS)
     new_config['General']['show_dirs_with_dots'] = int(SHOW_DIRS_WITH_DOTS)
+    new_config['General']['show_folder_rename_auto'] = int(SHOW_FOLDER_RENAME_AUTO)
     new_config['General']['add_shows_wo_dir'] = int(ADD_SHOWS_WO_DIR)
     new_config['General']['add_shows_metalang'] = ADD_SHOWS_METALANG
     new_config['General']['remove_filename_chars'] = REMOVE_FILENAME_CHARS

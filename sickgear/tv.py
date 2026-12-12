@@ -1358,6 +1358,7 @@ class TVShow(TVShowBase):
         self._network_id = None  # type: Optional[int]
         self._network_is_stream = None  # type: Optional[bool]
         self._not_found_count = None  # type: None or int
+        self._prev_name = ''  # type: AnyStr
         self._paused = 0
         self._src_update_time = None  # type: Optional[integer_types]
 
@@ -1693,6 +1694,139 @@ class TVShow(TVShowBase):
             raise exceptions_helper.NoNFOException('Invalid folder for the show!')
 
     location = property(_get_location, _set_location)
+
+    @property
+    def prev_name(self):
+        # type: (...) -> AnyStr
+        """
+        :return: the name before the tv info source renamed the show, while its folder has that name, else ''
+        """
+        return self._prev_name
+
+    def folder_after_rename(self):
+        # type: (...) -> Optional[AnyStr]
+        """
+        :return: the folder named after the new name of the show, beside its folder of the old name
+        """
+        if not self._location:
+            return None
+        return os.path.join(os.path.dirname(os.path.normpath(self._location)),
+                            helpers.generate_show_dir_name(None, self._name))
+
+    def folder_has_prev_name(self):
+        # type: (...) -> bool
+        """
+        :return: True while the folder of a show renamed at its tv info source still has the old name
+        """
+        folder = os.path.basename(os.path.normpath(self._location or ''))
+        return bool(folder and self._prev_name
+                    and folder.lower() == helpers.generate_show_dir_name(None, self._prev_name).lower())
+
+    def add_old_name(self, old_name):
+        # type: (AnyStr) -> None
+        """
+        the name before the tv info source renamed the show becomes another name of the show, so a release named after
+        it still matches and searches try it too; it is removed like any other name on the edit show page
+        """
+        from . import scene_exceptions
+        if not old_name or old_name.lower() == (self._name or '').lower():
+            return
+        if any(old_name.lower() == _n.lower()
+               for _names in scene_exceptions.ReleaseMap().get_show_exceptions(self.tvid_prodid).values()
+               for _n in _names):
+            return
+        with db.DBConnection() as my_db:
+            my_db.action('INSERT INTO [scene_exceptions] (indexer, indexer_id, show_name, season) VALUES (?,?,?,?)',
+                         [self.tvid, self.prodid, old_name, -1])
+        # the other names of the show load again from the db
+        scene_exceptions.MEMCACHE.get('release_map', {}).pop((self.tvid, self.prodid), None)
+        name_cache.build_name_cache(update_only_scene=True)
+        logger.log(f'{self.tvid_prodid}: Added [{old_name}] to the other names of [{self._name}]')
+
+    def note_rename(self, old_name):
+        # type: (AnyStr) -> None
+        """
+        the tv info source renamed the show; while its folder has the old name, the old name is kept so the show page
+        offers to rename the folder, or with SHOW_FOLDER_RENAME_AUTO a show with no aired episode and no file gets the
+        folder of its new name now; a folder named otherwise by the user is left alone
+        """
+        folder = os.path.basename(os.path.normpath(self._location or ''))
+        if not folder or folder.lower() != helpers.generate_show_dir_name(None, old_name).lower():
+            return
+        self.dirty_setter('_prev_name')(self, old_name)
+        logger.log(f'{self.tvid_prodid}: {sickgear.TVInfoAPI(self.tvid).name} renamed [{old_name}] to [{self._name}],'
+                   f' the folder is still {folder}')
+        if sickgear.SHOW_FOLDER_RENAME_AUTO and not self.has_aired_or_files():
+            refused = self.rename_folder(updating=True)
+            if refused:
+                logger.log(f'{self.tvid_prodid}: Not renaming the folder of [{self._name}], {refused}')
+
+    def has_aired_or_files(self):
+        # type: (...) -> bool
+        """
+        :return: True if an episode of the show has aired or has a file
+        """
+        with db.DBConnection() as my_db:
+            return bool(my_db.select(
+                'SELECT 1 FROM tv_episodes WHERE indexer = ? AND showid = ?'
+                " AND ((1 < airdate AND airdate <= ?) OR location != '') LIMIT 1",
+                [self.tvid, self.prodid, datetime.date.today().toordinal()]))
+
+    def folder_rename_refused(self, updating=False):
+        # type: (bool) -> AnyStr
+        """
+        :param updating: True from the update of the show, its own task is then no reason to wait
+        :return: why the folder can not be renamed now, '' when it can
+        """
+        old_path, new_path = os.path.normpath(self._location or ''), self.folder_after_rename()
+        if not self.folder_has_prev_name() or not new_path:
+            return 'the folder does not have the old name of the show'
+        if not os.path.isdir(old_path):
+            return f'the folder {old_path} is missing'
+        if os.path.normcase(new_path) == os.path.normcase(old_path):
+            return 'the folder already has the new name'
+        if os.path.exists(new_path):
+            return f'a folder {new_path} exists'
+        if any(_s is not self and os.path.normcase(os.path.normpath(_s._location or '')) == os.path.normcase(new_path)
+               for _s in sickgear.showList):
+            return f'another show uses {new_path}'
+        if not updating and sickgear.show_queue_scheduler.action.is_show_queued(self):
+            return 'a task of the show is queued or running, try again once it is done'
+        try:
+            if os.stat(old_path).st_dev != os.stat(os.path.dirname(new_path)).st_dev:
+                return 'the new folder would be on another drive'
+        except OSError as e:
+            return f'the folder can not be read ({ex(e)})'
+        return ''
+
+    def rename_folder(self, updating=False):
+        # type: (bool) -> AnyStr
+        """
+        rename the folder of a show renamed at its tv info source to the new name, with the paths of its episode files
+
+        :param updating: True from the update of the show
+        :return: '' when renamed, else why not
+        """
+        refused = self.folder_rename_refused(updating)
+        if refused:
+            return refused
+        old_path, new_path = os.path.normpath(self._location), self.folder_after_rename()
+        try:
+            os.rename(old_path, new_path)
+        except OSError as e:
+            return f'the folder could not be renamed ({ex(e)})'
+        with db.DBConnection() as my_db:
+            my_db.action(
+                'UPDATE tv_episodes SET location = ? || substr(location, ?) WHERE indexer = ? AND showid = ?'
+                ' AND substr(location, 1, ?) = ?',
+                [new_path, len(old_path) + 1, self.tvid, self.prodid, len(old_path) + 1, old_path + os.sep])
+        # the episodes load again from the db with the new paths
+        self.release_episodes()
+        self.location = new_path
+        self.dirty_setter('_prev_name')(self, '')
+        self.save_to_db()
+        logger.log(f'{self.tvid_prodid}: Renamed the folder of [{self._name}] from {old_path} to {new_path}')
+        return ''
 
     def release_episodes(self):
         # type: (...) -> int
@@ -2777,6 +2911,7 @@ class TVShow(TVShowBase):
         self._lang = self._lang or show_result['lang'] or ''
         self._last_update_indexer = show_result['last_update_indexer']
         self._name = self._name or show_result['show_name'] or ''
+        self._prev_name = ('prev_name' in show_result.keys() and show_result['prev_name']) or ''
         self._network_country = show_result['network_country']
         self._network_country_code = show_result['network_country_code']
         self._network_id = show_result['network_id']
@@ -2961,7 +3096,11 @@ class TVShow(TVShowBase):
         self.reset_not_found_count()
 
         try:
+            old_name = self._name
             self.name = show_info['seriesname'].strip()
+            if old_name and old_name != self._name:
+                self.add_old_name(old_name)
+                self.note_rename(old_name)
         except AttributeError:
             raise BaseTVinfoAttributenotfound(
                 f'Found {self.tvid_prodid}, but attribute "seriesname" was empty.')
@@ -3780,6 +3919,7 @@ class TVShow(TVShowBase):
             lang=self._lang, imdb_id=self._imdbid,
             last_update_indexer=self._last_update_indexer,
             location=self._location,
+            prev_name=self._prev_name,
             network=self.internal_network,
             network_country=self._network_country,
             network_country_code=self._network_country_code,

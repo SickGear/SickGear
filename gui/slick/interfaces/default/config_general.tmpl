@@ -173,6 +173,16 @@
 							</label>
 						</div>
 
+						<div class="field-pair">
+							<label for="show_folder_rename_auto">
+								<span class="component-title">Rename folder of renamed show</span>
+								<span class="component-desc">
+									<input type="checkbox" name="show_folder_rename_auto" id="show_folder_rename_auto"#echo ('', $checked)[$sg_var('SHOW_FOLDER_RENAME_AUTO')]#>
+									<p>when a show is renamed at its TV info source before any episode aired or was downloaded, its update renames its folder too; a show with episodes gets a note on its page to rename the folder (default:unset)</p>
+								</span>
+							</label>
+						</div>
+
 						<input type="submit" class="btn config_submitter" value="Save Changes">
 					</fieldset>
 				</div>

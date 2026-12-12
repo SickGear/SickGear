@@ -27,12 +27,13 @@ if False:
     from _23 import DirEntry
 
 MIN_DB_VERSION = 9  # oldest db version we support migrating from
-MAX_DB_VERSION = 20018
+MAX_DB_VERSION = 20019
 TEST_BASE_VERSION = None  # the base production db version, only needed for TEST db versions (>=100000)
 
 
 class MainSanityCheck(db.DBSanityCheck):
     def check(self):
+        self.fix_show_prev_name()
         self.fix_missing_table_indexes()
         self.fix_duplicate_shows()
         self.fix_duplicate_episodes()
@@ -45,6 +46,13 @@ class MainSanityCheck(db.DBSanityCheck):
         self.fix_episode_subtitles()
         self.fix_genre_separator()
         self.fix_tv_episodes_watchlist()
+
+    def fix_show_prev_name(self):
+        # a db at 20019 from the file size branch, which took 20019 first, lacks the prev_name column of the show folder
+        # rename, also 20019; the column is added here, as no upgrade step runs at that version
+        if not self.connection.has_column('tv_shows', 'prev_name'):
+            logger.log('Adding the missing prev_name column to tv_shows')
+            db.SchemaUpgrade(self.connection).add_column('tv_shows', 'prev_name', 'TEXT', default='')
 
     def fix_episode_subtitles(self):
         if not self.connection.has_flag('fix_episode_subtitles'):
@@ -2125,3 +2133,16 @@ class AddEpisodeVideoCodec(db.SchemaUpgrade):
             self.add_column('tv_episodes', 'video_codec', 'INTEGER', default=None)
 
         return self.set_db_version(20018)
+
+
+# 20018 -> 20019
+class AddShowPrevName(db.SchemaUpgrade):
+    def execute(self):
+        db.backup_database(self.connection, 'sickbeard.db', self.call_check_db_version())
+
+        # the name a show had before its tv info source renamed it, while its folder still has that name
+        self.upgrade_log('Add prev_name column to tv_shows')
+        if not self.has_column('tv_shows', 'prev_name'):
+            self.add_column('tv_shows', 'prev_name', 'TEXT', default='')
+
+        return self.set_db_version(20019)
