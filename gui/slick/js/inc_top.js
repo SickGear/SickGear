@@ -218,3 +218,14 @@ $(document).on('click', '#provider-tunnel-notice .tunnel-notice-use', function()
 			btn$.prop('disabled', false);
 		});
 });
+
+// the close of the tunnel notice, and a link marked ext-open that opens in a new window, without inline script
+$(document).on('click', '#provider-tunnel-notice .tunnel-notice-close', function() {
+	$(this).closest('.alert').remove();
+	fetch($(this).data('close-url'));
+});
+
+$(document).on('click', 'a.ext-open', function() {
+	window.open(this.href, '_blank');
+	return !1;
+});

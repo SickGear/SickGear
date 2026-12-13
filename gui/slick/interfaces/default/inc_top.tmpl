@@ -87,12 +87,8 @@
 #if $getVar('inc_top_glide', None)
 	<script src="$sg_root/js/glide/glide.min.js?v=$sg_pid"></script>
 #end if
-	<script charset="utf-8">
-	<!--
-		var top_image_html = '<img src="$sg_root/images/top.gif" width="31" height="11" alt="Jump to top">';
-		\$.SickGear = {Root: '${sg_root}', PID: '${sg_pid}', anonURL: '$sg_str('ANON_REDIRECT')', themeSpinner: '#echo ('', '-dark')[($sg_str('THEME_NAME', 'dark') or '').startswith('dark')]#'};
-	//-->
-	</script>
+	<meta name="sg-vars" data-root="$sg_root" data-pid="$sg_pid" data-anon="$sg_str('ANON_REDIRECT')" data-spinner="#echo ('', '-dark')[($sg_str('THEME_NAME', 'dark') or '').startswith('dark')]#">
+	<script src="$sg_root/js/sg_vars.js?v=$sg_pid"></script>
 	<script src="$sg_root/js/inc_top.js?v=$sg_pid"></script>
 	<script src="$sg_root/js/lib/jquery.scrolltopcontrol-1.1.js"></script>
 	<script src="$sg_root/js/browser.js"></script>
@@ -401,11 +397,11 @@
 	<div class="alert alert-danger topbar-notification upgrade-py" role="alert">
     #if $is_no_py:
 		<p style="line-height:2em">The installed Python $py_ver_str version is end-of-life October 2026 and will be deprecated<br>
-			To remove this warning, use a latest release of Python <b>3.15 - 3.11</b> <a href="<%= anon_url('https://www.python.org/downloads/') %>" onclick="window.open(this.href);return !1;">download here</a>
+			To remove this warning, use a latest release of Python <b>3.15 - 3.11</b> <a href="<%= anon_url('https://www.python.org/downloads/') %>" class="ext-open">download here</a>
 		</p>
     #elif (3, 8, 1) == $py_ver:
-		<p>Your installed Python 3.8.1 has a <a href="<%= anon_url('https://github.com/python/cpython/commit/ea316fd21527dec53e704a5b04833ac462ce3863') %>" onclick="window.open(this.href);return !1;">critical issue</a> affecting the parsing of URLs<br>
-			Please replace with Python <b>3.8.2</b>, <b>3.8.0</b>, or older: <a href="<%= anon_url('https://www.python.org/downloads/') %>" onclick="window.open(this.href);return !1;">download here</a>
+		<p>Your installed Python 3.8.1 has a <a href="<%= anon_url('https://github.com/python/cpython/commit/ea316fd21527dec53e704a5b04833ac462ce3863') %>" class="ext-open">critical issue</a> affecting the parsing of URLs<br>
+			Please replace with Python <b>3.8.2</b>, <b>3.8.0</b>, or older: <a href="<%= anon_url('https://www.python.org/downloads/') %>" class="ext-open">download here</a>
 		</p>
     #end if
 	</div>
@@ -447,7 +443,7 @@
 	#end for
 			<p class="tunnel-notice-note">with the tunnel, a provider sees a VPN address</p>
 		</div>
-		<button type="button" class="tunnel-notice-close" aria-label="Close" title="Close" onclick="this.closest('.alert').remove(); fetch('$sg_root/config/search/tunnel-notice-close')"><i class="glyphicon glyphicon-remove" aria-hidden="true"></i></button>
+		<button type="button" class="tunnel-notice-close" aria-label="Close" title="Close" data-close-url="$sg_root/config/search/tunnel-notice-close"><i class="glyphicon glyphicon-remove" aria-hidden="true"></i></button>
 	</div>
 #end if
 ##
