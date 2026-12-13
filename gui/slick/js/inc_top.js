@@ -6,6 +6,8 @@
 /** @namespace content.hSmallest */
 /** @namespace content.hAverageSize */
 
+var sgRoot = $.SickGear.Root;
+
 function updateMenus(){
 	const items = ['home', 'manage', 'config', 'tools'];
 	for (let i = 0; i < items.length; i++) {
@@ -69,7 +71,7 @@ function setStyle(){
 		overlay$.remove();
 		style$.attr('href', style$.attr('href').replace('/dark.css', '/light.css'));
 	}
-	$.get($.SickGear.Root + '/add-shows/toggle-theme', {'theme': toTheme});
+	$.get(sgRoot + '/add-shows/toggle-theme', {'theme': toTheme});
 	// the item names the theme in use, in its tip too, and the theme the next click moves to
 	let names = {'light': 'Light', 'dark': 'Dark', 'dark-noglare': 'NoGlare'},
 		next = {'light': 'dark', 'dark': 'dark-noglare', 'dark-noglare': 'light'};
@@ -171,7 +173,7 @@ $(function(){
 					if (/undefined/i.test(tvidProdid)){
 						tvidProdid = $(event.currentTarget).closest('[data-tvid_prodid]').attr('data-tvid_prodid');
 					}
-					$.getJSON($.SickGear.Root + '/home/media_stats', {tvid_prodid: tvidProdid})
+					$.getJSON(sgRoot + '/home/media_stats', {tvid_prodid: tvidProdid})
 						.then(function(content){
 							// on success...
 							if (/undefined/.test(content[tvidProdid].message)){
@@ -208,7 +210,7 @@ $(function(){
 // the blocked provider notice, turn the fallback on for a provider that uses it by default
 $(document).on('click', '#provider-tunnel-notice .tunnel-notice-use', function() {
 	const btn$ = $(this).prop('disabled', true), name = btn$.data('name');
-	$.post($.SickGear.Root + '/config/search/tunnel-use', {_xsrf: Cookies.get('_xsrf'), pid: btn$.data('pid')}, null, 'json')
+	$.post(sgRoot + '/config/search/tunnel-use', {_xsrf: Cookies.get('_xsrf'), pid: btn$.data('pid')}, null, 'json')
 		.done(function(data) {
 			btn$.replaceWith($('<span>').text(data.used
 				? name + ' uses the tunnel now, Blocked provider fallback is on'

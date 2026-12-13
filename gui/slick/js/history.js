@@ -4,6 +4,8 @@
 /** @namespace $.SickGear.history.useSubtitles */
 /** @namespace $.SickGear.history.layoutName */
 /*
+var sgRoot = $.SickGear.Root;
+
  2017 Jason Mulligan <jason.mulligan@avoidwork.com>
  @version 3.5.11
 */
@@ -131,12 +133,12 @@ $(document).ready(function() {
 	});
 
 	$('#limit').change(function(){
-		window.location.href = $.SickGear.Root + '/history/?limit=' + $(this).val()
+		window.location.href = sgRoot + '/history/?limit=' + $(this).val()
 	});
 
 	$('#show-watched-help').click(function () {
 		$('#watched-help').fadeToggle('fast', 'linear');
-		$.get($.SickGear.Root + '/history/toggle-help');
+		$.get(sgRoot + '/history/toggle-help');
 	});
 
 	var addQTip = (function(){
@@ -213,7 +215,7 @@ $(document).ready(function() {
 		var that = $(clicked), el$=$(that.parent());
 		that.attr('disabled', !0);
 		$.ajax({
-			url: $.SickGear.Root + '/history/check-site/?site_name=' + el$.attr('data-check'),
+			url: sgRoot + '/history/check-site/?site_name=' + el$.attr('data-check'),
 			type: 'GET',
 			dataType: 'json',
 			complete: function (data) {
@@ -250,7 +252,7 @@ $(document).ready(function() {
 		$(this).addClass('disabled');
 		var match = $(this).attr('id').match(/^(.+)-btn-retry$/);
 		$.ajax({
-			url: $.SickGear.Root + '/manage/search-tasks/retry-provider?provider=' + match[1],
+			url: sgRoot + '/manage/search-tasks/retry-provider?provider=' + match[1],
 			type: 'GET',
 			complete: function () {
 				$.hardReload();
@@ -262,7 +264,7 @@ $(document).ready(function() {
 		$(this).addClass('disabled');
 		var domain = $(this).data('domain');
 		$.ajax({
-			url: $.SickGear.Root + '/history/retry_domain?domain=' + domain,
+			url: sgRoot + '/history/retry_domain?domain=' + domain,
 			type: 'GET',
 			complete: function () {
 				$.hardReload();

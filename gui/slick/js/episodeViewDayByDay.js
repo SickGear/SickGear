@@ -1,4 +1,6 @@
 /** the day by day layout of the daily schedule: cards by day, their sort and card layout */
+var sgRoot = $.SickGear.Root;
+
 	$(document).ready(function(){
 		$('#Carousel div[title], #Carousel span[title]').tooltip({placement: 'top', html: !0});
 
@@ -89,7 +91,7 @@
 				state = isPortrait ? ['landscape', 'portrait'] : ['portrait', 'landscape'],
 				img = isPortrait ? ['poster', 'banner'] : ['banner', 'poster'],
 				old = img[0] + '_thumb', repl = img[1] + '_thumb',
-				cachedImg = $.SickGear.Root + '/images/' + repl + '.jpg',
+				cachedImg = sgRoot + '/images/' + repl + '.jpg',
 				tid, interval = 250, timeout = (5 * 1000)/interval;
 
 			states$.addClass(state[0]).removeClass(state[1]);
@@ -106,7 +108,7 @@
 						$(this).attr('src', $(this).attr('data-src-new')).removeAttr('data-src-new');
 					});
 					$.sgUiSortBy($('#sort').val());
-					$.get($.SickGear.Root + '/set_cards_daily_schedule');
+					$.get(sgRoot + '/set_cards_daily_schedule');
 				}
 			}, interval);
 

@@ -3,14 +3,16 @@
 /** @namespace config.resultsSortby */
 /** @namespace config.searchTests */
 /** @namespace config.folder */
+var sgRoot = $.SickGear.Root;
+
 $(document).ready(function () {
 
 	function htmlFlag(lang) {
-		return ' class="flag" style="background-image:url(' + $.SickGear.Root + '/images/flags/svg/lang/' + lang + '.png)"'
+		return ' class="flag" style="background-image:url(' + sgRoot + '/images/flags/svg/lang/' + lang + '.png)"'
 	}
 
 	function uriFlag(lang) {
-		return $.SickGear.Root + '/images/flags/svg/lang/' + lang + '.png'
+		return sgRoot + '/images/flags/svg/lang/' + lang + '.png'
 	}
 
 	function populateLangSelect() {
@@ -19,7 +21,7 @@ $(document).ready(function () {
 
 		if (1 >=  $('#infosrc-lang-select').find('option').length) {
 
-			$.getJSON($.SickGear.Root + '/add-shows/get-infosrc-languages', {}, function (data) {
+			$.getJSON(sgRoot + '/add-shows/get-infosrc-languages', {}, function (data) {
 
 				var htmlText = '', flag,
 					selected = ' selected="selected"',
@@ -114,7 +116,7 @@ $(document).ready(function () {
 			} catch (e) {}
 			langName = langName || elInfosrcLang.val();
 		}
-		$('#search-results').empty().html('<img id="searchingAnim" src="' + $.SickGear.Root + '/images/loading32' + $.SickGear.themeSpinner + '.gif" height="32" width="32">'
+		$('#search-results').empty().html('<img id="searchingAnim" src="' + sgRoot + '/images/loading32' + $.SickGear.themeSpinner + '.gif" height="32" width="32">'
 			+ ' Searching'
 			+ tvSearchSrc
 			+ ' for <span class="boldest">' + cleanseText(elNameToSearch.val(), !0) + '</span>'
@@ -123,7 +125,7 @@ $(document).ready(function () {
 		fitStepOne();
 
 		searchRequestXhr = $.ajax({
-			url: $.SickGear.Root + '/add-shows/search-tvinfo-for-showname',
+			url: sgRoot + '/add-shows/search-tvinfo-for-showname',
 			data: {
 				'search_term': cleanseText(elNameToSearch.val(), !1),
 				'lang': elInfosrcLang.val(),
@@ -169,7 +171,7 @@ $(document).ready(function () {
 
 						srcState = [
 							null === item[result.SrcName] ? '' : item[result.SrcName],
-							!1 === item[result.isInDB] ? '' : '<span class="exists-db"><a href="' + $.SickGear.Root + item[result.isInDB] + '" target="_blank">already added</a></span>']
+							!1 === item[result.isInDB] ? '' : '<span class="exists-db"><a href="' + sgRoot + item[result.isInDB] + '" target="_blank">already added</a></span>']
 							.join(' - ').replace(/(^[\s-]+|[\s-]+$)/, '');
 
 						resultItem = '<div class="results-item' + ' ' + item[result.SrcSlug] + rowType + '" data-indb="' + (!1 === item[result.isInDB] ? '' : '1')
@@ -346,7 +348,7 @@ $(document).ready(function () {
 					config.resultsSortby = sortby +
 						($(this).find('option[value$="notop"]').hasClass(selClass) ? ' notop' : '') +
 						($(this).find('option[value$="nogroup"]').hasClass(selClass) ? ' nogroup' : '');
-					$.get($.SickGear.Root + '/config/general/save-result-prefs', {ui_results_sortby: selectedSort});
+					$.get(sgRoot + '/config/general/save-result-prefs', {ui_results_sortby: selectedSort});
 				});
 
 				updateSampleText();
@@ -526,7 +528,7 @@ $(document).ready(function () {
 
 		// if we have a show name then sanitize and use it for the dir name
 		if (showName.length) {
-			$.get($.SickGear.Root + '/add-shows/generate-show-dir-name', {show_name: cleanseText(showName, !1)}, function (data) {
+			$.get(sgRoot + '/add-shows/generate-show-dir-name', {show_name: cleanseText(showName, !1)}, function (data) {
 				$('#displayText').html(sample_text.replace('||', data));
 			});
 		// if not then it's unknown
@@ -605,7 +607,7 @@ $(document).ready(function () {
 		if ($('#anime').prop('checked')) {
 			$('#anigrouplists').show();
 			if (show_name) {
-				$.getJSON($.SickGear.Root + '/home/fetch-releasegroups', {'show_name': cleanseText(show_name, !1)}, function (data) {
+				$.getJSON(sgRoot + '/home/fetch-releasegroups', {'show_name': cleanseText(show_name, !1)}, function (data) {
 					if ('success' == data['result']) {
 						var groups = [];
 						$.each(data.groups, function (i, group) {

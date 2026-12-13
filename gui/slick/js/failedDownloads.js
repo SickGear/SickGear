@@ -1,3 +1,5 @@
+var sgRoot = $.SickGear.Root;
+
 $(document).ready(function() {
 
 	$('#failedTable:has(tbody tr)').tablesorter({
@@ -11,7 +13,7 @@ $(document).ready(function() {
 	});
 
 	$('#limit').change(function() {
-		window.location.href = $.SickGear.Root + '/manage/failed-downloads/?limit=' + $(this).val();
+		window.location.href = sgRoot + '/manage/failed-downloads/?limit=' + $(this).val();
 	});
 
 	$('#submitMassRemove').click(function() {
@@ -27,7 +29,7 @@ $(document).ready(function() {
 		if (0 == removeArr.length)
 			return !1;
 
-		window.location.href = $.SickGear.Root + '/manage/failed-downloads?to_remove=' + removeArr.join('|');
+		window.location.href = sgRoot + '/manage/failed-downloads?to_remove=' + removeArr.join('|');
 	});
 
 	$('.bulkCheck').click(function() {

@@ -3,8 +3,10 @@
 /** @namespace JSONData.error_message */
 /** @namespace JSONData.num_accounts */
 /** @namespace JSONData.chatid */
+var sgRoot = $.SickGear.Root;
+
 $(document).ready(function(){
-	var loading = '<img src="' + $.SickGear.Root + '/images/loading16' + $.SickGear.themeSpinner + '.gif" height="16" width="16">';
+	var loading = '<img src="' + sgRoot + '/images/loading16' + $.SickGear.themeSpinner + '.gif" height="16" width="16">';
 
 	$('#test-growl').click(function () {
 		var growlHost = $.trim($('#growl-host').val());
@@ -16,7 +18,7 @@ $(document).ready(function(){
 		$('#growl-host').removeClass('warning');
 		$(this).prop('disabled', !0);
 		$('#test-growl-result').html(loading);
-		$.get($.SickGear.Root + '/home/test-growl',
+		$.get(sgRoot + '/home/test-growl',
 			{host: growlHost})
 			.done(function (data) {
 				$('#test-growl-result').html(data);
@@ -35,7 +37,7 @@ $(document).ready(function(){
 		$('#prowl-api').removeClass('warning');
 		$(this).prop('disabled', !0);
 		$('#test-prowl-result').html(loading);
-		$.get($.SickGear.Root + '/home/test-prowl',
+		$.get(sgRoot + '/home/test-prowl',
 			{prowl_api: prowlApi, prowl_priority: prowlPriority})
 			.done(function (data) {
 				$('#test-prowl-result').html(data);
@@ -47,7 +49,7 @@ $(document).ready(function(){
 		$(this).prop('disabled', !0);
 		$('#emby-host,#emby-apikey').removeClass('warning');
 		$('#test-emby-result').html(loading);
-		$.get($.SickGear.Root + '/home/discover-emby')
+		$.get(sgRoot + '/home/discover-emby')
 			.done(function (data) {
 				var result = 'Unable to discover a server, is one running?';
 				if ('' !== data) {
@@ -79,7 +81,7 @@ $(document).ready(function(){
 		$('#emby-host,#emby-apikey').removeClass('warning');
 		$(this).prop('disabled', !0);
 		$('#test-emby-result').html(loading);
-		$.get($.SickGear.Root + '/home/test-emby',
+		$.get(sgRoot + '/home/test-emby',
 			{host: host, apikey: apikey})
 			.done(function (data) {
 				$('#test-emby-result').html(data);
@@ -99,7 +101,7 @@ $(document).ready(function(){
 		$('#kodi-host').removeClass('warning');
 		$(this).prop('disabled', !0);
 		$('#test-kodi-result').html(loading);
-		$.get($.SickGear.Root + '/home/test-kodi',
+		$.get(sgRoot + '/home/test-kodi',
 			{host: kodiHost, username: kodiUsername, password: kodiPassword})
 			.done(function (data) {
 				$('#test-kodi-result').html(data);
@@ -119,7 +121,7 @@ $(document).ready(function(){
 		$('#xbmc-host').removeClass('warning');
 		$(this).prop('disabled', !0);
 		$('#test-xbmc-result').html(loading);
-		$.get($.SickGear.Root + '/home/test-xbmc',
+		$.get(sgRoot + '/home/test-xbmc',
 			{host: xbmcHost, username: xbmcUsername, password: xbmcPassword})
 			.done(function (data) {
 				$('#test-xbmc-result').html(data);
@@ -149,7 +151,7 @@ $(document).ready(function(){
 		$('#plex-host').removeClass('warning');
 		$(this).prop('disabled', !0);
 		$('#test-pmc-result').html(loading);
-		$.get($.SickGear.Root + '/home/test-plex',
+		$.get(sgRoot + '/home/test-plex',
 			{host: plexHost, username: plexUsername, password: plexPassword})
 			.done(function (data) {
 				$('#test-pmc-result').html(data);
@@ -169,7 +171,7 @@ $(document).ready(function(){
 		$('#plex-server-host').removeClass('warning');
 		$(this).prop('disabled', !0);
 		$('#test-pms-result').html(loading);
-		$.get($.SickGear.Root + '/home/test-plex',
+		$.get(sgRoot + '/home/test-plex',
 			{host: plexServerHost, username: plexUsername, password: plexPassword, server: !0})
 			.done(function (data) {
 				$('#test-pms-result').html(data);
@@ -202,7 +204,7 @@ $(document).ready(function(){
 		$('#pushover-userkey,#pushover-apikey').removeClass('warning');
 		$(this).prop('disabled', !0);
 		testResult$.html(loading);
-		$.get($.SickGear.Root + '/home/test-pushover',
+		$.get(sgRoot + '/home/test-pushover',
 			{user_key: pushoverUserkey, api_key: pushoverApikey, priority: pushoverPriority,
 				device: pushoverDevice, sound: pushoverSound})
 			.done(function (data) {
@@ -233,7 +235,7 @@ $(document).ready(function(){
 			$('#test-pushover-result').html(loading);
 		}
 		var currentPushoverDevice = $('#pushover-device').val();
-		$.get($.SickGear.Root + '/home/get-pushover-devices',
+		$.get(sgRoot + '/home/get-pushover-devices',
 			{user_key: pushoverUserkey, api_key: pushoverApikey})
 			.done(function (data) {
 				var devices = jQuery.parseJSON(data || '{}').devices;
@@ -272,7 +274,7 @@ $(document).ready(function(){
 
 	$('#test-libnotify').click(function() {
 		$('#test-libnotify-result').html(loading);
-		$.get($.SickGear.Root + '/home/test-libnotify',
+		$.get(sgRoot + '/home/test-libnotify',
 			function (data) { $('#test-libnotify-result').html(data); });
 	});
 
@@ -285,7 +287,7 @@ $(document).ready(function(){
 		$('#test-nmj-result').html(loading);
 		var nmjHost = $('#nmj-host').val();
 
-		$.get($.SickGear.Root + '/home/settings-nmj',
+		$.get(sgRoot + '/home/settings-nmj',
 			{host: nmjHost},
 			function (data) {
 				if (null === data) {
@@ -322,7 +324,7 @@ $(document).ready(function(){
 		$('#nmj-host').removeClass('warning');
 		$(this).prop('disabled', !0);
 		$('#test-nmj-result').html(loading);
-		$.get($.SickGear.Root + '/home/test-nmj',
+		$.get(sgRoot + '/home/test-nmj',
 			{host: nmjHost, database: nmjDatabase, mount: nmjMount})
 			.done(function (data) {
 				$('#test-nmj-result').html(data);
@@ -348,7 +350,7 @@ $(document).ready(function(){
 		}
 
 		var nmjv2Dbinstance=$('#NMJv2db-instance').val();
-		$.get($.SickGear.Root + '/home/settings-nmj2',
+		$.get(sgRoot + '/home/settings-nmj2',
 			{host: nmjv2Host,dbloc: nmjv2Dbloc,instance: nmjv2Dbinstance},
 			function (data){
 				if (null === data) {
@@ -375,7 +377,7 @@ $(document).ready(function(){
 		$('#nmjv2-host').removeClass('warning');
 		$(this).prop('disabled', !0);
 		$('#test-nmjv2-result').html(loading);
-		$.get($.SickGear.Root + '/home/test-nmj2',
+		$.get(sgRoot + '/home/test-nmj2',
 			{host: nmjv2Host})
 			.done(function (data) {
 				$('#test-nmjv2-result').html(data);
@@ -393,7 +395,7 @@ $(document).ready(function(){
 		$('#pushalot-authorizationtoken').removeClass('warning');
 		$(this).prop('disabled', !0);
 		$('#test-pushalot-result').html(loading);
-		$.get($.SickGear.Root + '/home/test-pushalot',
+		$.get(sgRoot + '/home/test-pushalot',
 			{authorization_token: pushalotAuthorizationtoken})
 			.done(function (data) {
 				$('#test-pushalot-result').html(data);
@@ -412,7 +414,7 @@ $(document).ready(function(){
 		$('#pushbullet-access-token').removeClass('warning');
 		$(this).prop('disabled', !0);
 		$('#test-pushbullet-result').html(loading);
-		$.get($.SickGear.Root + '/home/test-pushbullet',
+		$.get(sgRoot + '/home/test-pushbullet',
 			{access_token: pushbulletAccessToken, device_iden: pushbulletDeviceIden})
 			.done(function (data) {
 				$('#test-pushbullet-result').html(data);
@@ -436,7 +438,7 @@ $(document).ready(function(){
 		} else {
 			$(this).prop('disabled', !0);
 			$('#test-slack-result').html(loading);
-			$.get($.SickGear.Root + '/home/test-slack',
+			$.get(sgRoot + '/home/test-slack',
 				{channel: slackChannel, as_authed: slackAsAuthed, bot_name: slackBotName,
 					icon_url: slackIconUrl, access_token: slackAccessToken})
 				.done(function (data) {
@@ -458,7 +460,7 @@ $(document).ready(function(){
 		} else {
 			$(this).prop('disabled', !0);
 			$('#test-ntfy-result').html(loading);
-			$.get($.SickGear.Root + '/home/test-ntfy', {topic_url: ntfyTopicUrl, access_token: ntfyAccessToken, send_image: ntfySendImage})
+			$.get(sgRoot + '/home/test-ntfy', {topic_url: ntfyTopicUrl, access_token: ntfyAccessToken, send_image: ntfySendImage})
 				.done(function (data) {
 					$('#test-ntfy-result').html(data);
 					$('#test-ntfy').prop('disabled', !1);
@@ -480,7 +482,7 @@ $(document).ready(function(){
 		} else {
 			$(this).prop('disabled', !0);
 			$('#test-discord-result').html(loading);
-			$.get($.SickGear.Root + '/home/test-discord',
+			$.get(sgRoot + '/home/test-discord',
 				{as_authed: discordAsAuthed, username: discordUsername, icon_url: discordIconUrl,
 					as_tts: discordAsTts, access_token: discordAccessToken})
 				.done(function (data) {
@@ -503,7 +505,7 @@ $(document).ready(function(){
 		} else {
 			$(this).prop('disabled', !0);
 			$('#test-telegram-result').html(loading);
-			$.getJSON($.SickGear.Root + '/home/test-telegram',
+			$.getJSON(sgRoot + '/home/test-telegram',
 				{send_icon: telegramSendImage, access_token: telegramAccessToken, chatid: telegramChatid, quiet: telegramQuiet})
 				.done(function (JSONdata) {
 					$('#test-telegram-result').html(JSONdata.result);
@@ -545,7 +547,7 @@ $(document).ready(function(){
 			$('#test-pushbullet-result').html(loading);
 		}
 		var currentPushbulletDevice = $('#pushbullet-device-iden').val();
-		$.get($.SickGear.Root + '/home/get-pushbullet-devices',
+		$.get(sgRoot + '/home/get-pushbullet-devices',
 			{access_token: pushbulletAccessToken})
 			.done(function (data) {
 				var devices = jQuery.parseJSON(data || '{}').devices;
@@ -591,7 +593,7 @@ $(document).ready(function(){
 	}
 
 	function loadShowNotifyLists() {
-		$.get($.SickGear.Root + '/home/load-show-notify-lists', function (data) {
+		$.get(sgRoot + '/home/load-show-notify-lists', function (data) {
 			var list, html, item, len= 0, el;
 			list = $.parseJSON(data);
 			html = [];
@@ -637,7 +639,7 @@ $(document).ready(function(){
 				$('#test-email-result').html('No show selected for save.');
 				return
 			}
-			$.post($.SickGear.Root + '/home/save-show-email', {
+			$.post(sgRoot + '/home/save-show-email', {
 				_xsrf: Cookies.get('_xsrf'),
 				show: show,
 				emails: $('#show-email-list').val()},
@@ -681,7 +683,7 @@ $(document).ready(function(){
 			if (null === to || 0 === to.length || null === to.match(/.*@.*/)) {
 				status.html('Required: A valid address for email test');
 			} else {
-				$.get($.SickGear.Root + '/home/test-email',
+				$.get(sgRoot + '/home/test-email',
 					{host:host, port:port, smtp_from:from, use_tls:tls, user:user, pwd:pwd, to:to},
 					function(msg) {$('#test-email-result').html(msg);});
 			}
