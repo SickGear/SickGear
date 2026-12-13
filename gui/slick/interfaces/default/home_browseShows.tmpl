@@ -841,7 +841,7 @@ $browse_title
             #if $this_show.get('p_chars')
 					<p style='overflow-y:auto;max-height:152px'>#slurp#
                 #if 250 <= $credit_count and 'tvmaze' not in $browse_type.lower()
-						<span class='credit'>The episode list here stops at 250, <a href='<%= anon_url(this_show['url_src_db']) %>' onclick='window.open(this.href, &quot;_blank&quot;); return false;'>all at $browse_type</a>.</span>
+						<span class='credit'>The episode list here stops at 250, <a class='ext-open' href='<%= anon_url(this_show['url_src_db']) %>'>all at $browse_type</a>.</span>
                 #end if
                 #for $char in $this_show['p_chars']
                     #if 'IMDb' == $browse_type#
@@ -869,7 +869,7 @@ $browse_title
 						<span class='ep-link-holder' $title>#slurp#
                             #if $ep_data.get('ep_id')
                             #set $ep_base = $ep_base_link.replace('{ep_id}', $ep_data.get('ep_id'))
-							<a class='ep-link' href='#echo $anon_url($ep_base)#' onclick='window.open(this.href, &quot;_blank&quot;); return false;'>$sxxeyy$ep_date</a>
+							<a class='ep-link ext-open' href='#echo $anon_url($ep_base)#'>$sxxeyy$ep_date</a>
                             #else
 							$sxxeyy $ep_date
                             #end if
@@ -911,7 +911,7 @@ $browse_title
 				<p>&nbsp;</p>
             #end if
             #if 'url_tvdb' in $this_show and $this_show['url_tvdb']
-				<a class="service" href="<%= anon_url(this_show['url_tvdb']) %>" onclick="window.open(this.href, '_blank'); return false;"
+				<a class="service ext-open" href="<%= anon_url(this_show['url_tvdb']) %>"
 				title="View <span class='boldest'>tvdb</span> detail for <span style='color: rgb(66, 139, 202)'>$title_html</span>">
 				<i><img style="margin-top:5px" alt="tvdb" height="16" width="16" src="$sg_root/images/$sickgear.TVInfoAPI($sickgear.indexers.indexer_config.TVINFO_TVDB).config['icon']"></i></a>
             #end if

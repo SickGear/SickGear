@@ -219,6 +219,9 @@ class PageTemplate(Template):
         self.sg_pid = str(sickgear.PID)
         # seconds since the request came in, read by the page foot to show how long the page took to make
         self.sg_request_time = web_handler.request.request_time
+        # the settings a page script reads, as json in a <script type="application/json"> that runs nothing; each <
+        # is written as its json escape, so no text in the values can end the element
+        self.sg_json = lambda obj: json_dumps(obj).replace('<', '\\u003c')
         # the stamp is read by the first page, so it is of the files the pages of this run were made from
         gui_stamp()
 

@@ -76,7 +76,7 @@
 		</select>
 
 		<span style="margin-left:5px">
-			<select name="HistoryLayout" class="form-control form-control-inline input-sm" onchange="location = this.options[this.selectedIndex].value">
+			<select name="HistoryLayout" class="form-control form-control-inline input-sm go-select">
 				<optgroup label="Activity">
 					<option value="$sg_root/set-layout-history/?layout=compact"#echo ('', $selected)['compact' == $sg_str('HISTORY_LAYOUT')]#>Compact</option>
 					<option value="$sg_root/set-layout-history/?layout=detailed"#echo ('', $selected)['detailed' == $sg_str('HISTORY_LAYOUT', 'detailed')]#>Detailed</option>
@@ -600,7 +600,7 @@
 			<div id="check-$check" data-check="check_$check" class="check-site" style="margin-bottom:10px">
 				<input type="button" class="btn" value="Check $check_name">
 				<span style="line-height:26px">Test if site is up<span class="result"></span>
-					<a class="addQTip" style="margin-left:2px;display:none" href="$sickgear.helpers.anon_url('http://www.isitdownrightnow.com/downorjustme.php?url=' + $check_url)" rel="noreferrer" onclick="window.open(this.href, '_blank'); return !1;" title="View full report for $check_name in new tab"><img alt="[IsItDown]" height="16" width="16" src="$sg_root/images/iidrn.png"></a>
+					<a class="addQTip ext-open" style="margin-left:2px;display:none" href="$sickgear.helpers.anon_url('http://www.isitdownrightnow.com/downorjustme.php?url=' + $check_url)" rel="noreferrer" title="View full report for $check_name in new tab"><img alt="[IsItDown]" height="16" width="16" src="$sg_root/images/iidrn.png"></a>
 				</span>
 			</div>
     #end for

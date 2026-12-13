@@ -226,6 +226,11 @@ $(document).on('click', '#provider-tunnel-notice .tunnel-notice-close', function
 });
 
 $(document).on('click', 'a.ext-open', function() {
-	window.open(this.href, '_blank');
+	// a link turned off has its address kept in data-href, it opens nothing
+	this.getAttribute('href') && window.open(this.href, '_blank');
 	return !1;
+});
+
+$(document).on('change', 'select.go-select', function() {
+	location = this.options[this.selectedIndex].value;
 });
