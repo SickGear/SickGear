@@ -29,7 +29,7 @@
 #if $sg_var('FUZZY_DATING')
     #silent $page_sg_config.update({'dateFormat': $sg_str('DATE_PRESET', '%x'), 'timeFormat': $sg_str('TIME_PRESET', '%I:%M %p'), 'fuzzyTrimZero': bool($sg_var('TRIM_ZERO'))})
 #end if
-<script type="application/json">$sg_json({'config': {'hasArt': bool($has_art), 'TVShowList': list($tvshow_id_csv), 'useIMDbInfo': bool($sg_var('USE_IMDB_INFO'))}, 'sgConfig': $page_sg_config})</script>
+<script type="application/json">$sg_json({'config': {'hasArt': bool($has_art), 'TVShowList': list($tvshow_id_csv), 'useIMDbInfo': bool($sg_var('USE_IMDB_INFO'))}, 'sg': {'config': $page_sg_config}})</script>
 <script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
 <script src="$sg_root/js/displayShow.js?v=$sg_pid"></script>
 <script src="$sg_root/js/plotTooltip.js?v=$sg_pid"></script>
