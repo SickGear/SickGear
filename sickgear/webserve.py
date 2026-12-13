@@ -476,9 +476,8 @@ class RouteHandler(RequestHandler):
         return t.respond()
 
 
-# report only: nothing is blocked, the browser reports what the policy would stop, so a page that needs another source
-# shows before the policy is enforced
-CSP_HEADER = 'Content-Security-Policy-Report-Only'
+# the browser blocks a script that is not a file of SickGear, and reports what it stops to csp-report
+CSP_HEADER = 'Content-Security-Policy'
 
 
 def csp_policy(connect=''):
@@ -994,7 +993,7 @@ class RepoHandler(BaseStaticFileHandler):
 
 class CspReportHandler(BaseHandler):
     """
-    the reports a browser sends for the Content-Security-Policy-Report-Only header; each place a policy would stop
+    the reports a browser sends for the Content-Security-Policy header; each place the policy stops
     is logged once, by page, rule, blocked source, and script file and line
     """
     seen = set()
@@ -1042,7 +1041,7 @@ class CspReportHandler(BaseHandler):
         if key in cls.seen:
             return
         cls.seen.add(key)
-        logger.debug(f'Content-Security-Policy would stop {rule} {blocked} on {page},'
+        logger.debug(f'Content-Security-Policy stopped {rule} {blocked} on {page},'
                      f' at {source or "the page"}:{line}{sample and " [%s]" % sample or ""}')
 
 
