@@ -10,11 +10,8 @@
 ##
 #import os.path
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
-<script>
-<!--
-	var config = {defaultHost: $clients.default_host}
-//-->
-</script>
+<script type="application/json">$sg_json({'config': {'defaultHost': $clients.default_host}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
 <script src="$sg_root/js/configSearch.js?v=$sg_pid"></script>
 <script src="$sg_root/js/config.js?v=$sg_pid"></script>
 
@@ -370,7 +367,7 @@
 								<label>
 									<span class="component-title">Black hole folder location</span>
 									<span class="component-desc">
-										<input type="text" name="nzb_dir" id="nzb_dir" value="$sickgear.NZB_DIR" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false">
+										<input type="text" name="nzb_dir" id="nzb_dir" data-file-browser="Select .nzb black hole/watch location" value="$sickgear.NZB_DIR" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false">
 										<p class="clear-left note"><b>.nzb</b> files are stored at this location for external software to find and use</p>
 									</span>
 								</label>
@@ -601,7 +598,7 @@
 								<label>
 									<span class="component-title">Black hole folder location</span>
 									<span class="component-desc">
-										<input type="text" name="torrent_dir" id="torrent_dir" value="$sickgear.TORRENT_DIR" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false">
+										<input type="text" name="torrent_dir" id="torrent_dir" data-file-browser="Select .torrent black hole/watch location" value="$sickgear.TORRENT_DIR" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false">
 										<p class="clear-left note"><b>.torrent</b> files are stored at this location for external software to find and use</p>
 									</span>
 								</label>
@@ -681,7 +678,7 @@
 								<label>
 									<span class="component-title">Downloaded files location</span>
 									<span class="component-desc">
-										<input type="text" name="torrent_path" id="torrent_path" value="$sickgear.TORRENT_PATH" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="nope">
+										<input type="text" name="torrent_path" id="torrent_path" data-file-browser="Select .torrent download location" value="$sickgear.TORRENT_PATH" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="nope">
 										<p class="clear-left note">
 											where <span id="torrent-client">the torrent client</span> will save files
 											<span class="qbittorrent">(blank otherwise set will ignore label/category)</span>
@@ -748,13 +745,6 @@
 
 <div></div>
 
-<script charset="utf-8">
-<!--
-	jQuery('#config-components').tabs();
-	jQuery('#nzb_dir').fileBrowser({ title: 'Select .nzb black hole/watch location' });
-	jQuery('#torrent_dir').fileBrowser({ title: 'Select .torrent black hole/watch location' });
-	jQuery('#torrent_path').fileBrowser({ title: 'Select .torrent download location' });
-//-->
-</script>
+<script src="$sg_root/js/page_init.js?v=$sg_pid" data-tabs="#config-components"></script>
 
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_bottom.tmpl')

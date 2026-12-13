@@ -108,7 +108,7 @@
 							<label for="log_dir">
 								<span class="component-title">Log file folder location</span>
 								<span class="component-desc">
-									<input type="text" name="log_dir" id="log_dir" value="$sg_str('ACTUAL_LOG_DIR')" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false">
+									<input type="text" name="log_dir" id="log_dir" data-file-browser="Select log file folder location" value="$sg_str('ACTUAL_LOG_DIR')" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false">
 								</span>
 							</label>
 						</div>
@@ -929,11 +929,6 @@
 
 <div></div>
 
-<script charset="utf-8">
-<!--
-	jQuery('#log_dir').fileBrowser({ title: 'Select log file folder location' });
-	jQuery('#config-components').tabs();
-//-->
-</script>
+<script src="$sg_root/js/page_init.js?v=$sg_pid" data-tabs="#config-components"></script>
 
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_bottom.tmpl')

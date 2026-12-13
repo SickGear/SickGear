@@ -53,7 +53,7 @@
 									<p class="red-text" style="line-height:20px;margin:0"><em class="boldest">must not</em> be where files are downloading in progress</p>
 								</span>
 								<span class="component-desc">
-									<input type="text" name="tv_download_dir" id="tv_download_dir" value="$sickgear.TV_DOWNLOAD_DIR" class="form-control input-sm input350">
+									<input type="text" name="tv_download_dir" id="tv_download_dir" data-file-browser="Select completed TV downloads directory" value="$sickgear.TV_DOWNLOAD_DIR" class="form-control input-sm input350">
 									<div class="pull-left">
 										<p class="note">folder where download clients save <b><em class="boldest">completed</em></b> downloads.&nbsp;
 										<b>note:</b> only use if not using SABnzbd post processing <em>or</em> if SABnzbd is on a different PC to SickGear</p>
@@ -1304,11 +1304,6 @@
 
 <div class="clearfix"></div>
 
-<script charset="utf-8">
-<!--
-	jQuery('#config-components').tabs();
-	jQuery('#tv_download_dir').fileBrowser({ title: 'Select completed TV downloads directory' });
-//-->
-</script>
+<script src="$sg_root/js/page_init.js?v=$sg_pid" data-tabs="#config-components"></script>
 
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_bottom.tmpl')

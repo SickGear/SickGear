@@ -960,7 +960,7 @@
 									<span class="component-title">Pushbullet access token</span>
 									<span class="component-desc">
 										<input type="text" name="pushbullet_access_token" id="pushbullet-access-token" value="<%= starify(sickgear.PUSHBULLET_ACCESS_TOKEN) %>" class="form-control input-sm input250">
-										<div class="clear-left">get token at: <a href="<%= anon_url('https://www.pushbullet.com/account') %>" rel="noreferrer" onclick="window.open('${sickgear.ANON_REDIRECT}' + this.href, '_blank'); return false;">https://www.pushbullet.com/account</a></div>
+										<div class="clear-left">get token at: <a href="<%= anon_url('https://www.pushbullet.com/account') %>" rel="noreferrer" class="ext-open">https://www.pushbullet.com/account</a></div>
 									</span>
 								</label>
 							</div>
@@ -1632,7 +1632,7 @@
 				<div class="component-group">
 					<div class="component-group-desc">
 						<img class="notifier-icon" src="$sg_root/images/notifiers/ntfy.png" alt="" title="ntfy">
-						<h3><a name="ntfy" href="<%= anon_url('https://ntfy.sh/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">ntfy</a></h3>
+						<h3><a class="ext-open" name="ntfy" href="<%= anon_url('https://ntfy.sh/') %>" rel="noreferrer">ntfy</a></h3>
 						<p>Push notifications to phone and desktop from a server you run yourself.</p>
 						<p><b>Most secure:</b> reach your ntfy server over WireGuard (a VPN), so it is never open to the internet. On Android, no other service then sees a message. On iPhone, Apple sees when one arrives, but not what it says.</p>
 					</div>
@@ -1845,10 +1845,6 @@
 
 <div class="clearfix"></div>
 
-<script charset="utf-8">
-<!--
-	jQuery('#config-components').tabs();
-//-->
-</script>
+<script src="$sg_root/js/page_init.js?v=$sg_pid" data-tabs="#config-components"></script>
 
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_bottom.tmpl')

@@ -10,17 +10,9 @@
 #import os.path
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_top.tmpl')
 
-<script charset="utf-8">
-<!--
-var config = { sortArticle: #echo ['!1','!0'][$sg_var('SORT_ARTICLE')]# }
-\$.sgSid = '$kwargs.get('tvid_prodid', '')';
-\$.sgHashDir = '$kwargs.get('hash_dir', '')';
-\$.sgRenameSuggest = '$kwargs.get('rename_suggest', '')';
-\$(document).ready(function(){
-	\$('#tabs').tabs({ collapsible: !0, selected: #echo ('0', '-1')[any($sg_str('ROOT_DIRS'))]# });
-});
-//-->
-</script>
+<script type="application/json">$sg_json({'config': {'sortArticle': bool($sg_var('SORT_ARTICLE'))}, 'jq': {'sgSid': $kwargs.get('tvid_prodid', ''), 'sgHashDir': $kwargs.get('hash_dir', ''), 'sgRenameSuggest': $kwargs.get('rename_suggest', '')}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/page_init.js?v=$sg_pid" data-tabs="#tabs" data-tabs-options='{"collapsible": true, "selected": #echo ('0', '-1')[any($sg_str('ROOT_DIRS'))]#}'></script>
 <script src="$sg_root/js/qualityChooser.js?v=$sg_pid"></script>
 <script src="$sg_root/js/addExistingShow.js?v=$sg_pid"></script>
 <script src="$sg_root/js/rootDirs.js?v=$sg_pid"></script>

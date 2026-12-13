@@ -13,30 +13,14 @@
 #import os.path
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
 
-<script>
-<!--
-\$(document).ready(function()
-{
-    \$('#pickShow').change(function(){
-        var id = \$(this).val();
-        if (id) {
-            \$('html,body').animate({scrollTop: \$('tr[id="show-' + id + '"').offset().top -25},'slow');
-        }
-    });
-
-    #set $fuzzydate = 'airdate'
-    #if $sickgear.FUZZY_DATING
-    fuzzyMoment({
-        containerClass: '.${fuzzydate}',
-        dateHasTime: !1,
-        dateFormat: '${sickgear.DATE_PRESET}',
-        timeFormat: '${sickgear.TIME_PRESET}',
-        trimZero: #echo ('!1', '!0')[$sickgear.TRIM_ZERO]#
-    });
-    #end if
-});
-//-->
-</script>
+#set $fuzzydate = 'airdate'
+#set $backlog_fuzzy = None
+#if $sickgear.FUZZY_DATING
+    #set $backlog_fuzzy = {'containerClass': '.' + $fuzzydate, 'dateHasTime': False, 'dateFormat': $sickgear.DATE_PRESET, 'timeFormat': $sickgear.TIME_PRESET, 'trimZero': bool($sickgear.TRIM_ZERO)}
+#end if
+<script type="application/json">$sg_json({'sg': {'backlogFuzzy': $backlog_fuzzy}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/backlogOverview.js?v=$sg_pid"></script>
 
 <div id="content960">
 ##

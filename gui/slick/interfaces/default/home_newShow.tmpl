@@ -17,17 +17,9 @@
 
 #set indexer_count = len([$i for $i in $sickgear.TVInfoAPI().sources if $sickgear.TVInfoAPI(i).config.get('active', False) and not $sickgear.TVInfoAPI(i).config.get('defunct', False)]) + 1
 
-<script>
-	var showSceneMaps = ${show_scene_maps},
-		config = {
-			sortArticle: #echo ['!1','!0'][$sg_var('SORT_ARTICLE')]#,
-			resultsSortby: '#echo $sg_str('RESULTS_SORTBY', 'rel')#',
-	#set $try_num = 1
-	#set $tries = $len($try_name + $try_id + $try_id_name + $try_url)
-			searchTests: {#for $cur_tip in $try_name + $try_id + $try_id_name + $try_url#$try_num:'$cur_tip[next(iter($cur_tip))]'#if $try_num < $tries#, #end if##set $try_num += 1##end for#},
-            folder: '$kwargs.get('folder', '')'
-		}
-</script>
+<% search_tests = dict((str(n + 1), cur_tip[next(iter(cur_tip))]) for n, cur_tip in enumerate(self.try_name + self.try_id + self.try_id_name + self.try_url)) %>#slurp
+<script type="application/json">$sg_json({'globals': {'showSceneMaps': $show_scene_maps}, 'config': {'sortArticle': bool($sg_var('SORT_ARTICLE')), 'resultsSortby': $sg_str('RESULTS_SORTBY', 'rel'), 'searchTests': $search_tests, 'folder': $kwargs.get('folder', '')}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
 
 <script src="$sg_root/js/formwizard.js?v=$sg_pid"></script>
 <script src="$sg_root/js/qualityChooser.js?v=$sg_pid"></script>

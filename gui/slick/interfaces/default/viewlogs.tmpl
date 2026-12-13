@@ -87,23 +87,8 @@
 	</span>
 </div>
 ## events picked in the address: the note of them has its row from the first paint, so the log does not move down
-<script>
-if (/[?&]events=/.test(location.search))
-	document.getElementById('log-related').hidden = !1;
-</script>
+<script src="$sg_root/js/viewLogEarly.js?v=$sg_pid"></script>
 <div id="log-window" class="grey-text" aria-live="polite"></div>
-## wrap is chosen before the lines are drawn, so they do not move when the page script runs: as this browser chose, or
-## wrapped on a narrow window
-<script>
-(function(){
-	var choice = null;
-	try {
-		choice = localStorage.getItem('sg-log-wrap');
-	} catch (e) {}
-	if (choice || (null === choice && 600 >= window.innerWidth))
-		document.documentElement.classList.add('log-wrap-first');
-})();
-</script>
 <div id="log-pane-wrap">
 <pre id="log-pane" tabindex="0" role="log" aria-live="off" aria-label="Log, newest line at the bottom" data-offset="$log_offset" data-level="$log_level" data-level-var="$log_level_var" data-at-start="#echo ('', '1')[$log_at_start]#" data-day="$log_day">$logLines</pre>
 <div id="log-nav" role="group" aria-label="Move in the log">

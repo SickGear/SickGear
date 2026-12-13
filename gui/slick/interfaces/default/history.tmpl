@@ -26,33 +26,14 @@
 
 <script src="$sg_root/js/history.js?v=$sg_pid"></script>
 
-<script>
-<!--
-\$.SickGear.history = {
-	layoutName: '$layout',
-	isCompact: #echo ('!1', '!0')['compact' in $layout]#,
-	isTrashit: #echo ('!1', '!0')[bool($sg_var('TRASH_REMOVE_SHOW'))]#,
-	useSubtitles: #echo ('!1', '!0')[bool($sg_var('USE_SUBTITLES'))]#,
-	lastDeleteFiles: '#echo ('', $checked)[$getVar('last_delete_files', False)]#',
-	lastDeleteRecords: '#echo ('', $checked)[$getVar('last_delete_records', False)]#',
-};
-
-\$(document).ready(function() {
-
 #set $fuzzydate = 'airdate'
+#set $history_fuzzy = None
 #if $sg_var('FUZZY_DATING')
-	fuzzyMoment({
-		containerClass: '.${fuzzydate}',
-		dateHasTime: !0,
-		dateFormat: '$sg_str('DATE_PRESET', '%x')',
-		timeFormat: '$sg_str('TIME_PRESET_W_SECONDS', '%I:%M:%S %p')',
-		trimZero: #echo ('!1', '!0')[$sg_var('TRIM_ZERO')]#,
-		dtGlue: ', '
-	});
+    #set $history_fuzzy = {'containerClass': '.' + $fuzzydate, 'dateHasTime': True, 'dateFormat': $sg_str('DATE_PRESET', '%x'), 'timeFormat': $sg_str('TIME_PRESET_W_SECONDS', '%I:%M:%S %p'), 'trimZero': bool($sg_var('TRIM_ZERO')), 'dtGlue': ', '}
 #end if
-});
-//-->
-</script>
+<script type="application/json">$sg_json({'sg': {'history': {'layoutName': $layout, 'isCompact': 'compact' in $layout, 'isTrashit': bool($sg_var('TRASH_REMOVE_SHOW')), 'useSubtitles': bool($sg_var('USE_SUBTITLES')), 'lastDeleteFiles': ('', $checked)[bool($getVar('last_delete_files', False))], 'lastDeleteRecords': ('', $checked)[bool($getVar('last_delete_records', False))]}, 'historyFuzzy': $history_fuzzy}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/historyInit.js?v=$sg_pid"></script>
 
 #if $varExists('header')
 	<h1 class="header">$header</h1>
@@ -532,22 +513,8 @@
 				<style>
 				.modebar-btn[data-title*="edit plot"]{display:none !important}
 				</style>
-				<script>
-					Plotly.newPlot('plot-canvas', [
-						{
-							values: [#echo ', '.join($perc)#],
-							labels: [#echo '\'%s\'' % '\', \''.join($labels)#],
-							name: 'SickGear provider activity',
-							hoverinfo: 'label+percent+name',
-							domain: {x: [0, .5]},
-							hole: .42,
-							type: 'pie'
-						}
-					],
-					{title: 'SickGear provider activity (1% and above for #echo ('latest %s' % $limit, 'all')['0' == $limit]#)',
-					annotations: [{font: {size: 14}, showarrow: false, text: 'Activity', x: 0.16, y: 0.5}]
-					}, {displaylogo: !1, showLink: !1});
-				</script>
+				<script type="application/json">$sg_json({'values': $perc, 'labels': $labels, 'title': 'SickGear provider activity (1%% and above for %s)' % ('latest %s' % $limit, 'all')['0' == $limit]})</script>
+				<script src="$sg_root/js/historyPlot.js?v=$sg_pid"></script>
 			</td></tr>
     ##
     ##

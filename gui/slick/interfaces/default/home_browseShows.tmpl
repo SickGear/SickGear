@@ -976,11 +976,7 @@ $browse_title
 			$browse_type did not return results, this can happen from time to time.
 			<br><br>This view should auto refresh every 10 mins.
 
-<script charset="utf-8">
-<!--
-window.setInterval('location.reload(true)', 600000); // Refresh every 10 minutes
-//-->
-</script>
+<script src="$sg_root/js/pageReload.js?v=$sg_pid" data-minutes="10"></script>
     #end if
 		</p>
 	</div>
