@@ -51,16 +51,6 @@
     #set $display_name = (re.sub(r'^((?:A(?!\s+to)n?)|The)\s(\w)', r'<span class="article">\1</span> \2', $cur_item['name']), $cur_item['name'])[$sickgear.SORT_ARTICLE]
 					<span class="filepath#if $cur_item['highlight']# red-text#end if#">$cur_item['rootpath']</span>#if not $kwargs.get('hash_dir')#$display_name#else#<input value="$cur_item['name']" data-name="$cur_item['name']" class="new-folder form-control form-control-inline input-sm" type="text" placeholder="New name for folder" style="margin:0 0 0 4px; height:20px; padding:2px 3px">#end if#
     #if $cur_item.get('rename_suggest')
-<script>
-#raw
-$(function(){
-	$('#suggest').on('click', function(){
-		var el$ = $('#suggest').closest('td').find('input[type="text"]');
-		el$.val(el$.attr('data-name') + $('#suggest').attr('data-suggest'));
-	});
-});
-#end raw
-</script>
 					<span style="margin-left:3px"><input id="suggest" type="button" data-suggest="$cur_item.get('rename_suggest')" class="btn btn-inline" value="Suggest"></span>
     #end if
 				</label>

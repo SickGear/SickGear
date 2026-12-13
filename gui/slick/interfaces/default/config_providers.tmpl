@@ -32,22 +32,21 @@
 #end if
 #slurp
 #if $sickgear.USE_NZBS or $sickgear.USE_TORRENTS
-<script charset="utf-8">
-<!--
-\$(document).ready(function(){
-    #if $sickgear.USE_NZBS
-        #for $cur_newznab_provider in $sickgear.newznab_providers:
-	\$(this).addProvider('$cur_newznab_provider.get_id()', '$cur_newznab_provider.name', '$cur_newznab_provider.url', '<%= starify(cur_newznab_provider.key) %>', '$cur_newznab_provider.cat_ids', $int($cur_newznab_provider.default), !0);
-        #end for
-    #end if
-    #if $sickgear.USE_TORRENTS
-        #for $cur_torrent_rss_provider in $sickgear.torrent_rss_providers:
-	\$(this).addTorrentRssProvider('$cur_torrent_rss_provider.get_id()', '$cur_torrent_rss_provider.name', '$cur_torrent_rss_provider.url', '<%= starify(cur_torrent_rss_provider.cookies) %>');
-        #end for
-    #end if
-});
-//-->
-</script>
+#set $newznab_list = []
+#if $sickgear.USE_NZBS
+    #for $cur_newznab_provider in $sickgear.newznab_providers:
+        #silent $newznab_list.append([$cur_newznab_provider.get_id(), $cur_newznab_provider.name, $cur_newznab_provider.url, $starify($cur_newznab_provider.key), str($cur_newznab_provider.cat_ids), int($cur_newznab_provider.default), True])
+    #end for
+#end if
+#set $torrent_rss_list = []
+#if $sickgear.USE_TORRENTS
+    #for $cur_torrent_rss_provider in $sickgear.torrent_rss_providers:
+        #silent $torrent_rss_list.append([$cur_torrent_rss_provider.get_id(), $cur_torrent_rss_provider.name, $cur_torrent_rss_provider.url, $starify($cur_torrent_rss_provider.cookies)])
+    #end for
+#end if
+<script type="application/json">$sg_json({'sg': {'providersInit': {'newznab': $newznab_list, 'torrentRss': $torrent_rss_list}}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/configProvidersInit.js?v=$sg_pid"></script>
 #end if
 
 ##
@@ -116,7 +115,7 @@
     #set $state = ('', ' <span class="red-text">(Site Down?)</span>')[$bad_url]
 							<li class="ui-state-default row-#echo ('odd', 'even')[$show_type or not $sickgear.USE_TORRENTS]##echo ('', ' provider-enabled')[$cur_provider.is_enabled()]#" id="$cur_name">
 								<input type="checkbox" id="enable_$cur_name" class="provider_enabler" <%= html_checked if cur_provider.is_enabled() else '' %>/>
-								<a class="imgLink" #if $cur_url#href="<%= anon_url(cur_url) %>" onclick="window.open(this.href,'_blank');return false;"#else#name=""#end if# rel="noreferrer"><img src="$sg_root/images/providers/$cur_provider.image_name()" alt="$tip" title="$tip" width="16" height="16" style="vertical-align:middle"></a>
+								<a class="imgLink ext-open" #if $cur_url#href="<%= anon_url(cur_url) %>"#else#name=""#end if# rel="noreferrer"><img src="$sg_root/images/providers/$cur_provider.image_name()" alt="$tip" title="$tip" width="16" height="16" style="vertical-align:middle"></a>
 								<span style="vertical-align:middle">$cur_provider.name$state</span>
     #if $cur_provider.is_public_access() and type($cur_provider).__name__ not in ['TorrentRssProvider']#
 								<span style="font-size:10px;vertical-align:top;font-weight:normal">(PA)</span>
@@ -1013,10 +1012,6 @@ name = '' if not client else get_client_instance(sickgear.TORRENT_METHOD)().name
 	</div>
 </div>
 
-<script charset="utf-8">
-<!--
-    jQuery('#config-components').tabs();
-//-->
-</script>
+<script src="$sg_root/js/page_init.js?v=$sg_pid" data-tabs="#config-components"></script>
 
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_bottom.tmpl')

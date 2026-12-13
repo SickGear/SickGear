@@ -11,96 +11,41 @@
 #import os.path
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
 ##
-<script charset="utf-8">
-<!--
 ## an arbitrary high number greater than a media file size
 #set $high = 1000000000000
-\$.SickGear.high = $high;
-
-\$.tablesorter.addParser({
-	id: 'showNames',
-	is: function(s) { return !1; },
-	format: function(s) {
-	    ## the article is after the 0_ or 1_ that sorts shows with no folder last
-	    return (s || '')#if not $sickgear.SORT_ARTICLE#.replace(/^(\d_)?(?:(?:A(?!\s+to)n?)|The)\s(\w)/i, '$1$2')#end if#;
-	},
-	type: 'text'
-});
-
-##
 #set $enable_tvinfo = True
 ## an empty column starts and one ends the block of action columns, the last holds the end of the Remove label, so the
 ## five action columns are of one width, the first balances the block
 #set $column_headers = [
-    ("'digit'", '!1', 'action'),
-    ("'showNames'", '!0', False),
-    ("'size'", '!1', False),
-    ("'digit'", '!1', False),
-    ((None, "'tvinfo'")[$enable_tvinfo], '!1', False),
-    ((None, "'sports'")[$has_any_sports], '!0', True),
-    ("'scene'", '!0', True),
-    ((None, "'anime'")[$has_any_anime], '!0', True),
-    ((None, "'flatfold'")[$has_any_flat_folders], '!0', True),
-    ("'paused'", '!0', True), ("'status'", '!0', False),
-    ('!1', '!1', False),
-    ("'digit'", '!1', 'action'), ("'digit'", '!1', 'action'), ("'digit'", '!1', 'action'),
-    ((None, "'digit'")[$sickgear.USE_SUBTITLES], '!1', 'action'), ("'digit'", '!1', 'action'),
-    ('!1', '!1', False)
+    ('digit', False, 'action'),
+    ('showNames', True, False),
+    ('size', False, False),
+    ('digit', False, False),
+    ((None, 'tvinfo')[$enable_tvinfo], False, False),
+    ((None, 'sports')[$has_any_sports], True, True),
+    ('scene', True, True),
+    ((None, 'anime')[$has_any_anime], True, True),
+    ((None, 'flatfold')[$has_any_flat_folders], True, True),
+    ('paused', True, True), ('status', True, False),
+    (False, False, False),
+    ('digit', False, 'action'), ('digit', False, 'action'), ('digit', False, 'action'),
+    ((None, 'digit')[$sickgear.USE_SUBTITLES], False, 'action'), ('digit', False, 'action'),
+    (False, False, False)
 ]
 #set $columns_total = $len($column_headers) - ((1, 0)[$has_any_sports] + (1, 0)[$has_any_anime] + (1, 0)[$has_any_flat_folders] + (1, 0)[$sickgear.USE_SUBTITLES])
-#set $headers = []
-#set $text_extract = []
+## each column for the table sort: its sorter, filter, and an action box sorts its ticked first in desc order
+#set $col_specs = []
 #set $column = -1
 #for $sort, $filter, $img_extract in $column_headers
     #if None is $sort
         #continue
     #end if
     #set $column += 1
-    #set void = $headers.append('\t\t\t%s: {sorter:%s, filter:%s%s}' % ($column, $sort, $filter, ('', ", sortInitialOrder:'desc'")['action' == $img_extract]))
-    #if 'action' == $img_extract
-        ## an action box sorts ticked first, then one that can be ticked, then a dash or a box of an action in progress
-        #set void = $text_extract.append('			%s%s' % ($column, ": function(node) {var c = $(node).find('input'); return !c.length || c.prop('disabled') ? 0 : (c.prop('checked') ? 2 : 1)}"))
-    #elif $img_extract
-        #set void = $text_extract.append('\t\t\t%s%s' % ($column, ": function(node) {return $(node).find('.yes-no').attr('title')}"))
-    #end if
+    #silent $col_specs.append({'col': $column, 'sorter': $sort, 'filter': $filter, 'action': 'action' == $img_extract, 'yesNo': bool($img_extract) and 'action' != $img_extract})
 #end for
-
-\$(function()
-{
-	## the Size column is named by the menu choice, not by the text of all its options
-	var setAriaLabel = \$.tablesorter.setColumnAriaLabel;
-	\$.tablesorter.setColumnAriaLabel = function(config, header){
-		setAriaLabel.apply(this, arguments);
-		if (header.hasClass('sort-size'))
-			header.attr('aria-label', header.attr('aria-label').replace(/^[^:]*/, header.find('option:selected').text()));
-	};
-
-	\$('#bulk-change-table:has(tbody tr)').tablesorter({
-		widgets: ['zebra','stickyHeaders', 'filter'],
-		// a yes or no filter offers All, Yes and No
-		widgetOptions: {filter_placeholder: {select: 'All'}},
-		sortList: [[1,0]],
-		headers: {
-#echo ',\n'.join($headers)#
-		},
-		textExtraction: {
-#raw
-			1: function(node) {return ((!!$(node).find('i.img-warning-16').length ? '1_' : '0_') + $(node).text().toLowerCase())},
-			// no size, i.e. no media files, a failed folder read or no folder, is empty, the sort keeps it at the bottom
-			2: function(node) {var size = parseInt($(node).closest('[data-tvid_prodid]').attr('data-size'), 10); return 0 < size && size < $.SickGear.high ? size : ''},
-#end raw
-			## by the share of episodes downloaded, then by the total of episodes, a show with no data is empty, the sort keeps it at the bottom
-			3: function(node) {var n = \$(node), got = +n.attr('data-downloaded'), all = +n.attr('data-total'); return all ? Math.round(got / all * 1e6) * 1e5 + all : ''},
-#if $enable_tvinfo
-			4: function(node) {return \$(node).find('i').attr('data-tvid')},
-#end if
-#echo ',\n'.join($text_extract)#
-		}
-	});
-
-});
-//-->
-</script>
+<script type="application/json">$sg_json({'config': {'sortArticle': bool($sickgear.SORT_ARTICLE)}, 'sg': {'high': $high, 'bulkColumns': $col_specs, 'bulkTvinfo': $enable_tvinfo}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/manageBulk.js?v=$sg_pid"></script>
 <script src="$sg_root/js/bulkChange.js?v=$sg_pid"></script>
 ## the title line has, on its right, where the sizes are from and the button that reads them from the show folders, a
 ## slow read of the whole page, set apart from Edit and Submit, which act on ticked shows

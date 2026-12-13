@@ -34,18 +34,8 @@
 <meta name="msapplication-config" content="$sg_root/css/browserconfig.xml">
 
 <script src="$sg_root/js/lib/jquery-2.2.4.min.js?v=$sg_pid"></script>
-<script charset="utf-8">
-<!--
-	\$.SickGear = {
-		Host: '$sg_host',
-		Port: '$sg_port',
-		ListenPort: '$sg_listen_port',
-		Root: '$sg_root',
-		UseHttps: #echo ('!1', '!0')[False != $sg_use_https and 0 != $sg_use_https]#,
-		PID: '$sg_pid'
-	};
-//-->
-</script>
+<script type="application/json">$sg_json({'sg': {'Host': $sg_host, 'Port': $sg_port, 'ListenPort': $sg_listen_port, 'Root': $sg_root, 'UseHttps': bool(False != $sg_use_https and 0 != $sg_use_https), 'PID': $sg_pid}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
 
 <script src="$sg_root/js/restart.js?v=$sg_pid"></script>
 

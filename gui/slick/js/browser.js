@@ -57,8 +57,10 @@
 
 			list = $('<ul>').appendTo(fileBrowserDialog);
 			$.each(data, function(i, entry){
-				link = $('<a href="javascript:void(0)">').on('click',
-					function(){
+				// a link with no address, as a javascript: address is script a Content-Security-Policy stops
+				link = $('<a href="#" role="button">').on('click',
+					function(e){
+						e.preventDefault();
 						if (entry.isFile) {
 							currentBrowserPath = entry.path;
 							$('.browserDialog .ui-button:contains("Ok")').click();

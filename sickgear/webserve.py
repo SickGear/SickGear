@@ -219,6 +219,9 @@ class PageTemplate(Template):
         self.sg_pid = str(sickgear.PID)
         # seconds since the request came in, read by the page foot to show how long the page took to make
         self.sg_request_time = web_handler.request.request_time
+        # the settings a page script reads, as json in a <script type="application/json"> that runs nothing; each <
+        # is written as its json escape, so no text in the values can end the element
+        self.sg_json = lambda obj: json_dumps(obj).replace('<', '\\u003c')
         # the stamp is read by the first page, so it is of the files the pages of this run were made from
         gui_stamp()
 
@@ -473,6 +476,22 @@ class RouteHandler(RequestHandler):
         return t.respond()
 
 
+# the browser blocks a script that is not a file of SickGear, and reports what it stops to csp-report
+CSP_HEADER = 'Content-Security-Policy'
+
+
+def csp_policy(connect=''):
+    # type: (AnyStr) -> AnyStr
+    """
+    :param connect: another address a page may ask, e.g. the address the restart page follows SickGear to
+    :return: the Content-Security-Policy of the pages
+    """
+    return '; '.join([
+        "default-src 'self'", "script-src 'self' 'report-sample'", "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data:", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'self'", "form-action 'self'",
+        f"connect-src 'self'{connect and ' ' + connect}", f'report-uri {sickgear.WEB_ROOT}/csp-report'])
+
+
 class BaseHandler(RouteHandler):
 
     def set_default_headers(self):
@@ -480,6 +499,7 @@ class BaseHandler(RouteHandler):
         self.set_header('X-Robots-Tag', 'noindex, nofollow, noarchive, nocache, noodp, noydir, noimageindex, nosnippet')
         if sickgear.SEND_SECURITY_HEADERS:
             self.set_header('X-Frame-Options', 'SAMEORIGIN')
+            self.set_header(CSP_HEADER, csp_policy())
 
     def redirect(self, url, permanent=False, status=None):
         if not url.startswith(sickgear.WEB_ROOT):
@@ -971,6 +991,60 @@ class RepoHandler(BaseStaticFileHandler):
         return zip_data
 
 
+class CspReportHandler(BaseHandler):
+    """
+    the reports a browser sends for the Content-Security-Policy header; each place the policy stops
+    is logged once, by page, rule, blocked source, and script file and line
+    """
+    seen = set()
+    seen_day = None
+    max_seen = 500
+
+    def check_xsrf_cookie(self):
+        # a browser sends a report with no form token
+        pass
+
+    @staticmethod
+    def _text(value, size):
+        # a field of a report on one line and cut, as it goes into the log
+        return re.sub(r'\s+', ' ', str(value or ''))[:size]
+
+    @authenticated
+    def post(self, *args, **kwargs):
+        self.set_status(204)
+        # a browser sends a report as application/csp-report, a type a form of another site cannot post as it is
+        if self.request.headers.get('Content-Type', '').split(';')[0].strip() not in (
+                'application/csp-report', 'application/reports+json') or 16384 < len(self.request.body or b''):
+            return
+        cls = CspReportHandler
+        # the places are cleared each day, so reports never stop for good once the list is full
+        if dt_date.today() != cls.seen_day:
+            cls.seen_day, cls.seen = dt_date.today(), set()
+        if cls.max_seen <= len(cls.seen):
+            return
+        try:
+            report = json_loads(self.request.body)
+            report = isinstance(report, dict) and report.get('csp-report')
+            if not isinstance(report, dict):
+                return
+            page = self._text(urlparse(str(report.get('document-uri') or '')).path, 120)
+            rule = self._text(report.get('effective-directive') or report.get('violated-directive'), 40)
+            blocked = str(report.get('blocked-uri') or '')
+            blocked = self._text(blocked if blocked in ('inline', 'eval', 'self', '') else urlparse(blocked).path
+                                 or blocked, 120)
+            source = self._text(urlparse(str(report.get('source-file') or '')).path, 120)
+            line = helpers.try_int(report.get('line-number'), 0)
+            sample = self._text(report.get('script-sample'), 60)
+        except (BaseException, Exception):
+            return
+        key = (page, rule, blocked, source, line)
+        if key in cls.seen:
+            return
+        cls.seen.add(key)
+        logger.debug(f'Content-Security-Policy stopped {rule} {blocked} on {page},'
+                     f' at {source or "the page"}:{line}{sample and " [%s]" % sample or ""}')
+
+
 class NoXSRFHandler(RouteHandler):
 
     def __init__(self, *arg, **kwargs):
@@ -1035,25 +1109,22 @@ class IsAliveHandler(BaseHandler):
     @gen.coroutine
     def get(self, *args, **kwargs):
         kwargs = self.request.arguments
-        if 'callback' in kwargs and '_' in kwargs:
-            callback, _ = kwargs['callback'][0], kwargs['_']
-        else:
-            self.write('Error: Unsupported Request. Send jsonp request with callback variable in the query string.')
-            return
+        # a callback gets jsonp, as before; the pages ask plain json, as a policy of script files stops the eval that
+        # jquery runs a same site jsonp answer by, and a page of another address loads jsonp as a script
+        callback = 'callback' in kwargs and '_' in kwargs and kwargs['callback'][0]
 
         self.set_header('Cache-Control', 'max-age=0,no-cache,no-store')
-        self.set_header('Content-Type', 'text/javascript')
+        self.set_header('Content-Type', ('application/json', 'text/javascript')[bool(callback)])
         self.set_header('Access-Control-Allow-Origin', '*')
         self.set_header('Access-Control-Allow-Headers', 'x-requested-with')
 
         if sickgear.started:
             # gui is the stamp of the scripts on disk, a page with another stamp loads again to get them
-            results = decode_str(callback) + '(' + json_dumps(
-                {'msg': str(sickgear.PID), 'gui': gui_stamp()}) + ');'
+            results = json_dumps({'msg': str(sickgear.PID), 'gui': gui_stamp()})
         else:
-            results = decode_str(callback) + '(' + json_dumps({'msg': 'nope'}) + ');'
+            results = json_dumps({'msg': 'nope'})
 
-        self.write(results)
+        self.write(callback and decode_str(callback) + '(' + results + ');' or results)
 
 
 class WrongHostWebHandler(BaseHandler):
@@ -2488,6 +2559,10 @@ class Home(MainHandler):
             t.sg_listen_port = ''
         # the page follows SickGear to the port it starts on, a port given at the command line is kept by a restart
         t.sg_http_port = self.next_web_port()
+        # the page asks the address SickGear starts on, which differs after a change of port or https
+        if sickgear.SEND_SECURITY_HEADERS:
+            self.set_header(CSP_HEADER, csp_policy('http%s://%s:%s' % (
+                ('', 's')[bool(sickgear.ENABLE_HTTPS)], t.sg_host, t.sg_http_port)))
 
         sickgear.restart(soft=False, update_pkg=bool(helpers.try_int(update_pkg)))
 

@@ -25,7 +25,8 @@ function is_alive() {
 	$.ajax({
 		'url': isAliveUrl,
 		'type': 'GET',
-		'dataType': 'jsonp',
+		'dataType': 'json',
+		'cache': !1,
 		// a question that SickGear stops while it answers gets no answer, the time limit fails it so the page goes on
 		'timeout': 3000,
 		'success': function(data) {

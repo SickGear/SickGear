@@ -130,7 +130,7 @@ function restartOverlay(href, updating){
 
 	// the pid of the SickGear that is up, nope while it starts, and the stamp of the files of its pages
 	function isAlive(){
-		return $.ajax({url: root + '/home/is-alive/', dataType: 'jsonp', timeout: 3000}).then(function(data){
+		return $.ajax({url: root + '/home/is-alive/', dataType: 'json', cache: !1, timeout: 3000}).then(function(data){
 			return {pid: String(data && data.msg), gui: String(data && data.gui || '')};
 		});
 	}

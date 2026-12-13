@@ -23,24 +23,14 @@
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_top.tmpl')
 <script src="$sg_root/js/cast.js?v=$sg_pid"></script>
 
-<script>
-<!--
-	var config = {
-		hasArt: #echo ('!0', '!1')[not $has_art]#,
-		TVShowList: ${tvshow_id_csv},
-		useIMDbInfo: #echo ('!1', '!0')[$sg_var('USE_IMDB_INFO')]
-	}
-
-	\$.SickGear.config = {
-		useFuzzy: #echo ('!1', '!0')[$sg_var('FUZZY_DATING')]##if $sg_var('FUZZY_DATING')#,
-		dateFormat: '$sg_str('DATE_PRESET', '%x')',
-		timeFormat: '$sg_str('TIME_PRESET', '%I:%M %p')',
-		fuzzyTrimZero: #echo ('!1', '!0')[$sg_var('TRIM_ZERO')]##end if#,
-		glideStartAt: '#echo $sg_var('DISPLAY_SHOW_GLIDE', {}).get($show_obj.tvid_prodid, {}).get('start_at', '')#',
-		glideSlideTime: #echo $sg_var('DISPLAY_SHOW_GLIDE_SLIDETIME')#
-	}
-//-->
-</script>
+#set $page_sg_config = {'useFuzzy': bool($sg_var('FUZZY_DATING')),
+                         'glideStartAt': str($sg_var('DISPLAY_SHOW_GLIDE', {}).get($show_obj.tvid_prodid, {}).get('start_at', '')),
+                         'glideSlideTime': $sg_var('DISPLAY_SHOW_GLIDE_SLIDETIME')}
+#if $sg_var('FUZZY_DATING')
+    #silent $page_sg_config.update({'dateFormat': $sg_str('DATE_PRESET', '%x'), 'timeFormat': $sg_str('TIME_PRESET', '%I:%M %p'), 'fuzzyTrimZero': bool($sg_var('TRIM_ZERO'))})
+#end if
+<script type="application/json">$sg_json({'config': {'hasArt': bool($has_art), 'TVShowList': list($tvshow_id_csv), 'useIMDbInfo': bool($sg_var('USE_IMDB_INFO'))}, 'sg': {'config': $page_sg_config}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
 <script src="$sg_root/js/displayShow.js?v=$sg_pid"></script>
 <script src="$sg_root/js/plotTooltip.js?v=$sg_pid"></script>
 <script src="$sg_root/js/sceneExceptionsTooltip.js?v=$sg_pid"></script>
@@ -206,7 +196,7 @@
             #continue
         #end if
         #if not $TVInfoAPI($src_id).config.get('defunct')
-							<a class="service addQTip#if $show_obj.tvid == $src_id# main#end if#" href="$anon_url($TVInfoAPI($src_id).config['show_url'] % $show_obj.ids[$src_id]['id'])" rel="noreferrer" onclick="window.open(this.href, '_blank'); return !1;" title="View $src_name info in new tab">
+							<a class="service addQTip#if $show_obj.tvid == $src_id# main#end if# ext-open" href="$anon_url($TVInfoAPI($src_id).config['show_url'] % $show_obj.ids[$src_id]['id'])" rel="noreferrer" title="View $src_name info in new tab">
         #else#
 							<a class="service addQTip" href="$sg_root/home/edit-show?tvid_prodid=$show_obj.tvid_prodid#core-component-group3" title="Edit related show IDs">
         #end if#
@@ -215,12 +205,12 @@
     #end if
 #end for
 #if $has_art and $tvdb_id
-							<a class="service addQTip" href="$anon_url('https://fanart.tv/series/', $tvdb_id)" rel="noreferrer" onclick="window.open(this.href, '_blank'); return !1;" title="View Fanart.tv info in new tab">
+							<a class="service addQTip ext-open" href="$anon_url('https://fanart.tv/series/', $tvdb_id)" rel="noreferrer" title="View Fanart.tv info in new tab">
 								<img alt="Fanart.tv" height="16" width="16" src="$sg_root/images/fanart.png">
 							</a>
 #end if
 #if $xem_numbering or $xem_absolute_numbering
-							<a class="service addQTip" href="$anon_url('http://thexem.info/search?q=', $show_obj.name)" rel="noreferrer" onclick="window.open(this.href, '_blank'); return !1;" title="View XEM info in new tab"><img alt="[xem]" height="16" width="16" src="$sg_root/images/xem.png"></a>
+							<a class="service addQTip ext-open" href="$anon_url('http://thexem.info/search?q=', $show_obj.name)" rel="noreferrer" title="View XEM info in new tab"><img alt="[xem]" height="16" width="16" src="$sg_root/images/xem.png"></a>
 #end if
 						</span>
 					</div>
@@ -534,7 +524,7 @@ def param(visible=True, rid=None, cache_person=None, cache_char=None, person=Non
 #if not len($seasons)
 	<div id="no-episode-data">
 		<h3>No episode details at TV info source
-			<a class="service" href="$anon_url($TVInfoAPI($show_obj.tvid).config['show_url'] % $show_obj.prodid)" onclick="window.open(this.href, '_blank'); return !1;" title="View $TVInfoAPI($show_obj.tvid).name info in new tab">$TVInfoAPI($show_obj.tvid).name</a>
+			<a class="service ext-open" href="$anon_url($TVInfoAPI($show_obj.tvid).config['show_url'] % $show_obj.prodid)" title="View $TVInfoAPI($show_obj.tvid).name info in new tab">$TVInfoAPI($show_obj.tvid).name</a>
 		</h3>
 	</div>
 #else

@@ -189,7 +189,7 @@ $(document).ready(function () {
 							+ attrs
 							+ '></label>'
 							+ '<a'
-							+ ' class="stepone-result-title"'
+							+ ' class="stepone-result-title ext-open"'
 							+ ' title="<div class=\'add-shows-popup\'><div class=\'add-shows-title\'>' + cleanseText(item[result.TitleHtml], !0) + '</div>'
 							+ (0 < item[result.LanguageCC].length && 'gb' !== item[result.LanguageCC]
 								? '<div class=\'add-shows-lang\'><em>Language: <span' + htmlFlag(item[result.LanguageCC]).replace('.png)"', '.png);"').replace(/"/g, "'") + '></span>'
@@ -201,7 +201,6 @@ $(document).ready(function () {
 							+ '<span class=\'add-shows-cta\'>Click for details</span></div>'
 							+ '"'
 							+ ' href="' + $.SickGear.anonURL + item[result.SrcUrl] + '"'
-							+ ' onclick="window.open(this.href, \'_blank\'); return !1;"'
 							+ '>' + (config.sortArticle ? displayShowName : displayShowName.replace(/^((?:A(?!\s+to)n?)|The)(\s)+(.*)/i, '$3$2<span class="article">($1)</span>')) + '</a>'
 							+ showstartdate
 							+ ('' === srcState ? ''

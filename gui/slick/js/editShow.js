@@ -231,7 +231,7 @@ $(document).ready(function () {
 					linkOnly = !0
 				}
 			}
-			$.each(['href', 'title', 'onclick'], function(i, attr) {
+			$.each(['href', 'title'], function(i, attr) {
 				if ('n' === elService.attr(search)) {
 					elService.attr(On + attr, elService.attr(Off + attr)).removeAttr(Off + attr);
 				}

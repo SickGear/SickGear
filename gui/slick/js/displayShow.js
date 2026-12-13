@@ -175,7 +175,7 @@ $(document).ready(function() {
 				setupFancyBox();
 			} catch {
 				var fancy = $.SickGear.Root + '/js/fancybox/jquery.fancybox.min';
-				$.getScript(fancy + '.js', function() {
+				$.SickGear.loadScript(fancy + '.js', function() {
 					$('head').append('<link rel="stylesheet" href="' + fancy + '.css">');
 					setupFancyBox();
 				});
