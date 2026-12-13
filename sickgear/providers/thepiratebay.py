@@ -38,7 +38,8 @@ class ThePirateBayProvider(generic.TorrentProvider):
         # its own attribute, a failed check of the home page empties self.urls
         self.url_apibay = 'https://apibay.org/q.php?q=%s'
         # the recent torrents of the site, newest first, 50 a page, as its search by category gives none since 2026-12
-        self.url_apibay_recent = ['https://apibay.org/precompiled/data_top100_recent%s.json' % _p for _p in ('', '_1')]
+        self.url_apibay_recent = ['https://apibay.org/precompiled/data_top100_recent%s.json' % _p
+                                  for _p in ('', '_1', '_2', '_3', '_4')]
 
         self.proper_search_terms = None
 
@@ -87,11 +88,21 @@ class ThePirateBayProvider(generic.TorrentProvider):
                     search_url = self.url_apibay % search_string
                     pages = [self.get_url(search_url, parse_json=True)]
                 else:
-                    urls = self.url_apibay_recent
+                    # the tv and hd tv categories of the recent torrents of all categories, a next page is read only
+                    # while a page is newer than the newest upload of the last recent search, two at the first one
+                    last = try_int(str(self.last_recent_search or '').replace('id-', ''))
+                    pages, urls, newest = [], [], 0
+                    for cur_url in self.url_apibay_recent[:(2, None)[bool(last)]]:
+                        page = self.get_url(cur_url, parse_json=True) or []
+                        added = [try_int(_i.get('added')) for _i in page]
+                        urls.append(cur_url)
+                        newest = newest or max(added, default=0)
+                        pages.append([_i for _i in page if str(_i.get('category')) in ('205', '208')])
+                        if not added or min(added) <= last:
+                            break
+                    if newest:
+                        self.last_recent_search = newest
                     search_url = ', '.join(urls)
-                    # the tv and hd tv categories of the recent torrents of all categories
-                    pages = [[_i for _i in self.get_url(cur_url, parse_json=True) or []
-                              if str(_i.get('category')) in ('205', '208')] for cur_url in urls]
 
                 seen_not_found = False
                 if any(pages):
