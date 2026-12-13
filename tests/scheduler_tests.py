@@ -13,17 +13,14 @@ from sickgear import auto_media_process, logger, processTV, scheduler
 
 class JobLogTests(unittest.TestCase):
 
-    def _level(self, result):
-        with mock.patch.object(scheduler.logger, 'log') as log:
-            scheduler.Job(lambda: result).run()
-        return log.call_args[0][1]
-
-    def test_job_with_no_work_logs_debug(self):
-        self.assertEqual(logger.DEBUG, self._level(False))
-
-    def test_job_logs_info(self):
-        self.assertEqual(logger.MESSAGE, self._level(None))
-        self.assertEqual(logger.MESSAGE, self._level(True))
+    def test_job_completed_logs_debug(self):
+        # each job logs its own result, its completion is at debug whatever it returns
+        for result in (False, None, True):
+            with mock.patch.object(scheduler.logger, 'log') as log, \
+                    mock.patch.object(scheduler.logger, 'debug') as debug:
+                scheduler.Job(lambda: result).run()
+            self.assertFalse(log.called)
+            self.assertIn('completed', debug.call_args[0][0])
 
     def test_media_process_did_work(self):
         job = auto_media_process.MediaProcess()

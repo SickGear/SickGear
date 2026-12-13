@@ -593,7 +593,7 @@ def wanted_episodes(show_obj,  # type: TVShow
                           ['%d unaired episode%s', total_unaired]:
             if 0 < total:
                 actions.append(msg % (total, helpers.maybe_plural(total)))
-        logger.log(f'We want {" and ".join(actions)} for {show_obj.unique_name}')
+        logger.debug(f'We want {" and ".join(actions)} for {show_obj.unique_name}')
 
     return wanted
 

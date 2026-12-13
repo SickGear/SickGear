@@ -210,9 +210,8 @@ class Job(object):
                 re_raise = e
             finally:
                 self.amActive = False
-                # a job that returns False did no work, as media processing with no file to process
-                not self._silent and logger.log(f'{self.__class__.__name__}({self._func.__name__}) completed',
-                                                (logger.MESSAGE, logger.DEBUG)[False is result])
+                # each job logs its own result, so its completion is at debug
+                not self._silent and logger.debug(f'{self.__class__.__name__}({self._func.__name__}) completed')
                 if re_raise:
                     raise re_raise
 

@@ -1709,7 +1709,14 @@ class GenericProvider(object):
 
         if not self.should_skip():
             str1, thing, str3 = (('', f'{mode.lower()} item', ''), (' usable', 'proper', ' found'))['Propers' == mode]
-            logger.log(('%s %s in response%s from %s' % ((f'No{str1}', count)[0 < count], (
+            # a recent search page with releases is in the one line of the cache update at Info, its rejects too
+            cache_page = 'Cache' == mode and 0 < count
+            if cache_page and rejects:
+                self.cache_rejects = ', '.join(filter(None, [getattr(self, 'cache_rejects', ''), rejects]))
+            # a provider with no proper and no rejects is in the completed line of the propers search at Info
+            no_proper = 'Propers' == mode and not count and not rejects
+            log = (logger.log, logger.debug)[cache_page or no_proper]
+            log(('%s %s in response%s from %s' % ((f'No{str1}', count)[0 < count], (
                 '%s%s%s%s' % (('', 'freeleech ')[getattr(self, 'freeleech', False)], thing, maybe_plural(count), str3)),
                 ('', ' (rejects: %s)' % rejects)[bool(rejects)], re.sub(r'(\s)\s+', r'\1', url))).replace('%%', '%'))
 

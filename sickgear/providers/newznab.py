@@ -1582,6 +1582,7 @@ class NewznabCache(tvcache.TVCache):
         :param kwargs:
         """
         if 4489 != sickgear.RECENTSEARCH_INTERVAL or self.should_update():
+            self.names_new = 0
             n_spaces = {}
             try:
                 check = self.check_auth()
@@ -1615,8 +1616,7 @@ class NewznabCache(tvcache.TVCache):
 
             # set updated as time the attempt to fetch data is
             self.set_last_update()
-            # a name of a search later, as a backlog, is logged and added however long it was in the feed
-            self.names_before, self.names_kept = set(), {}
+            self.log_update(len(items or []))
 
     @staticmethod
     def parse_ids(item, ns):
