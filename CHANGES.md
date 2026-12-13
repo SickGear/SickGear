@@ -1,6 +1,7 @@
-﻿### 3.37.14 (2026-xx-xx xx:xx:00 UTC)
+﻿### 3.37.14 (2026-12-13 22:45:00 UTC)
 
 * Change The Pirate Bay and TokyoToshokan to fetch direct, FlareSolverr only for a detected block
+* Fix The Pirate Bay recent search finding nothing since its api stopped searching by category
 
 
 ### 3.37.13 (2026-12-12 10:40:00 UTC)
