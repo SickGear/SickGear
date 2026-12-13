@@ -7,7 +7,6 @@
 ##
 #set global $title = 'Backlog Overview'
 #set global $header = 'Backlog Overview'
-#set global $sbPath = '..'
 #set global $topmenu = 'manage'
 #set global $page_body_attr = 'backlog'
 ##
@@ -85,7 +84,7 @@
 		<tr class="seasonheader" id="show-$cur_show_obj.tvid_prodid">
 			<td colspan="3" class="text-left">
 				<br>
-				<h2><a href="$sbRoot/home/view-show?tvid_prodid=$cur_show_obj.tvid_prodid">$getattr($cur_show_obj, 'unique_name', $cur_show_obj.name)</a></h2>
+				<h2><a href="$sg_root/home/view-show?tvid_prodid=$cur_show_obj.tvid_prodid">$getattr($cur_show_obj, 'unique_name', $cur_show_obj.name)</a></h2>
         #if not $cur_show_obj.paused and not $backlog_active_providers
             #set $text = 'Enable allow active searching for one or more providers at config media providers'
             #for ($tag_class, $sub) in (
@@ -93,7 +92,7 @@
                 #set $text = $text.replace($sub, '<span class="%s">%s</span>' % ($tag_class, $sub))
             #end for
             #set $sub = 'media providers'
-            #set $text = $text.replace($sub, '<a href="%s/config/providers/#core-component-group2">%s</a>' % ($sbRoot, $sub)).replace(' more', '<br>more')
+            #set $text = $text.replace($sub, '<a href="%s/config/providers/#core-component-group2">%s</a>' % ($sg_root, $sub)).replace(' more', '<br>more')
 
 				<span style="position:relative;float:right;margin-top:-48px;text-align:right;"><i class="img-warning-16"></i>$text</span>
         #end if
@@ -101,7 +100,7 @@
 					<span class="listing-key wanted">Wanted: <b>$show_counts[$cur_show_obj.tvid_prodid][$Overview.WANTED]</b></span>
 					<span class="listing-key qual">Low Quality: <b>$show_counts[$cur_show_obj.tvid_prodid][$Overview.QUAL]</b></span>
         #if not $cur_show_obj.paused
-					<a class="btn btn-inline forceBacklog #if not $backlog_active_providers# disabled#end if#" href="$sbRoot/manage/backlog-show?tvid_prodid=$cur_show_obj.tvid_prodid"><i class="sgicon-play"></i> Force Backlog</a>
+					<a class="btn btn-inline forceBacklog #if not $backlog_active_providers# disabled#end if#" href="$sg_root/manage/backlog-show?tvid_prodid=$cur_show_obj.tvid_prodid"><i class="sgicon-play"></i> Force Backlog</a>
         #else
 					<span class="quality SD btn-inline forceBacklog" style="padding:4px 10px; margin-bottom:1px"><i class="sgicon-pause"></i> Paused</span>
         #end if

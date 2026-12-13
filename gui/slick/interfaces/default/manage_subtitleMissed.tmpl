@@ -5,7 +5,6 @@
 ##
 #set global $title = 'Missing Subtitles'
 #set global $header = 'Missing Subtitles'
-#set global $sbPath = '..'
 #set global $topmenu = 'manage'
 ##
 #import os.path
@@ -28,7 +27,7 @@
 	<br>
     #end if
 
-	<form action="$sbRoot/manage/subtitle-missed" method="get">
+	<form action="$sg_root/manage/subtitle-missed" method="get">
 		Manage episodes without
 		<select name="which_subs" class="form-control form-control-inline input-sm">
 			<option value="all">All</option>
@@ -41,10 +40,10 @@
 	</form>
 #else
 
-<script src="$sbRoot/js/manageSubtitleMissed.js?v=$sbPID"></script>
+<script src="$sg_root/js/manageSubtitleMissed.js?v=$sg_pid"></script>
 	<input type="hidden" id="selectSubLang" value="$which_subs">
 
-	<form action="$sbRoot/manage/download-subtitle-missed" method="post">
+	<form action="$sg_root/manage/download-subtitle-missed" method="post">
 		$xsrf_form_html
 
 		<h2>Episodes without $subs_language subtitles.</h2>
@@ -59,7 +58,7 @@
     #for $tvid_prodid in $sorted_show_ids:
 			<tr id="$tvid_prodid">
 				<th><input type="checkbox" class="allCheck" id="allCheck-$tvid_prodid" name="$tvid_prodid-all" checked="checked"></th>
-				<th colspan="3" style="width: 100%; text-align: left;"><a class="whitelink" href="$sbRoot/home/view-show?tvid_prodid=$tvid_prodid">$show_names[$tvid_prodid]</a> ($ep_counts[$tvid_prodid]) <input type="button" class="get_more_eps btn pull-right" id="$tvid_prodid" value="Expand"></th>
+				<th colspan="3" style="width: 100%; text-align: left;"><a class="whitelink" href="$sg_root/home/view-show?tvid_prodid=$tvid_prodid">$show_names[$tvid_prodid]</a> ($ep_counts[$tvid_prodid]) <input type="button" class="get_more_eps btn pull-right" id="$tvid_prodid" value="Expand"></th>
 			</tr>
     #end for
 		</table>

@@ -1,9 +1,7 @@
 ##
 #from sickgear import WEB_PORT, WEB_ROOT, ENABLE_HTTPS
-#set sg_host = $getVar('sbHost', 'localhost')
-#set sg_port = str($getVar('sbHttpPort', WEB_PORT))
-#set sg_root = $getVar('sbRoot', WEB_ROOT)
-#set sg_use_https = $getVar('sbHttpsEnabled', ENABLE_HTTPS)
+#set sg_port = str($getVar('sg_http_port', WEB_PORT))
+#set sg_use_https = $getVar('sg_https_enabled', ENABLE_HTTPS)
 ##
 #set $base_url = 'http%s://%s:%s%s' % (('', 's')[any([sg_use_https])], $sg_host, $sg_port, $sg_root)
 ##

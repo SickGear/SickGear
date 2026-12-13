@@ -19,7 +19,7 @@ $(document).ready(function () {
 
 		if (1 >=  $('#infosrc-lang-select').find('option').length) {
 
-			$.getJSON(sbRoot + '/add-shows/get-infosrc-languages', {}, function (data) {
+			$.getJSON($.SickGear.Root + '/add-shows/get-infosrc-languages', {}, function (data) {
 
 				var htmlText = '', flag,
 					selected = ' selected="selected"',
@@ -114,7 +114,7 @@ $(document).ready(function () {
 			} catch (e) {}
 			langName = langName || elInfosrcLang.val();
 		}
-		$('#search-results').empty().html('<img id="searchingAnim" src="' + sbRoot + '/images/loading32' + themeSpinner + '.gif" height="32" width="32">'
+		$('#search-results').empty().html('<img id="searchingAnim" src="' + $.SickGear.Root + '/images/loading32' + $.SickGear.themeSpinner + '.gif" height="32" width="32">'
 			+ ' Searching'
 			+ tvSearchSrc
 			+ ' for <span class="boldest">' + cleanseText(elNameToSearch.val(), !0) + '</span>'
@@ -123,7 +123,7 @@ $(document).ready(function () {
 		fitStepOne();
 
 		searchRequestXhr = $.ajax({
-			url: sbRoot + '/add-shows/search-tvinfo-for-showname',
+			url: $.SickGear.Root + '/add-shows/search-tvinfo-for-showname',
 			data: {
 				'search_term': cleanseText(elNameToSearch.val(), !1),
 				'lang': elInfosrcLang.val(),
@@ -169,7 +169,7 @@ $(document).ready(function () {
 
 						srcState = [
 							null === item[result.SrcName] ? '' : item[result.SrcName],
-							!1 === item[result.isInDB] ? '' : '<span class="exists-db"><a href="' + sbRoot + item[result.isInDB] + '" target="_blank">already added</a></span>']
+							!1 === item[result.isInDB] ? '' : '<span class="exists-db"><a href="' + $.SickGear.Root + item[result.isInDB] + '" target="_blank">already added</a></span>']
 							.join(' - ').replace(/(^[\s-]+|[\s-]+$)/, '');
 
 						resultItem = '<div class="results-item' + ' ' + item[result.SrcSlug] + rowType + '" data-indb="' + (!1 === item[result.isInDB] ? '' : '1')
@@ -200,7 +200,7 @@ $(document).ready(function () {
 							+ (0 < item[result.Overview].length ? '<p class=\'add-shows-overview\'>' + item[result.Overview] + '</p>' : '')
 							+ '<span class=\'add-shows-cta\'>Click for details</span></div>'
 							+ '"'
-							+ ' href="' + anonURL + item[result.SrcUrl] + '"'
+							+ ' href="' + $.SickGear.anonURL + item[result.SrcUrl] + '"'
 							+ ' onclick="window.open(this.href, \'_blank\'); return !1;"'
 							+ '>' + (config.sortArticle ? displayShowName : displayShowName.replace(/^((?:A(?!\s+to)n?)|The)(\s)+(.*)/i, '$3$2<span class="article">($1)</span>')) + '</a>'
 							+ showstartdate
@@ -347,7 +347,7 @@ $(document).ready(function () {
 					config.resultsSortby = sortby +
 						($(this).find('option[value$="notop"]').hasClass(selClass) ? ' notop' : '') +
 						($(this).find('option[value$="nogroup"]').hasClass(selClass) ? ' nogroup' : '');
-					$.get(sbRoot + '/config/general/save-result-prefs', {ui_results_sortby: selectedSort});
+					$.get($.SickGear.Root + '/config/general/save-result-prefs', {ui_results_sortby: selectedSort});
 				});
 
 				updateSampleText();
@@ -527,7 +527,7 @@ $(document).ready(function () {
 
 		// if we have a show name then sanitize and use it for the dir name
 		if (showName.length) {
-			$.get(sbRoot + '/add-shows/generate-show-dir-name', {show_name: cleanseText(showName, !1)}, function (data) {
+			$.get($.SickGear.Root + '/add-shows/generate-show-dir-name', {show_name: cleanseText(showName, !1)}, function (data) {
 				$('#displayText').html(sample_text.replace('||', data));
 			});
 		// if not then it's unknown
@@ -606,7 +606,7 @@ $(document).ready(function () {
 		if ($('#anime').prop('checked')) {
 			$('#anigrouplists').show();
 			if (show_name) {
-				$.getJSON(sbRoot + '/home/fetch-releasegroups', {'show_name': cleanseText(show_name, !1)}, function (data) {
+				$.getJSON($.SickGear.Root + '/home/fetch-releasegroups', {'show_name': cleanseText(show_name, !1)}, function (data) {
 					if ('success' == data['result']) {
 						var groups = [];
 						$.each(data.groups, function (i, group) {

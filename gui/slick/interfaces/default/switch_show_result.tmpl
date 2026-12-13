@@ -8,7 +8,6 @@
 ##
 #set global $title = 'Show Switch Errors'
 #set global $header = 'Show Switch Errors'
-#set global $sbPath = '../..'
 #set global $topmenu = 'show'
 ##
 #import os.path
@@ -17,7 +16,7 @@
 <h4>Shows with changed episodes</h4>
 #for $show_obj, $show_data in $show_list.items()
     #if $hasattr($show_obj, 'tvid_prodid')
-	<div><a href="$sbRoot/home/view-show?tvid_prodid=$show_obj.tvid_prodid">$show_obj.name</a> - <a href="$sbRoot/home/get-switch-changed-episodes?tvid_prodid=$show_obj.tvid_prodid">($show_data.get('changed', 0) changed, $show_data.get('deleted', 0) deleted episodes)</a></div>
+	<div><a href="$sg_root/home/view-show?tvid_prodid=$show_obj.tvid_prodid">$show_obj.name</a> - <a href="$sg_root/home/get-switch-changed-episodes?tvid_prodid=$show_obj.tvid_prodid">($show_data.get('changed', 0) changed, $show_data.get('deleted', 0) deleted episodes)</a></div>
     #end if
 #end for
 

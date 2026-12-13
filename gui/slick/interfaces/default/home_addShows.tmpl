@@ -3,8 +3,6 @@
 ##
 #set global $title = 'Add Show'
 #set global $header = 'Add Show'
-#set global $sbPath = '../..'
-#set global $statpath = '../..'
 #set global $topmenu = 'home'
 ##
 #import os.path
@@ -17,7 +15,7 @@
 #end if
 
 	<div id="addShowPortal">
-		<a class="btn btn-large" href="$sbRoot/add-shows/find/">
+		<a class="btn btn-large" href="$sg_root/add-shows/find/">
 			<div class="button"><span style="font-size:32px"><i class="sgicon-addshow"></i></span></div>
 			<div class="buttontext">
 				<h3>Search</h3>
@@ -25,7 +23,7 @@
 			</div>
 		</a>
 
-		<a class="btn btn-large" href="$sbRoot/add-shows/trakt-default/">
+		<a class="btn btn-large" href="$sg_root/add-shows/trakt-default/">
 			<div class="button"><span style="font-size:32px"><i class="sgicon-trakt"></i></span></div>
 			<div class="buttontext">
 				<h3>Trakt cards</h3>
@@ -35,7 +33,7 @@
 
 		<div style="clear:both;font-size:2px">&nbsp;</div>
 
-		<a class="btn btn-large" href="$sbRoot/add-shows/import/">
+		<a class="btn btn-large" href="$sg_root/add-shows/import/">
 			<div class="button"><div class="icon-addexistingshow square-32"></div></div>
 			<div class="buttontext">
 				<h3>Import</h3>
@@ -43,7 +41,7 @@
 			</div>
 		</a>
 
-		<a class="btn btn-large" href="$sbRoot/add-shows/imdb-default/">
+		<a class="btn btn-large" href="$sg_root/add-shows/imdb-default/">
 			<div class="button"><span style="font-size:32px"><i class="sgicon-imdb"></i></span></div>
 			<div class="buttontext">
 				<h3>IMDb cards</h3>
@@ -54,7 +52,7 @@
 		<div style="clear:both;font-size:2px">&nbsp;</div>
 
 #if $sickgear.USE_ANIDB
-		<a class="btn btn-large" href="$sbRoot/add-shows/anime-default/">
+		<a class="btn btn-large" href="$sg_root/add-shows/anime-default/">
 			<div class="button"><div class="img-anime square-32"></div></div>
 			<div class="buttontext">
 				<h3>Anime cards</h3>
@@ -66,7 +64,7 @@
 			<div class="button"><div class="img-anime square-32"></div></div>
 			<div class="buttontext">
 				<h3>Anime cards</h3>
-				<p>to use, enable AniDB <a href="$sbRoot/config/anime/">here</a></p>
+				<p>to use, enable AniDB <a href="$sg_root/config/anime/">here</a></p>
 			</div>
 		</div>
 #end if

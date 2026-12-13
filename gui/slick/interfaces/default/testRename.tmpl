@@ -4,7 +4,6 @@
 ##
 #set global $title = 'Media Rename ' + $show_obj.name
 #set global $header = $show_obj.name
-#set global $sbPath = '..'
 #set global $topmenu = 'home'
 #set $css = $getVar('css', 'reg')
 #set $has_art = $getVar('has_art', None)
@@ -13,8 +12,8 @@
 #import os.path
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
 
-<script src="$sbRoot/js/testRename.js"></script>
-<script src="$sbRoot/js/livepanel.js?v=$sbPID"></script>
+<script src="$sg_root/js/testRename.js"></script>
+<script src="$sg_root/js/livepanel.js?v=$sg_pid"></script>
 #if $varExists('header')
 	<h1 class="header"><span class="grey-text">Media Rename&nbsp;</span>$header</h1>
 #else
@@ -25,7 +24,7 @@
 #if $has_art
 		<ul>
     #for $k, ($image, $rating) in enumerate($fanart)
-			<li class="#echo ' '.join((x for x in ({10:'group', 20:'fave', 30:'avoid'}.get($rating, ''), ('', 'background first-load')[$start_image == $k]) if x)) #" style="background-image:url($sbRoot/show-poster/?tvid_prodid=$show_obj.tvid_prodid&which=fanart_$image)"></li>
+			<li class="#echo ' '.join((x for x in ({10:'group', 20:'fave', 30:'avoid'}.get($rating, ''), ('', 'background first-load')[$start_image == $k]) if x)) #" style="background-image:url($sg_root/show-poster/?tvid_prodid=$show_obj.tvid_prodid&which=fanart_$image)"></li>
     #end for
 		</ul>
 #end if
@@ -58,7 +57,7 @@
 						<h3>$type sample:</h3>
 					</div>
 					<div class="example" style="margin-bottom:30px">
-						<span class="jumbo">$pattern</span>&nbsp;<a href="$sbRoot/config/media-process/#core-component-group2">edit pattern</a>
+						<span class="jumbo">$pattern</span>&nbsp;<a href="$sg_root/config/media-process/#core-component-group2">edit pattern</a>
 					</div>
 
 					<div>
@@ -118,12 +117,12 @@
 					</table>
 
 					<div style="clear:both;margin-top:20px">
-						<input type="submit" value="Rename Selected" class="btn btn-success"> <a href="$sbRoot/home/view-show?tvid_prodid=$show_obj.tvid_prodid" class="btn btn-danger">Cancel Rename</a>
+						<input type="submit" value="Rename Selected" class="btn btn-success"> <a href="$sg_root/home/view-show?tvid_prodid=$show_obj.tvid_prodid" class="btn btn-danger">Cancel Rename</a>
 					</div>
 				</div>
 			</div>
 		</div>
 	</div>
 
-	<input type="submit" value="Rename Selected" class="btn btn-success"> <a href="$sbRoot/home/view-show?tvid_prodid=$show_obj.tvid_prodid" class="btn btn-danger">Cancel Rename</a>
+	<input type="submit" value="Rename Selected" class="btn btn-success"> <a href="$sg_root/home/view-show?tvid_prodid=$show_obj.tvid_prodid" class="btn btn-danger">Cancel Rename</a>
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_bottom.tmpl')

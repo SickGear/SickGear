@@ -20,7 +20,7 @@ $(function(){
 			bestQualArray.push($(d).val());
 		});
 
-		$.get(sbRoot + '/config/general/save-add-show-defaults', {
+		$.get($.SickGear.Root + '/config/general/save-add-show-defaults', {
 			default_status: $('#statusSelect').val(),
 			any_qualities: anyQualArray.join(','),
 			// a preset has no upgrade qualities, its upgrade list is only a start point for Custom

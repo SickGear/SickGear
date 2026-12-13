@@ -422,7 +422,7 @@ $(document).ready(function(){
 		btn$.prop('disabled', !0);
 		list$.empty().append($('<p>').append(
 			$('<img width="16" height="16" style="margin-right:6px">').attr('src',
-				$.SickGear.Root + '/images/loading16' + themeSpinner + '.gif'),
+				$.SickGear.Root + '/images/loading16' + $.SickGear.themeSpinner + '.gif'),
 			document.createTextNode('Fetching indexers ...')));
 		$.getJSON($.SickGear.Root + '/config/providers/get-hydra-indexers', {provider_id: id, force: force ? 1 : 0},
 			function(data){

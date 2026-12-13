@@ -3,16 +3,14 @@
 ##
 #set global $header = "Recommended Shows"
 #set global $title = "Recommended Shows"
-#set global $sbPath = "../.."
-#set global $statpath = "../.."
 #set global $topmenu = "home"
 ##
 #include $os.path.join($sickgear.PROG_DIR, "gui/slick/interfaces/default/inc_top.tmpl")
 
-<script src="$sbRoot/js/formwizard.js?v=$sbPID"></script>
-<script src="$sbRoot/js/qualityChooser.js?v=$sbPID"></script>
-<script src="$sbRoot/js/recommendedShows.js?v=$sbPID"></script>
-<script src="$sbRoot/js/addShowOptions.js?v=$sbPID"></script>
+<script src="$sg_root/js/formwizard.js?v=$sg_pid"></script>
+<script src="$sg_root/js/qualityChooser.js?v=$sg_pid"></script>
+<script src="$sg_root/js/recommendedShows.js?v=$sg_pid"></script>
+<script src="$sg_root/js/addShowOptions.js?v=$sg_pid"></script>
 
 #if $varExists('header')
 <h1 class="header">$header</h1>
@@ -20,14 +18,14 @@
 <h1 class="title">$title</h1>
 #end if
 
-<image class="preload-image" style="position:absolute;top:-999px" src="$sbRoot/images/loading32<%= '-dark' if (sickgear.THEME_NAME or '').startswith('dark') else '' %>.gif" width="32" height="32" border="0">
+<image class="preload-image" style="position:absolute;top:-999px" src="$sg_root/images/loading32<%= '-dark' if (sickgear.THEME_NAME or '').startswith('dark') else '' %>.gif" width="32" height="32" border="0">
 
 <div id="newShowPortal">
 
 	<div id="displayText"></div>
 	<br>
 
-	<form id="addShowForm" method="post" action="$sbRoot/add-shows/addRecommendedShow" accept-charset="utf-8">
+	<form id="addShowForm" method="post" action="$sg_root/add-shows/addRecommendedShow" accept-charset="utf-8">
 		$xsrf_form_html
 
 		<fieldset class="sectionwrap step-one">
@@ -64,7 +62,7 @@
 <input class="btn" type="button" id="addShowButton" value="Add Show" disabled="disabled">
 </div>
 
-<script src="$sbRoot/js/rootDirs.js?v=$sbPID"></script>
+<script src="$sg_root/js/rootDirs.js?v=$sg_pid"></script>
 
 </div>
 

@@ -9,11 +9,9 @@
 ##
 #set global $title = 'Home'
 #set global $header = 'Show List'
-#set global $sbPath = '..'
 #set global $topmenu = 'home'
 #set global $page_body_attr = 'show-list'
 #set fuzzydate = 'airdate'
-#set sg_root = $getVar('sbRoot', WEB_ROOT)
 ##
 #import os.path
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_top.tmpl')
@@ -33,7 +31,7 @@
 	</script>
 
 	<style>
-#set theme_suffix = ('', '-dark')[($getVar('sbThemeName', THEME_NAME) or '').startswith('dark')]
+#set theme_suffix = ('', '-dark')[($getVar('sg_theme_name', THEME_NAME) or '').startswith('dark')]
 		.bfr{position:absolute;left:-999px;top:-999px}.bfr img{width:16px;height:16px}.spinner{display:inline-block;width:16px;height:16px;background:url(${sg_root}/images/loading16${theme_suffix}.gif) no-repeat 0 0}
 	</style>
 	<div class="bfr"><img src="$sg_root/images/loading16${theme_suffix}.gif"></div>
@@ -499,7 +497,7 @@
 #end for
 ##
 
-<script src="$sg_root/js/lazyload/lazyload.min.js?v=$sbPID"></script>
-<script src="$sg_root/js/inc_bottom.js?v=$sbPID"></script>
-<script src="$sg_root/js/home.js?v=$sbPID"></script>
+<script src="$sg_root/js/lazyload/lazyload.min.js?v=$sg_pid"></script>
+<script src="$sg_root/js/inc_bottom.js?v=$sg_pid"></script>
+<script src="$sg_root/js/home.js?v=$sg_pid"></script>
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_bottom.tmpl')

@@ -2,7 +2,6 @@
 ##
 #set global $title = 'Snatch Cache'
 #set global $header = 'Snatch Cache'
-#set global $sbPath = '..'
 #set global $topmenu = 'cache'
 #set global $page_body_attr = 'cache'
 ##
@@ -13,9 +12,9 @@
 #from sickgear.sgdatetime import SGDatetime
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
 
-<script src="$sbRoot/js/lib/select2.full.min.js"></script>
-<link href="$sbRoot/css/lib/select2.css" rel="stylesheet">
-<script src="$sbRoot/js/cachePage.js?v=$sbPID"></script>
+<script src="$sg_root/js/lib/select2.full.min.js"></script>
+<link href="$sg_root/css/lib/select2.css" rel="stylesheet">
+<script src="$sg_root/js/cachePage.js?v=$sg_pid"></script>
 #set $now = int(time.time())
 
 #if $varExists('header')
@@ -59,7 +58,7 @@
 		#set $prov_off = $prov_info[2]
 			<button type="button" class="cache-provider#if $prov_off# cache-provider-off#end if#" aria-pressed="false" data-prov="$cur_p['provider']" data-pid="$cur_p['provider']" data-name="$prov_name" data-hint="show only $prov_name#if $prov_off#, turned off, recent search does not use its releases#end if#, newest release $SGDatetime.sbfdatetime($SGDatetime.fromtimestamp($cur_p['newest'] or 0)), oldest $SGDatetime.sbfdatetime($SGDatetime.fromtimestamp($cur_p['oldest'] or 0))">
 		#if $prov_info[1]
-				<img src="$sbRoot/images/providers/$prov_info[1]" width="16" height="16" alt="">
+				<img src="$sg_root/images/providers/$prov_info[1]" width="16" height="16" alt="">
 		#end if
 				$prov_name#if $prov_off# <span class="cache-off">off</span>#end if# <b class="cache-n" data-all="$cur_p['n']">#echo '{:,}'.format($cur_p['n'])#</b><span class="cache-pass"></span><span class="cache-newest">, newest $cache_age($now - try_int($cur_p['newest']))</span>
 			</button>
