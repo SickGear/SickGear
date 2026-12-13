@@ -12,6 +12,7 @@
 * Update packaging 26.2 (84a87ee) to 26.4 (19a13d0)
 * Update plotly.js 1.34.0 (dc73a48) to 1.58.5 (23fb7fa) basic bundle
 * Update select2 4.1.0-rc.0 (9ce61fd) to 4.2.0 (7c570de)
+* Update soupsieve 4.1.4 (e08608f) to 4.1.5 (61e5ed7)
 * Update tablesorter 2.28.5 (88d3e00) to 2.32.0 (1423f54)
 * Update Tornado Web Server 6.6.1 (fb0e3df) to 6.6.2 (c8cac7e)
 * Update vanilla-lazyload 3.0.0 (d7c1a3c) to 8.17.0 (9f4a1a0)
