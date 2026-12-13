@@ -559,9 +559,10 @@ def param(visible=True, rid=None, cache_person=None, cache_char=None, person=Non
                 #end if
 ## one off variable migration, on next version apply... (s/$getVar('display_seasons', [])/[]/),
 <table class="sickbeardTable#echo '%s%s%s' % (('', ' season-min')[$season in $getVar('season_min', $getVar('display_seasons', []))], ('', ' latest-season')[$latest_season == $season], ('', ' open')[$season in $getVar('other_seasons', [])])#">
+#set $season_cols = 7 + int(bool($scene or $scene_anime)) + int(bool($sg_var('USE_SUBTITLES') and $show_obj.subtitles))
 	<thead>
 		<tr>
-			<th class="row-seasonheader" colspan="13">
+			<th class="row-seasonheader" colspan="$season_cols">
 				#if None is $has_art#<span class="red-text pull-right">Restart SickGear to reveal new options here</span>
 				#elif not (1 == $lowest_season and 1 == $latest_season and $latest_season >= $highest_season)#<button id="showseason-$season" type="button" class="btn btn-default pull-right"><span class="onshow">Show $human_season.lower()<i class="sgicon-arrowdown"></i></span><span class="onhide">Hide $human_season.lower()<i class="sgicon-arrowup"></i></span></button>
 				<button type="button" class="btn btn-default pull-right allseasons"><span class="onshow">Show all</span><span class="onhide">Hide most</span><i class="icon-glyph"></i></button>
