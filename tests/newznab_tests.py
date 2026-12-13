@@ -785,6 +785,8 @@ class FakeProviderTests(test.SickbeardTestDBCase):
         self.assertIn('one page for Good, Slow,', notes[0])
         self.assertEqual({'Slow': dt(2026, 12, 7, 4, 29), 'Good': dt(2026, 12, 7, 9, 30)},
                          {k: v.replace(tzinfo=None) for k, v in hydra.hydra_read_dates().items()})
+        # the date of the recent search is the newest release of all indexers, as for other providers
+        self.assertEqual(dt(2026, 12, 7, 9, 30), hydra.last_recent_search.replace(tzinfo=None))
         # each indexer is back to its own date on the page at offset 200, the Slow dates do not stop it sooner
         hydra.hydra_read_dates_save({'Slow': dt(2026, 12, 7, 4, 0), 'Good': dt(2026, 12, 7, 9, 0)})
         self.assertEqual([], search(hydra))

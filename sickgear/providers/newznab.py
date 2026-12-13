@@ -1420,6 +1420,8 @@ class NewznabProvider(generic.NZBProvider):
                                    f' release date kept from an earlier search; from the next search on, each indexer'
                                    f' is read back to its newest release of the search before')
                     self.hydra_read_dates_save(hydra_newest)
+                    # the newest release of all indexers is the date of this recent search, e.g. for the history page
+                    first_date = max(hydra_newest.values())
 
                 if 'Cache' == mode and first_date:
                     if self.last_recent_search and last_date and self.last_recent_search < last_date \
