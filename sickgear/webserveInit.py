@@ -203,6 +203,7 @@ class WebServer(threading.Thread):
             (rf"{self.options['web_root']}/home/is-alive(/?.*)", webserve.IsAliveHandler),
             (rf"{self.options['web_root']}/imagecache(/?.*)", webserve.CachedImages),
             (rf"{self.options['web_root']}/cache(/?.*)", webserve.Cache),
+            (rf"{self.options['web_root']}/csp-report/?", webserve.CspReportHandler),
             (rf"{self.options['web_root']}(/?update-watched-state-kodi/?)", webserve.NoXSRFHandler),
             (rf"{self.options['web_root']}(/?update-watched-state-kodi-legacy/?)", webserve.NoXSRFHandler,
              {'legacy': True}),

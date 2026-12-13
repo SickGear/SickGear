@@ -480,6 +480,10 @@ class BaseHandler(RouteHandler):
         self.set_header('X-Robots-Tag', 'noindex, nofollow, noarchive, nocache, noodp, noydir, noimageindex, nosnippet')
         if sickgear.SEND_SECURITY_HEADERS:
             self.set_header('X-Frame-Options', 'SAMEORIGIN')
+            # report only: nothing is blocked, the browser reports each inline script and handler a policy of script
+            # files from SickGear alone would stop, to list what is to move before such a policy is enforced
+            self.set_header('Content-Security-Policy-Report-Only',
+                            f"script-src 'self' 'report-sample'; report-uri {sickgear.WEB_ROOT}/csp-report")
 
     def redirect(self, url, permanent=False, status=None):
         if not url.startswith(sickgear.WEB_ROOT):
@@ -969,6 +973,42 @@ class RepoHandler(BaseStaticFileHandler):
         zip_data = bfr.getvalue()
         bfr.close()
         return zip_data
+
+
+class CspReportHandler(BaseHandler):
+    """
+    the reports a browser sends for the Content-Security-Policy-Report-Only header; each place a policy would stop
+    is logged once, by page, rule, blocked source, and script file and line
+    """
+    seen = set()
+    max_seen = 500
+
+    def check_xsrf_cookie(self):
+        # a browser sends a report with no form token
+        pass
+
+    @authenticated
+    def post(self, *args, **kwargs):
+        self.set_status(204)
+        if 16384 < len(self.request.body or b'') or self.max_seen <= len(self.seen):
+            return
+        try:
+            report = json_loads(self.request.body).get('csp-report') or {}
+        except (BaseException, Exception):
+            return
+        page = urlparse(str(report.get('document-uri') or '')).path
+        rule = str(report.get('effective-directive') or report.get('violated-directive') or '')[:40]
+        blocked = str(report.get('blocked-uri') or '')
+        blocked = blocked if blocked in ('inline', 'eval', 'self', '') else urlparse(blocked).path or blocked[:80]
+        source = urlparse(str(report.get('source-file') or '')).path
+        line = helpers.try_int(report.get('line-number'), 0)
+        key = (page, rule, blocked, source, line)
+        if key in self.seen:
+            return
+        self.seen.add(key)
+        sample = re.sub(r'\s+', ' ', str(report.get('script-sample') or ''))[:60]
+        logger.debug(f'Content-Security-Policy would stop {rule} {blocked} on {page},'
+                     f' at {source or "the page"}:{line}{sample and " [%s]" % sample or ""}')
 
 
 class NoXSRFHandler(RouteHandler):
