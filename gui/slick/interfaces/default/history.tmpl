@@ -573,7 +573,7 @@
     #end for
 		</div>
 
-#if $sickgear.USE_NZBS
+#if $sickgear.USE_NZBS or $sickgear.USE_TORRENTS
 <style>
 	table.last_rls th{padding-right:20px}
 	table.last_rls td{vertical-align:middle;line-height:1.1em}
@@ -593,23 +593,23 @@
 			</thead>
     #set global $row = 0
 			<tbody>
-    #for $cur_provider in $sorted($sickgear.newznab_providers, key=lambda x: x.last_recent_search or SGDatetime(2000,1,1), reverse=True)
+    #for ($cur_provider, $cur_rls) in $provider_activity
         #set $last_rls_date = '-'
         #set $last_rls_age = None
         #set $last_rls_age_str = '-'
-        #if $cur_provider.last_recent_search
-            #set $last_rls_date = $SGDatetime.sbfdatetime($cur_provider.last_recent_search)
-            #set $last_rls_timedelta = ($SGDatetime.now() - $cur_provider.last_recent_search)
+        #if $cur_rls
+            #set $last_rls_date = $SGDatetime.sbfdatetime($cur_rls)
+            #set $last_rls_timedelta = ($SGDatetime.now() - $cur_rls)
             #set $last_rls_age = $last_rls_timedelta.days
             #set $last_rls_age_str = '%s days ago' % $last_rls_age
-            #set $tmp = $humanize.naturalday($cur_provider.last_recent_search, format='')
+            #set $tmp = $humanize.naturalday($cur_rls, format='')
             #if $tmp
                 #set $last_rls_age_str = $humanize.naturaltime($last_rls_timedelta)
                 #if 'yesterday' == $tmp
                     #set $is_now_night = 6 > $SGDatetime.now().hour
-                    #set $is_last_evening = 18 <= $cur_provider.last_recent_search.hour
+                    #set $is_last_evening = 18 <= $cur_rls.hour
                     #if not ($is_now_night and $is_last_evening)
-                        #set $last_rls_age_str = $humanize.naturalday($cur_provider.last_recent_search)
+                        #set $last_rls_age_str = $humanize.naturalday($cur_rls)
                     #end if
                 #end if
             #end if
@@ -635,6 +635,10 @@
                             #set $status_text = 'not normal'
                         #end if
                     #end if
+                #elif $sickgear.GenericProvider.TORRENT == $cur_provider.providerType
+                    ## a torrent feed that has given no release since the start, e.g. a site whose search is gone
+                    #set $status_class = 'contrast-text blue-bg'
+                    #set $status_text = 'no feed yet'
                 #end if
             #end if
         #end if

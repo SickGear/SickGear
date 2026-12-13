@@ -164,5 +164,25 @@ class TorrentSizeTest(unittest.TestCase):
         self.assertEqual((99, None), get(None, {'title': 't', 'size': 99}))
 
 
+class FeedTopTest(test.SickbeardTestDBCase):
+    """ the time a provider feed last had a new release at its top, kept over a restart """
+
+    def test_new_top_only(self):
+        cache = tvcache.TVCache(types.SimpleNamespace(get_id=lambda: 'tp'))
+        with mock.patch.object(tvcache.SGDatetime, 'timestamp_near', return_value=1000):
+            cache.note_feed_top('Show.S01E01.720p-GRP')
+        self.assertEqual(1000, int(tvcache.TVCache.feed_times()['tp'].timestamp()))
+        # the same release at the top, a feed down or stuck, keeps the time and so grows its age
+        with mock.patch.object(tvcache.SGDatetime, 'timestamp_near', return_value=2000):
+            cache.note_feed_top('Show.S01E01.720p-GRP')
+        self.assertEqual(1000, int(tvcache.TVCache.feed_times()['tp'].timestamp()))
+        # a new release at the top, read back by a new cache object as after a restart
+        with mock.patch.object(tvcache.SGDatetime, 'timestamp_near', return_value=3000):
+            tvcache.TVCache(types.SimpleNamespace(get_id=lambda: 'tp')).note_feed_top('Show.S01E02.720p-GRP')
+        self.assertEqual(3000, int(tvcache.TVCache.feed_times()['tp'].timestamp()))
+        # the fingerprint row is not a provider
+        self.assertEqual(['tp'], list(tvcache.TVCache.feed_times()))
+
+
 if '__main__' == __name__:
     unittest.main()
