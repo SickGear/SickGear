@@ -132,85 +132,14 @@
 #if 'list' == $layout
 <!-- start list view //-->
 
-<script>
-<!--
-#raw
-	$.tablesorter.addParser({
-		id: 'loadingNames',
-		is: function(s) {
-			return false
-		},
-		format: function(s) {
-			if(0 == s.indexOf('Loading...'))
-				return s.replace('Loading...', '000')
-			return (s || '')
-		},
-		type: 'text'
-	});
-	$.tablesorter.addParser({
-		id: 'quality',
-		is: function(s) {
-			return false
-		},
-		format: function(s) {
-			return s.replace('hd1080p', 5).replace('hd720p', 4).replace('hd', 3).replace('sd', 2).replace('any', 1).replace('best', 0).replace('custom', 7)
-		},
-		type: 'numeric'
-	});
-	$.tablesorter.addParser({
-		id: 'cDate',
-		is: function(s) {
-			return false
-		},
-		format: function(s) {
-			return s
-		},
-		type: 'numeric'
-	});
-
-	$(document).ready(function(){
-#end raw
-		var sortList = [[$table_sort_header_codes[$sort], 0]];
-#raw
-		$('#showListTable:has(tbody tr)').tablesorter({
-			widgets: ['stickyHeaders'],
-			sortList: sortList,
-			textExtraction: {
-				0: function(node) {return $(node).find('span').text().toLowerCase() || ''},
-				1: function(node) {return $(node).find('a').attr('data-name') || ''},
-				4: function(node) {return $(node).find('span').attr('data-network') || ''},
-				5: function(node) {return $(node).find('span').text().toLowerCase() || ''}
-			},
-			headers: {
-				0: {sorter: 'cDate'},
-				1: {sorter: 'loadingNames'},
-				2: {sorter: false},
-				3: {sorter: false},
-				4: {sorter: 'loadingNames'},
-				5: {sorter: 'quality'},
-				6: {sorter: false},
-				7: {sorter: false},
-				8: {sorter: false}
-			}
-		});
-
-		$(document).ajaxEpSearch();
-#end raw
-
-    #set $fuzzydate = 'airdate'
-    #if $sg_var('FUZZY_DATING')
-		fuzzyMoment({
-			containerClass: '.${fuzzydate}',
-			dateHasTime: !0,
-			dateFormat: '$sg_str('DATE_PRESET', '%x')',
-			timeFormat: '$sg_str('TIME_PRESET', '%I:%M %p')',
-			trimZero: #echo ('!1', '!0')[$sg_var('TRIM_ZERO')]#
-		});
-    #end if
-
-	});
-//-->
-</script>
+#set $fuzzydate = 'airdate'
+#set $schedule_fuzzy = None
+#if $sg_var('FUZZY_DATING')
+    #set $schedule_fuzzy = {'containerClass': '.' + $fuzzydate, 'dateHasTime': True, 'dateFormat': $sg_str('DATE_PRESET', '%x'), 'timeFormat': $sg_str('TIME_PRESET', '%I:%M %p'), 'trimZero': bool($sg_var('TRIM_ZERO'))}
+#end if
+<script type="application/json">$sg_json({'sg': {'scheduleSortColumn': $table_sort_header_codes[$sort], 'scheduleFuzzy': $schedule_fuzzy}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/episodeViewList.js?v=$sg_pid"></script>
 
     #set $show_div = 'listing-default'
 
@@ -328,36 +257,14 @@
 #else if $layout in ['banner', 'poster']
 <!-- start non list view //-->
 
-<script>
-<!--
-#raw
-	$(document).ready(function(){
-		$(document).ajaxEpSearch();
-		$('.ep_summary').hide();
-		$('.ep_summaryTrigger').click(function() {
-			$(this).next('.ep_summary').slideToggle('normal', function() {
-				$(this).prev('.ep_summaryTrigger').attr('src', function(i, src) {
-					return $(this).next('.ep_summary').is(':visible') ? src.replace('plus','minus') : src.replace('minus','plus')
-				});
-			});
-		});
-#end raw
-
-    #set $fuzzydate = 'airdate'
-    #if $sg_var('FUZZY_DATING')
-		fuzzyMoment({
-			dtInline: !0,
-			dtGlue: ' at ',
-			containerClass: '.${fuzzydate}',
-			dateHasTime: !0,
-			dateFormat: '$sg_str('DATE_PRESET', '%x')',
-			timeFormat: '$sg_str('TIME_PRESET', '%I:%M %p')',
-			trimZero: #echo ('!1', '!0')[$sg_var('TRIM_ZERO')]#
-		});
-    #end if
-	});
-//-->
-</script>
+#set $fuzzydate = 'airdate'
+#set $schedule_fuzzy = None
+#if $sg_var('FUZZY_DATING')
+    #set $schedule_fuzzy = {'dtInline': True, 'dtGlue': ' at ', 'containerClass': '.' + $fuzzydate, 'dateHasTime': True, 'dateFormat': $sg_str('DATE_PRESET', '%x'), 'timeFormat': $sg_str('TIME_PRESET', '%I:%M %p'), 'trimZero': bool($sg_var('TRIM_ZERO'))}
+#end if
+<script type="application/json">$sg_json({'sg': {'scheduleFuzzy': $schedule_fuzzy}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/episodeViewBanner.js?v=$sg_pid"></script>
 
     #set $cur_segment = None
     #set $too_late_header = False
