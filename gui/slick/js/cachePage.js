@@ -1,6 +1,7 @@
 /** the cache page: its table sort, filter and stripes, provider buttons, tips, keys, and the copy of a whole link */
 $(document).ready(function()
 {
+	if (!$('#cacheTable').length) return; // an empty cache has no table, so nothing to sort or filter
 	var table$ = $('#cacheTable'), provs$ = $('.cache-provider'), said$ = $('.cache-said'), narrow = [],
 		sgRoot = $.SickGear.Root, loaded = {}, open = {}, allOpen = !1, total = null, totalAll = null, query = '', next = {}, timer, heads = [],
 		// the tabs, each a part of the cache; the rows of the first view, each names the tabs it is in, in data-cat
