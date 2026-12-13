@@ -37,6 +37,8 @@ class ThePirateBayProvider(generic.TorrentProvider):
                          'search': '%(home)s%(vars)s', 'search2': '%(home)s%(vars)s'}
         # its own attribute, a failed check of the home page empties self.urls
         self.url_apibay = 'https://apibay.org/q.php?q=%s'
+        # the recent torrents of the site, newest first, 50 a page, as its search by category gives none since 2026-12
+        self.url_apibay_recent = ['https://apibay.org/precompiled/data_top100_recent%s.json' % _p for _p in ('', '_1')]
 
         self.proper_search_terms = None
 
@@ -85,9 +87,11 @@ class ThePirateBayProvider(generic.TorrentProvider):
                     search_url = self.url_apibay % search_string
                     pages = [self.get_url(search_url, parse_json=True)]
                 else:
-                    urls = [self.url_apibay % 'category:%s' % cur_cat for cur_cat in (205, 208)]
+                    urls = self.url_apibay_recent
                     search_url = ', '.join(urls)
-                    pages = [self.get_url(cur_url, parse_json=True) for cur_url in urls]
+                    # the tv and hd tv categories of the recent torrents of all categories
+                    pages = [[_i for _i in self.get_url(cur_url, parse_json=True) or []
+                              if str(_i.get('category')) in ('205', '208')] for cur_url in urls]
 
                 seen_not_found = False
                 if any(pages):
@@ -121,6 +125,7 @@ class ThePirateBayProvider(generic.TorrentProvider):
                 home = self.urls.get('config_provider_home_uri')
                 html = home and self.get_url(home)
                 if self.should_skip() or not html:
+                    'Cache' == mode and logger.log(f'No recent releases from {self.name}, its api and site gave none')
                     return results
 
                 body = re.sub(r'(?sim).*?(<body.*?)<foot.*', r'\1</body>', html)
