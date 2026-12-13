@@ -74,6 +74,18 @@ class CspReportTest(unittest.TestCase):
         self.assertEqual(1, len(self.logged))
 
 
+class CspPolicyTest(unittest.TestCase):
+    """ the policy of the pages, scripts from SickGear only, and another address only where a page asks one """
+
+    def test_policy(self):
+        policy = webserve.csp_policy()
+        for cur_part in ("default-src 'self'", "script-src 'self' 'report-sample'", "object-src 'none'",
+                         "connect-src 'self';", 'report-uri '):
+            self.assertIn(cur_part, policy)
+        self.assertNotIn("'unsafe-eval'", policy)
+        self.assertIn("connect-src 'self' https://host:8082;", webserve.csp_policy('https://host:8082'))
+
+
 if '__main__' == __name__:
     print('==================')
     print('STARTING - CSP REPORT TESTS')

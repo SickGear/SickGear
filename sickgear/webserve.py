@@ -476,6 +476,23 @@ class RouteHandler(RequestHandler):
         return t.respond()
 
 
+# report only: nothing is blocked, the browser reports what the policy would stop, so a page that needs another source
+# shows before the policy is enforced
+CSP_HEADER = 'Content-Security-Policy-Report-Only'
+
+
+def csp_policy(connect=''):
+    # type: (AnyStr) -> AnyStr
+    """
+    :param connect: another address a page may ask, e.g. the address the restart page follows SickGear to
+    :return: the Content-Security-Policy of the pages
+    """
+    return '; '.join([
+        "default-src 'self'", "script-src 'self' 'report-sample'", "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data:", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'self'", "form-action 'self'",
+        f"connect-src 'self'{connect and ' ' + connect}", f'report-uri {sickgear.WEB_ROOT}/csp-report'])
+
+
 class BaseHandler(RouteHandler):
 
     def set_default_headers(self):
@@ -483,10 +500,7 @@ class BaseHandler(RouteHandler):
         self.set_header('X-Robots-Tag', 'noindex, nofollow, noarchive, nocache, noodp, noydir, noimageindex, nosnippet')
         if sickgear.SEND_SECURITY_HEADERS:
             self.set_header('X-Frame-Options', 'SAMEORIGIN')
-            # report only: nothing is blocked, the browser reports each inline script and handler a policy of script
-            # files from SickGear alone would stop, to list what is to move before such a policy is enforced
-            self.set_header('Content-Security-Policy-Report-Only',
-                            f"script-src 'self' 'report-sample'; report-uri {sickgear.WEB_ROOT}/csp-report")
+            self.set_header(CSP_HEADER, csp_policy())
 
     def redirect(self, url, permanent=False, status=None):
         if not url.startswith(sickgear.WEB_ROOT):
@@ -2549,6 +2563,10 @@ class Home(MainHandler):
             t.sg_listen_port = ''
         # the page follows SickGear to the port it starts on, a port given at the command line is kept by a restart
         t.sg_http_port = self.next_web_port()
+        # the page asks the address SickGear starts on, which differs after a change of port or https
+        if sickgear.SEND_SECURITY_HEADERS:
+            self.set_header(CSP_HEADER, csp_policy('http%s://%s:%s' % (
+                ('', 's')[bool(sickgear.ENABLE_HTTPS)], t.sg_host, t.sg_http_port)))
 
         sickgear.restart(soft=False, update_pkg=bool(helpers.try_int(update_pkg)))
 
