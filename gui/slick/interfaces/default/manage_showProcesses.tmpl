@@ -4,13 +4,12 @@
 ##
 #set global $title = 'Show Tasks'
 #set global $header = 'Show Tasks'
-#set global $sbPath = '..'
 #set global $topmenu = 'manage'
 ##
 #import os.path
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
 
-<script src="$sbRoot/js/manageShowProcesses.js?v=$sbPID" xmlns="http://www.w3.org/1999/html"></script>
+<script src="$sg_root/js/manageShowProcesses.js?v=$sg_pid" xmlns="http://www.w3.org/1999/html"></script>
 <div id="content800">
 #if $varExists('header')
 	<h1 class="header">$header</h1>
@@ -33,7 +32,7 @@
 
 	<div class="section">
 		<h3>Daily show update:</h3>
-		<a id="showupdatebutton" class="btn right-6px#if $show_update_running# disabled#end if#" href="$sbRoot/manage/show-tasks/force-show-update"><i class="sgicon-play"></i> Force</a>
+		<a id="showupdatebutton" class="btn right-6px#if $show_update_running# disabled#end if#" href="$sg_root/manage/show-tasks/force-show-update"><i class="sgicon-play"></i> Force</a>
 #if not $show_update_running#Not in progress (Next run: $SGDatetime.sbftime($next_run))#else#Currently running#end if#
 	</div>
 
@@ -58,7 +57,7 @@
     #for $cur_show in $not_found_shows:
 				<tr class="#echo ('odd', 'even')[$row % 2]##set $row+=1#">
 					<td class="text-left">
-						<span style="padding-right:5px" class="logger item snf"><i class="sgicon-warning"></i></span><a class="whitelink" href="$sbRoot/home/edit-show?tvid_prodid=$cur_show['tvid_prodid']&tvsrc=0&srcid=$cur_show['prodid']#core-component-group3">$cur_show['show_name']</a>
+						<span style="padding-right:5px" class="logger item snf"><i class="sgicon-warning"></i></span><a class="whitelink" href="$sg_root/home/edit-show?tvid_prodid=$cur_show['tvid_prodid']&tvsrc=0&srcid=$cur_show['prodid']#core-component-group3">$cur_show['show_name']</a>
 					</td>
 					<td class="text-center">$cur_show['last_success']</td>
 					<td><input class="nowarnicon" type="checkbox" #if $cur_show['ignore_warning'] then 'checked="checked"' else ''# data-tvid-prodid="$cur_show['tvid_prodid']"></td>
@@ -93,7 +92,7 @@
     #for $cur_show in $defunct_indexer:
 				<tr class="#echo ('odd', 'even')[$row % 2]##set $row+=1#">
 					<td class="text-left">
-						<a class="whitelink" href="$sbRoot/home/view-show?tvid_prodid=$cur_show['tvid_prodid']">$cur_show['show_name']</a>
+						<a class="whitelink" href="$sg_root/home/view-show?tvid_prodid=$cur_show['tvid_prodid']">$cur_show['show_name']</a>
 					</td>
 				</tr>
     #end for
@@ -163,7 +162,7 @@
         #end if
 					<tr class="#echo ('odd', 'even')[$row % 2]##set $row+=1#">
 						<td class="text-left">
-							<a class="whitelink" href="$sbRoot/home/view-show?tvid_prodid=$cur_show['tvid_prodid']">$show_name</a>
+							<a class="whitelink" href="$sg_root/home/view-show?tvid_prodid=$cur_show['tvid_prodid']">$show_name</a>
 						</td>
 						<td class="text-center">#if $cur_show['scheduled_update']#Scheduled, #end if#$cur_show['update_type']<input type="button" class="btn left-6px" id="remove-btn-$cur_show['uid']" value="Remove" data-uid="$cur_show['uid']"></td>
 					</tr>
@@ -193,7 +192,7 @@
     #for $cur_show in $queue_length['refresh']:
 					<tr class="#echo ('odd', 'even')[$row % 2]##set $row+=1#">
 						<td class="text-left">
-							<a class="whitelink" href="$sbRoot/home/view-show?tvid_prodid=$cur_show['tvid_prodid']">$cur_show['name']</a>
+							<a class="whitelink" href="$sg_root/home/view-show?tvid_prodid=$cur_show['tvid_prodid']">$cur_show['name']</a>
 						</td>
 						<td class="text-center">#if $cur_show['scheduled_update']#Scheduled#end if#<input type="button" class="btn left-6px" id="remove-btn-$cur_show['uid']" value="Remove" data-uid="$cur_show['uid']"></td>
 					</tr>
@@ -223,7 +222,7 @@
     #for $cur_show in $queue_length['switch']:
 					<tr class="#echo ('odd', 'even')[$row % 2]##set $row+=1#">
 						<td class="text-left">
-							<a class="whitelink" href="$sbRoot/home/view-show?tvid_prodid=$cur_show['tvid_prodid']">$cur_show['name']</a>
+							<a class="whitelink" href="$sg_root/home/view-show?tvid_prodid=$cur_show['tvid_prodid']">$cur_show['name']</a>
 						</td>
 						<td class="text-center"><span>$sickgear.TVInfoAPI($cur_show['new_tvid']).name</span><input type="button" class="btn left-6px" id="remove-btn-$cur_show['uid']" value="Remove" data-uid="$cur_show['uid']"></td>
 					</tr>
@@ -254,7 +253,7 @@
 					<tr class="#echo ('odd', 'even')[$row % 2]##set $row+=1#">
 						<td class="text-left">
         #if $cur_show['show_obj']
-							<a class="whitelink" href="$sbRoot/home/view-show?tvid_prodid=$cur_show['show_obj'].tvid_prodid">$cur_show['show_obj'].name</a>
+							<a class="whitelink" href="$sg_root/home/view-show?tvid_prodid=$cur_show['show_obj'].tvid_prodid">$cur_show['show_obj'].name</a>
         #else
 ##							<span>Unknown Show: $cur_show['old_tvid']:$cur_show['old_prodid']</span>
 							<span>Unknown</span>
@@ -291,7 +290,7 @@
     #for $cur_show in $people_queue['main_cast']:
 					<tr class="#echo ('odd', 'even')[$row % 2]##set $row+=1#">
 						<td class="text-left">
-							<a class="whitelink" href="$sbRoot/home/view-show?tvid_prodid=$cur_show['tvid_prodid']">$cur_show['name']</a>
+							<a class="whitelink" href="$sg_root/home/view-show?tvid_prodid=$cur_show['tvid_prodid']">$cur_show['name']</a>
 						</td>
 						<td class="text-center">Main Cast<input type="button" class="btn left-6px" id="remove-people-btn-$cur_show['uid']" value="Remove" data-uid="$cur_show['uid']"></td>
 					</tr>
@@ -321,7 +320,7 @@
     #for $cur_show in $queue_length['rename']:
 					<tr class="#echo ('odd', 'even')[$row % 2]##set $row+=1#">
 						<td class="text-left">
-							<a class="whitelink" href="$sbRoot/home/view-show?tvid_prodid=$cur_show['tvid_prodid']">$cur_show['name']</a>
+							<a class="whitelink" href="$sg_root/home/view-show?tvid_prodid=$cur_show['tvid_prodid']">$cur_show['name']</a>
 						</td>
 						<td class="text-center">#if $cur_show['scheduled_update']#Scheduled#end if#<input type="button" class="btn left-6px" id="remove-btn-$cur_show['uid']" value="Remove" data-uid="$cur_show['uid']"></td>
 					</tr>
@@ -352,7 +351,7 @@
         #for $cur_show in $queue_length['subtitle']:
 					<tr class="#echo ('odd', 'even')[$row % 2]##set $row+=1#">
 						<td class="text-left">
-							<a class="whitelink" href="$sbRoot/home/view-show?tvid_prodid=$cur_show['tvid_prodid']">$cur_show['name']</a>
+							<a class="whitelink" href="$sg_root/home/view-show?tvid_prodid=$cur_show['tvid_prodid']">$cur_show['name']</a>
 						</td>
 						<td class="text-center">#if $cur_show['scheduled_update']#Scheduled#end if#<input type="button" class="btn left-6px" id="remove-btn-$cur_show['uid']" value="Remove" data-uid="$cur_show['uid']"></td>
 					</tr>

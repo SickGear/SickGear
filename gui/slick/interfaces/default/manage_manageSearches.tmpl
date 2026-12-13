@@ -3,16 +3,14 @@
 ##
 #set global $title = 'Search Tasks'
 #set global $header = 'Search Tasks'
-#set global $sbPath = '..'
 #set global $topmenu = 'manage'
 #set $dev_mode = os.environ.get('SG_DEV_MODE')
 ##
 #import os.path
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
 
-<input type="hidden" id="sbRoot" value="$sbRoot">
-<script src="$sbRoot/js/plotTooltip.js?v=$sbPID"></script>
-<script src="$sbRoot/js/manageSearches.js?v=$sbPID"></script>
+<script src="$sg_root/js/plotTooltip.js?v=$sg_pid"></script>
+<script src="$sg_root/js/manageSearches.js?v=$sg_pid"></script>
 
 <div id="media-search" class="align-left">
 
@@ -26,8 +24,8 @@
 
 	<div id="backlog-search" class="section">
 		<h3>Backlog Search:</h3>
-		<a id="forcebacklog" class="btn#if $standard_backlog_running or $backlog_is_active or not $scheduled_backlog_active_providers# disabled#end if#" href="$sbRoot/manage/search-tasks/force-backlog"><i class="sgicon-play"></i> Force</a>
-		<a id="pausebacklog" class="btn" href="$sbRoot/manage/search-tasks/pause-backlog?paused=#if $backlog_paused then "0" else "1"#"><i class="#if $backlog_paused then "sgicon-play" else "sgicon-pause"#"></i> #if $backlog_paused then "Unpause" else "Pause"#</a>
+		<a id="forcebacklog" class="btn#if $standard_backlog_running or $backlog_is_active or not $scheduled_backlog_active_providers# disabled#end if#" href="$sg_root/manage/search-tasks/force-backlog"><i class="sgicon-play"></i> Force</a>
+		<a id="pausebacklog" class="btn" href="$sg_root/manage/search-tasks/pause-backlog?paused=#if $backlog_paused then "0" else "1"#"><i class="#if $backlog_paused then "sgicon-play" else "sgicon-pause"#"></i> #if $backlog_paused then "Unpause" else "Pause"#</a>
 #if $backlog_paused
 		Paused:
 #end if##slurp#
@@ -40,7 +38,7 @@
                 #set $text = $text.replace($sub, '<span class="%s">%s</span>' % ($tag_class, $sub))
             #end for
             #set $sub = 'media providers'
-            #set $text = $text.replace($sub, '<a href="%s/config/providers/#core-component-group2">%s</a>' % ($sbRoot, $sub))
+            #set $text = $text.replace($sub, '<a href="%s/config/providers/#core-component-group2">%s</a>' % ($sg_root, $sub))
 			<i class="img-warning-16"></i>$text
 		#else
 			Not in progress
@@ -54,7 +52,7 @@
 
 	<div id="recent-search" class="section">
 		<h3>Recent Search:</h3>
-		<a id="recentsearch" class="btn#if $recent_search_status# disabled#end if#" href="$sbRoot/manage/search-tasks/force-search"><i class="sgicon-play"></i> Force</a>
+		<a id="recentsearch" class="btn#if $recent_search_status# disabled#end if#" href="$sg_root/manage/search-tasks/force-search"><i class="sgicon-play"></i> Force</a>
 		<span id="recentsearch-state">#echo ('Not in progress', 'In Progress')[bool($recent_search_status)]#</span>
 	</div>
 
@@ -62,7 +60,7 @@
 
 	<div id="propers-search" class="section">
 		<h3>Find Propers Search:</h3>
-		<a id="propersearch" class="btn#if $find_propers_status# disabled#end if#" href="$sbRoot/manage/search-tasks/force-find-propers"><i class="sgicon-play"></i> Force</a>
+		<a id="propersearch" class="btn#if $find_propers_status# disabled#end if#" href="$sg_root/manage/search-tasks/force-find-propers"><i class="sgicon-play"></i> Force</a>
 		<span id="propersearch-state">#echo ('Not in progress', 'In Progress')[bool($find_propers_status)]#</span>
 	</div>
 
@@ -130,7 +128,7 @@
         #end if
 					<tr class="#echo ('odd', 'even')[$row % 2]##set $row+=1#">
 						<td style="width:80%;text-align:left;color:white">
-							<a class="whitelink" href="$sbRoot/home/view-show?tvid_prodid=$cur_item['tvid_prodid']">$cur_item['name']</a> - $sickgear.helpers.make_search_segment_html_string($cur_item['segment'])
+							<a class="whitelink" href="$sg_root/home/view-show?tvid_prodid=$cur_item['tvid_prodid']">$cur_item['name']</a> - $sickgear.helpers.make_search_segment_html_string($cur_item['segment'])
 						</td>
 						<td style="width:20%;text-align:center;color:white">$search_type#if $dev_mode #<input type="button" class="btn" id="remove-btn-$cur_item['uid']" value="Remove" data-uid="$cur_item['uid']">#end if#</td>
 					</tr>
@@ -152,7 +150,7 @@
     #for $cur_item in $queue_length['manual']:
 					<tr class="#echo ('odd', 'even')[$row % 2]##set $row+=1#">
 						<td style="width:100%;text-align:left;color:white">
-							<a class="whitelink" href="$sbRoot/home/view-show?tvid_prodid=$cur_item['tvid_prodid']">$cur_item['name']</a> - $sickgear.helpers.make_search_segment_html_string($cur_item['segment'])
+							<a class="whitelink" href="$sg_root/home/view-show?tvid_prodid=$cur_item['tvid_prodid']">$cur_item['name']</a> - $sickgear.helpers.make_search_segment_html_string($cur_item['segment'])
 							#if $dev_mode #<input type="button" class="btn" id="remove-btn-$cur_item['uid']" value="Remove" data-uid="$cur_item['uid']">#end if#
 						</td>
 					</tr>
@@ -174,7 +172,7 @@
     #for $cur_item in $queue_length['failed']:
 					<tr class="#echo ('odd', 'even')[$row % 2]##set $row+=1#">
 						<td style="width:100%;text-align:left;color:white">
-							<a class="whitelink" href="$sbRoot/home/view-show?tvid_prodid=$cur_item['tvid_prodid']">$cur_item['name']</a> - $sickgear.helpers.make_search_segment_html_string($cur_item['segment'])
+							<a class="whitelink" href="$sg_root/home/view-show?tvid_prodid=$cur_item['tvid_prodid']">$cur_item['name']</a> - $sickgear.helpers.make_search_segment_html_string($cur_item['segment'])
 							#if $dev_mode #<input type="button" class="btn" id="remove-btn-$cur_item['uid']" value="Remove" data-uid="$cur_item['uid']">#end if#
 						</td>
 					</tr>

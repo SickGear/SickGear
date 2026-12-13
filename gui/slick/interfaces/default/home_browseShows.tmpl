@@ -17,14 +17,12 @@
 ##
 #set global $title='Browse %s Shows' % $browse_type
 #set global $header='Browse Shows'
-#set global $sbPath='..'
 #set global $topmenu='home'
 #set global $page_body_attr = 'browse-list" class="%s%s' % ($browse_type.lower(), ('', ' no-votes')[not $use_votes])
-#set sg_root = $getVar('sbRoot', WEB_ROOT)
 ##
 #import os.path
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_top.tmpl')
-<script src="$sbRoot/js/cast.js?v=$sbPID"></script>
+<script src="$sg_root/js/cast.js?v=$sg_pid"></script>
 
 <script>
 	var config = {
@@ -41,10 +39,10 @@ var browse_type = "$browse_type";
 //-->
 var browse_person = #if $p_ref#true#else#false#end if#;
 </script>
-<script src="$sg_root/js/plotTooltip.js?v=$sbPID"></script>
-<script src="$sbRoot/js/browseShows.js?v=$sbPID"></script>
-<link rel="stylesheet" href="$sg_root/css/lib/jquery.toast.min.css?v=$sbPID">
-<script src="$sg_root/js/lib/jquery.toast.min.js?v=$sbPID"></script>
+<script src="$sg_root/js/plotTooltip.js?v=$sg_pid"></script>
+<script src="$sg_root/js/browseShows.js?v=$sg_pid"></script>
+<link rel="stylesheet" href="$sg_root/css/lib/jquery.toast.min.css?v=$sg_pid">
+<script src="$sg_root/js/lib/jquery.toast.min.js?v=$sg_pid"></script>
 
 <script charset="utf-8">
 <!--
@@ -530,7 +528,7 @@ $(function() {
 </script>
 
 <style>
-#set theme_suffix = ('', '-dark')[($getVar('sbThemeName', THEME_NAME) or '').startswith('dark')]
+#set theme_suffix = ('', '-dark')[($getVar('sg_theme_name', THEME_NAME) or '').startswith('dark')]
 .bfr{position:absolute;left:-999px;top:-999px}.bfr img{width:16px;height:16px}.spinner{display:inline-block;width:16px;height:16px;background:url(${sg_root}/images/loading16${theme_suffix}.gif) no-repeat 0 0}
 #person{min-height:130px; height:auto; width:215px; margin:auto; display:block}
 .main-image{margin:15px auto}
@@ -753,7 +751,7 @@ $(function() {
         #set $cur_src = int(re.search(r'(\d+):', $p_ref).group(1))
         #set $title_pre = $browse_title.split($sickgear.TVInfoAPI($cur_src).name)[0]
         #set $title_post = $browse_title.split($sickgear.TVInfoAPI($cur_src).name)[1]
-$title_pre<a title="Credits at IMDb" href="$p_link" target="_blank"><span class="tvsrc" style="background:url($sbRoot/images/$sickgear.TVInfoAPI($cur_src).config['icon']) no-repeat 0 0">&nbsp;$browse_type</span></a> $title_post#slurp#
+$title_pre<a title="Credits at IMDb" href="$p_link" target="_blank"><span class="tvsrc" style="background:url($sg_root/images/$sickgear.TVInfoAPI($cur_src).config['icon']) no-repeat 0 0">&nbsp;$browse_type</span></a> $title_post#slurp#
     #else
 $browse_title
     #end if
@@ -771,9 +769,9 @@ $browse_title
 	<div id="person">
 		<div id="person-content" class="main-image">
 		#if $direct_img
-			<a class="thumb" href="$sbRoot/imagecache?path=browse/thumb/imdb&source=$direct_img" rel="dialog"><img class="person-bg" src="$sbRoot/imagecache?path=browse/thumb/imdb&source=$direct_img"></a>
+			<a class="thumb" href="$sg_root/imagecache?path=browse/thumb/imdb&source=$direct_img" rel="dialog"><img class="person-bg" src="$sg_root/imagecache?path=browse/thumb/imdb&source=$direct_img"></a>
 		#else
-			<a class="thumb" href="$sbRoot/imagecache/person?pid=$p_ref&thumb=1" rel="dialog"><img class="person-bg" src="$sbRoot/imagecache/person?pid=$p_ref&thumb=0"></a>
+			<a class="thumb" href="$sg_root/imagecache/person?pid=$p_ref&thumb=1" rel="dialog"><img class="person-bg" src="$sg_root/imagecache/person?pid=$p_ref&thumb=0"></a>
 		#end if
 		</div>
 	</div>
@@ -833,10 +831,10 @@ $browse_title
             #if $this_show.get('country') or $this_show.get('language')
 					<p class='browse-shows-result'>
                 #if $this_show.get('country')
-						<span style='font-size:0.9em;color:#888'><em>Country:#if not $this_show.get('country_img')#&nbsp;$this_show.get('country').upper()#else#<img  class='flag' title='${this_show['country']}' src='$sbRoot/images/flags/${$this_show['country'].lower()}.png' width='20' height='16'>#end if#</em></span>
+						<span style='font-size:0.9em;color:#888'><em>Country:#if not $this_show.get('country_img')#&nbsp;$this_show.get('country').upper()#else#<img  class='flag' title='${this_show['country']}' src='$sg_root/images/flags/${$this_show['country'].lower()}.png' width='20' height='16'>#end if#</em></span>
                 #end if
                 #if $this_show.get('language')
-						<span style='font-size:0.9em;color:#888#if $this_show.get('country')#;padding-left:6px#end if#'><em>Language:#if not $this_show.get('language_img')#&nbsp;$this_show.get('language')#else#<img class='flag' title='${this_show['language']}' src='$sbRoot/images/flags/svg/lang/${$this_show['language'].lower()}.png' width='20' height='16'>#end if#</em></span>
+						<span style='font-size:0.9em;color:#888#if $this_show.get('country')#;padding-left:6px#end if#'><em>Language:#if not $this_show.get('language_img')#&nbsp;$this_show.get('language')#else#<img class='flag' title='${this_show['language']}' src='$sg_root/images/flags/svg/lang/${$this_show['language'].lower()}.png' width='20' height='16'>#end if#</em></span>
                 #end if
 					</p>
             #end if
@@ -989,8 +987,8 @@ window.setInterval('location.reload(true)', 600000); // Refresh every 10 minutes
 </div>
 #end if
 
-<script src="$sg_root/js/lazyload/lazyload.min.js?v=$sbPID"></script>
-<script src="$sg_root/js/inc_bottom.js?v=$sbPID"></script>
+<script src="$sg_root/js/lazyload/lazyload.min.js?v=$sg_pid"></script>
+<script src="$sg_root/js/inc_bottom.js?v=$sg_pid"></script>
 #if 'library' in $saved_showsort_view or 'hide' in $saved_showsort_view
 <script charset="utf-8">
 <!--

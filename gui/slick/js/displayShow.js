@@ -425,9 +425,8 @@ $(document).ready(function() {
 	$.SickGear.qTips = qTips;
 
 	function tableInit(table$) {
-		const sbroot$ = $('#sbRoot');
-		sbroot$.ajaxEpSearch();
-		sbroot$.ajaxEpSubtitlesSearch();
+		$(document).ajaxEpSearch();
+		$(document).ajaxEpSubtitlesSearch();
 
 		if ($.SickGear.config.useFuzzy) {
 			fuzzyMoment({

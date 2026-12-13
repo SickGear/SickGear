@@ -14,7 +14,6 @@
 ##
 #set global $title = 'Daily Schedule'
 #set global $header = 'Daily Schedule'
-#set global $sbPath = '..'
 #set global $topmenu = 'home'
 #set $css = $getVar('css', '')
 #set $has_art = $getVar('has_art', None)
@@ -39,12 +38,11 @@
 #end if
 
 #if $layout in ['daybyday', 'list']
-<script src="$sbRoot/js/plotTooltip.js?v=$sbPID"></script>
+<script src="$sg_root/js/plotTooltip.js?v=$sg_pid"></script>
 #end if
 
 #if 'daybyday' != $layout
-<script src="$sbRoot/js/ajaxEpSearch.js?v=$sbPID"></script>
-<input type="hidden" id="sbRoot" value="$sbRoot">
+<script src="$sg_root/js/ajaxEpSearch.js?v=$sg_pid"></script>
 #else
 <script>
 <!--
@@ -181,9 +179,9 @@
 .asc{border-top:0; border-bottom:8px solid}
 .desc{border-top:8px solid; border-bottom:0}
 #end if
-.bfr{position:absolute;left:-999px;top:-999px}.bfr img,img.spinner,.spinner2,img.queued,img.search,img.yes,img.no{display:inline-block;width:16px;height:16px}img.spinner{background:url(${sbRoot}/images/loading16${theme_suffix}.gif) no-repeat 0 0}.spinner2{background:url(${sbRoot}/images/loading16-red.gif) no-repeat 0 0;margin-top:3px !important}img.queued{background:url(${sbRoot}/images/queued.png) no-repeat 0 0}img.search{background:url(${sbRoot}/images/search16.png) no-repeat 0 0}img.yes{background:url(${sbRoot}/images/yes16.png) no-repeat 0 0}img.no{background:url(${sbRoot}/images/no16.png) no-repeat 0 0}
+.bfr{position:absolute;left:-999px;top:-999px}.bfr img,img.spinner,.spinner2,img.queued,img.search,img.yes,img.no{display:inline-block;width:16px;height:16px}img.spinner{background:url(${sg_root}/images/loading16${theme_suffix}.gif) no-repeat 0 0}.spinner2{background:url(${sg_root}/images/loading16-red.gif) no-repeat 0 0;margin-top:3px !important}img.queued{background:url(${sg_root}/images/queued.png) no-repeat 0 0}img.search{background:url(${sg_root}/images/search16.png) no-repeat 0 0}img.yes{background:url(${sg_root}/images/yes16.png) no-repeat 0 0}img.no{background:url(${sg_root}/images/no16.png) no-repeat 0 0}
 </style>
-<div class="bfr"><img src="$sbRoot/images/loading16${theme_suffix}.gif"><img src="$sbRoot/images/loading16-red.gif"><img src="$sbRoot/images/queued.png"><img src="$sbRoot/images/search16.png"><img src="$sbRoot/images/no16.png"><img src="$sbRoot/images/yes16.png"></div>
+<div class="bfr"><img src="$sg_root/images/loading16${theme_suffix}.gif"><img src="$sg_root/images/loading16-red.gif"><img src="$sg_root/images/queued.png"><img src="$sg_root/images/search16.png"><img src="$sg_root/images/no16.png"><img src="$sg_root/images/yes16.png"></div>
 #if $show_message
 
 	<div class="alert alert-info" style="margin:-40px 0 50px">$show_message</div>
@@ -200,10 +198,10 @@
 		<div id="top-row">
 			<span>Layout
 				<select name="layout" class="form-control form-control-inline input-sm" onchange="location = this.options[this.selectedIndex].value;">
-					<option value="$sbRoot/set-layout-daily-schedule/?layout=banner" #if 'banner' == $sg_str('EPISODE_VIEW_LAYOUT')#$selected#end if#>Banner</option>
-					<option value="$sbRoot/set-layout-daily-schedule/?layout=daybyday" #if 'daybyday' == $sg_str('EPISODE_VIEW_LAYOUT', 'daybyday')#$selected#end if#>Day by Day</option>
-					<option value="$sbRoot/set-layout-daily-schedule/?layout=list" #if 'list' == $sg_str('EPISODE_VIEW_LAYOUT')#$selected#end if#>List</option>
-					<option value="$sbRoot/set-layout-daily-schedule/?layout=poster" #if 'poster' == $sg_str('EPISODE_VIEW_LAYOUT')#$selected#end if#>Poster</option>
+					<option value="$sg_root/set-layout-daily-schedule/?layout=banner" #if 'banner' == $sg_str('EPISODE_VIEW_LAYOUT')#$selected#end if#>Banner</option>
+					<option value="$sg_root/set-layout-daily-schedule/?layout=daybyday" #if 'daybyday' == $sg_str('EPISODE_VIEW_LAYOUT', 'daybyday')#$selected#end if#>Day by Day</option>
+					<option value="$sg_root/set-layout-daily-schedule/?layout=list" #if 'list' == $sg_str('EPISODE_VIEW_LAYOUT')#$selected#end if#>List</option>
+					<option value="$sg_root/set-layout-daily-schedule/?layout=poster" #if 'poster' == $sg_str('EPISODE_VIEW_LAYOUT')#$selected#end if#>Poster</option>
 				</select>
 			</span>
 			&nbsp;
@@ -214,23 +212,23 @@
 			By
 #if 'daybyday' == $layout
 				<select name="sort" id="sort" class="form-control form-control-inline input-sm">
-					<option value="network" data-sort="$sbRoot/set-sort-daily-schedule/?sort=network&redir=0" #if 'network' == $sort#$selected#end if#>Network</option>
-					<option value="show" data-sort="$sbRoot/set-sort-daily-schedule/?sort=show&redir=0" #if 'show' == $sort#$selected#end if#>Show</option>
-					<option value="time" data-sort="$sbRoot/set-sort-daily-schedule/?sort=time&redir=0" #if 'time' == $sort#$selected#end if#>Time</option>
+					<option value="network" data-sort="$sg_root/set-sort-daily-schedule/?sort=network&redir=0" #if 'network' == $sort#$selected#end if#>Network</option>
+					<option value="show" data-sort="$sg_root/set-sort-daily-schedule/?sort=show&redir=0" #if 'show' == $sort#$selected#end if#>Show</option>
+					<option value="time" data-sort="$sg_root/set-sort-daily-schedule/?sort=time&redir=0" #if 'time' == $sort#$selected#end if#>Time</option>
 #else
 				<select name="sort" class="form-control form-control-inline input-sm" onchange="location = this.options[this.selectedIndex].value;">
-					<option value="$sbRoot/set-sort-daily-schedule/?sort=time" #if 'time' == $sort#$selected#end if#>Date/Time</option>
-					<option value="$sbRoot/set-sort-daily-schedule/?sort=network" #if 'network' == $sort#$selected#end if#>Network</option>
-					<option value="$sbRoot/set-sort-daily-schedule/?sort=show" #if 'show' == $sort#$selected#end if#>Show</option>
+					<option value="$sg_root/set-sort-daily-schedule/?sort=time" #if 'time' == $sort#$selected#end if#>Date/Time</option>
+					<option value="$sg_root/set-sort-daily-schedule/?sort=network" #if 'network' == $sort#$selected#end if#>Network</option>
+					<option value="$sg_root/set-sort-daily-schedule/?sort=show" #if 'show' == $sort#$selected#end if#>Show</option>
 #end if
 				</select>
 			</span>
 			&nbsp;
 			<span class="no-marginr">View Paused
 				<select name="viewpaused" class="form-control form-control-inline input-sm" onchange="location = this.options[this.selectedIndex].value;" style="margin-bottom:10px">
-					<option value="$sbRoot/set-display-paused-daily-schedule?state=0"#if 0 == $sg_var('EPISODE_VIEW_DISPLAY_PAUSED')#$selected#end if#>Hidden</option>
-					<option value="$sbRoot/set-display-paused-daily-schedule?state=1"#if 1 == $sg_var('EPISODE_VIEW_DISPLAY_PAUSED')#$selected#end if#>Shown</option>
-					<option value="$sbRoot/set-display-paused-daily-schedule?state=2"#if 2 == $sg_var('EPISODE_VIEW_DISPLAY_PAUSED')#$selected#end if#>Only</option>
+					<option value="$sg_root/set-display-paused-daily-schedule?state=0"#if 0 == $sg_var('EPISODE_VIEW_DISPLAY_PAUSED')#$selected#end if#>Hidden</option>
+					<option value="$sg_root/set-display-paused-daily-schedule?state=1"#if 1 == $sg_var('EPISODE_VIEW_DISPLAY_PAUSED')#$selected#end if#>Shown</option>
+					<option value="$sg_root/set-display-paused-daily-schedule?state=2"#if 2 == $sg_var('EPISODE_VIEW_DISPLAY_PAUSED')#$selected#end if#>Only</option>
 				</select>
 			</span>
 		</div>
@@ -253,7 +251,7 @@
 				</span>
 			</a>
 #end if
-			<a class="btn btn-inline forceBacklog" href="webcal://$sbHost:$sbHttpPort/$sbRoot/calendar">
+			<a class="btn btn-inline forceBacklog" href="webcal://$sg_host:$sg_http_port/$sg_root/calendar">
 			<i class="sgicon-cal" style="font-size:14px"></i> Webcal</a>
 		</div>
 	</div>
@@ -324,7 +322,7 @@
 			}
 		});
 
-		$('#sbRoot').ajaxEpSearch();
+		$(document).ajaxEpSearch();
 #end raw
 
     #set $fuzzydate = 'airdate'
@@ -396,7 +394,7 @@
 				<div class="${fuzzydate}">$decode_str($SGDatetime.sbfdatetime($cur_result['localtime']), $sickgear.SYS_ENCODING)</div><span class="sort-data">$cur_result['localtime'].strftime('%Y%m%d%H%M')</span>
 			</td>
 
-			<td class="tvShow"><a href="$sbRoot/home/view-show?tvid_prodid=$cur_result['tvid_prodid']" data-name="$cur_result['data_show_name']">$display_name</a>
+			<td class="tvShow"><a href="$sg_root/home/view-show?tvid_prodid=$cur_result['tvid_prodid']" data-name="$cur_result['data_show_name']">$display_name</a>
         #if int($cur_result['paused'])
 				<span class="pause">[paused]</span>
         #end if
@@ -408,9 +406,9 @@
 
 			<td>
         #if $cur_result['description']
-				<img alt="" src="$sbRoot/images/info32.png" height="16" width="16" class="plotInfo" id="plot-${show_id}">
+				<img alt="" src="$sg_root/images/info32.png" height="16" width="16" class="plotInfo" id="plot-${show_id}">
         #else
-				<img alt="" src="$sbRoot/images/info32.png" width="16" height="16" class="plotInfoNone opacity40">
+				<img alt="" src="$sg_root/images/info32.png" width="16" height="16" class="plotInfoNone opacity40">
         #end if
 				$cur_result['name']
 			</td>
@@ -429,13 +427,13 @@
 
 			<td align="center" style="vertical-align:middle">
         #if $sg_var('USE_IMDB_INFO') and $cur_result['imdb_url']
-				<a href="<%= anon_url(cur_result['imdb_url']) %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false" title="${cur_result['imdb_url']}"><img alt="[$sickgear.TVInfoAPI(TVINFO_IMDB).config.get('name')]" height="16" width="16" src="$sbRoot/images/$sickgear.TVInfoAPI(TVINFO_IMDB).config.get('icon')"></a>
+				<a href="<%= anon_url(cur_result['imdb_url']) %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false" title="${cur_result['imdb_url']}"><img alt="[$sickgear.TVInfoAPI(TVINFO_IMDB).config.get('name')]" height="16" width="16" src="$sg_root/images/$sickgear.TVInfoAPI(TVINFO_IMDB).config.get('icon')"></a>
         #end if
-				<a href="<%= anon_url(sickgear.TVInfoAPI(tvid).config['show_url'] % cur_result['showid']) %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false" title="${sickgear.TVInfoAPI($tvid).config['show_url'] % cur_result['showid']}"><img alt="$sickgear.TVInfoAPI($tvid).name" height="16" width="16" src="$sbRoot/images/$sickgear.TVInfoAPI($tvid).config['icon']"></a>
+				<a href="<%= anon_url(sickgear.TVInfoAPI(tvid).config['show_url'] % cur_result['showid']) %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false" title="${sickgear.TVInfoAPI($tvid).config['show_url'] % cur_result['showid']}"><img alt="$sickgear.TVInfoAPI($tvid).name" height="16" width="16" src="$sg_root/images/$sickgear.TVInfoAPI($tvid).config['icon']"></a>
 			</td>
 
 			<td align="center">
-				<a class="ep-search" href="$sbRoot/home/search-episode?tvid_prodid=$cur_result['tvid_prodid']&amp;season=$cur_result['season']&amp;episode=$cur_result['episode']" title="Manual Search"><img title="[search]" alt="[search]" height="16" width="16" src="$sbRoot/images/search16.png"></a>
+				<a class="ep-search" href="$sg_root/home/search-episode?tvid_prodid=$cur_result['tvid_prodid']&amp;season=$cur_result['season']&amp;episode=$cur_result['episode']" title="Manual Search"><img title="[search]" alt="[search]" height="16" width="16" src="$sg_root/images/search16.png"></a>
 			</td>
 		</tr>
 		<!-- end $cur_result['show_name'] //-->
@@ -462,7 +460,7 @@
 <!--
 #raw
 	$(document).ready(function(){
-		$('#sbRoot').ajaxEpSearch();
+		$(document).ajaxEpSearch();
 		$('.ep_summary').hide();
 		$('.ep_summaryTrigger').click(function() {
 			$(this).next('.ep_summary').slideToggle('normal', function() {
@@ -601,7 +599,7 @@
 			<table width="100%" border="0" cellpadding="0" cellspacing="0">
 				<tr>
 					<th #if 'banner' == $layout then 'class="nobg"' else 'rowspan="2"'# valign="top">
-						<a href="$sbRoot/home/view-show?tvid_prodid=$cur_result['tvid_prodid']"><img alt="" class="#if 'banner' == $layout then 'bannerThumb' else 'posterThumb'#" src="$sbRoot/show-poster/?tvid_prodid=$cur_result['tvid_prodid']&amp;which=#if 'poster' == $layout then 'poster_thumb' else $layout#"></a>
+						<a href="$sg_root/home/view-show?tvid_prodid=$cur_result['tvid_prodid']"><img alt="" class="#if 'banner' == $layout then 'bannerThumb' else 'posterThumb'#" src="$sg_root/show-poster/?tvid_prodid=$cur_result['tvid_prodid']&amp;which=#if 'poster' == $layout then 'poster_thumb' else $layout#"></a>
 					</th>
 
         #if 'banner' == $layout
@@ -611,7 +609,7 @@
 					<td class="next_episode">
 						<div class="clearfix">
 							<span class="tvshowTitle">
-								<a href="$sbRoot/home/view-show?tvid_prodid=$cur_result['tvid_prodid']" data-name="$cur_result['data_show_name']">$display_name
+								<a href="$sg_root/home/view-show?tvid_prodid=$cur_result['tvid_prodid']" data-name="$cur_result['data_show_name']">$display_name
         #if int($cur_result['paused'])
 								<span class="pause">[paused]</span>
         #end if
@@ -619,10 +617,10 @@
 
 							<span class="tvshowTitleIcons">
         #if $sg_var('USE_IMDB_INFO') and $cur_result['imdb_url']
-                				<a href="<%= anon_url(cur_result['imdb_url']) %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false" title="${cur_result['imdb_url']}"><img alt="[$sickgear.TVInfoAPI(TVINFO_IMDB).name]" height="16" width="16" src="$sbRoot/images/$sickgear.TVInfoAPI(TVINFO_IMDB).config.get('icon')"></a>
+                				<a href="<%= anon_url(cur_result['imdb_url']) %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false" title="${cur_result['imdb_url']}"><img alt="[$sickgear.TVInfoAPI(TVINFO_IMDB).name]" height="16" width="16" src="$sg_root/images/$sickgear.TVInfoAPI(TVINFO_IMDB).config.get('icon')"></a>
         #end if
-								<a href="<%= anon_url(sickgear.TVInfoAPI(tvid).config['show_url'] % cur_result['showid']) %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false" title="${sickgear.TVInfoAPI($tvid).config['show_url'] % cur_result['showid']}"><img alt="$sickgear.TVInfoAPI($tvid).name" height="16" width="16" src="$sbRoot/images/$sickgear.TVInfoAPI($tvid).config['icon']"></a>
-								<span><a class="ep-search" href="$sbRoot/home/search-episode?tvid_prodid=$cur_result['tvid_prodid']&amp;season=$cur_result['season']&amp;episode=$cur_result['episode']" title="Manual Search"><img title="[search]" alt="[search]" height="16" width="16" src="$sbRoot/images/search16.png"></a></span>
+								<a href="<%= anon_url(sickgear.TVInfoAPI(tvid).config['show_url'] % cur_result['showid']) %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false" title="${sickgear.TVInfoAPI($tvid).config['show_url'] % cur_result['showid']}"><img alt="$sickgear.TVInfoAPI($tvid).name" height="16" width="16" src="$sg_root/images/$sickgear.TVInfoAPI($tvid).config['icon']"></a>
+								<span><a class="ep-search" href="$sg_root/home/search-episode?tvid_prodid=$cur_result['tvid_prodid']&amp;season=$cur_result['season']&amp;episode=$cur_result['episode']" title="Manual Search"><img title="[search]" alt="[search]" height="16" width="16" src="$sg_root/images/search16.png"></a></span>
 							</span>
 						</div>
 
@@ -647,10 +645,10 @@
 						<div>
         #if $cur_result['description']
 							<span class="title" style="vertical-align:middle">Plot:</span>
-							<img class="ep_summaryTrigger" src="$sbRoot/images/plus.png" height="16" width="16" alt="" title="Toggle Summary"><div class="ep_summary">$cur_result['description']</div>
+							<img class="ep_summaryTrigger" src="$sg_root/images/plus.png" height="16" width="16" alt="" title="Toggle Summary"><div class="ep_summary">$cur_result['description']</div>
         #else
 							<span class="title ep_summaryTriggerNone" style="vertical-align:middle">Plot:</span>
-							<img class="ep_summaryTriggerNone" src="$sbRoot/images/plus.png" height="16" width="16" alt="">
+							<img class="ep_summaryTriggerNone" src="$sg_root/images/plus.png" height="16" width="16" alt="">
         #end if
 						</div>
 					</td>
@@ -727,7 +725,7 @@
     #set $num_weeks = int($rounded_week/7)
 #slurp
 <span style="position:absolute;left:-999px;height:0px">
-	<img src="$sbRoot/images/poster_thumb.jpg" alt=""><img src="$sbRoot/images/banner_thumb.jpg" alt="">
+	<img src="$sg_root/images/poster_thumb.jpg" alt=""><img src="$sg_root/images/banner_thumb.jpg" alt="">
 </span>
 #if $varExists('fanart')
 <div id="background-container">
@@ -743,7 +741,7 @@
         #set $start_image = True
         #for $show_id in $backlist
             #for ($image, $rating) in $fanart.get($show_id, [])
-		<li class="#echo ' '.join((x for x in ({10:'group', 20:'fave', 30:'avoid'}.get($rating, ''), ('', 'background first-load')[$start_image]) if x)) #" style="background-image:url($sbRoot/show-poster/?tvid_prodid=$show_id&which=fanart_$image)"></li>
+		<li class="#echo ' '.join((x for x in ({10:'group', 20:'fave', 30:'avoid'}.get($rating, ''), ('', 'background first-load')[$start_image]) if x)) #" style="background-image:url($sg_root/show-poster/?tvid_prodid=$show_id&which=fanart_$image)"></li>
                 #set $start_image = False
             #end for
         #end for
@@ -841,8 +839,8 @@
 
 							<div id="show-${show_id}" class="daybyday-show" data-name="$cur_result['data_show_name']" data-season="$cur_result['season']" data-episode="$cur_result['episode']" data-network="$cur_result['data_network']" data-time="$cur_result['localtime'].strftime('%Y%m%d%H%M')" data-rawname="$cur_result['show_name']">
 								<div class="poster">
-									<a${title_text} href="$sbRoot/home/view-show?tvid_prodid=$cur_result['tvid_prodid']">
-									<img${img_id} class="img-responsive${plot_class}" alt="" src="$sbRoot/show-poster/?tvid_prodid=$cur_result['tvid_prodid']&amp;which=#echo ('banner', 'poster')[$bool($sg_var('EPISODE_VIEW_POSTERS', True))]#_thumb"></a>
+									<a${title_text} href="$sg_root/home/view-show?tvid_prodid=$cur_result['tvid_prodid']">
+									<img${img_id} class="img-responsive${plot_class}" alt="" src="$sg_root/show-poster/?tvid_prodid=$cur_result['tvid_prodid']&amp;which=#echo ('banner', 'poster')[$bool($sg_var('EPISODE_VIEW_POSTERS', True))]#_thumb"></a>
 								</div>
 								<div class="state#if len($cur_result['state']) then ' %s" title="%s"' % ($cur_result['state'], $cur_result['state-title']) else '"' #></div>
 								<div class="text">

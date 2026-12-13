@@ -23,83 +23,82 @@
 	<script src="https://oss.maxcdn.com/respond/1.4.2/respond.min.js"></script>
 	<![endif]-->
 
-	<link rel="shortcut icon" href="$sbRoot/images/ico/favicon.ico">
-	<link rel="apple-touch-icon" sizes="180x180" href="$sbRoot/images/ico/apple-touch-icon-180x180.png">
-	<link rel="apple-touch-icon" sizes="152x152" href="$sbRoot/images/ico/apple-touch-icon-152x152.png">
-	<link rel="apple-touch-icon" sizes="144x144" href="$sbRoot/images/ico/apple-touch-icon-144x144.png">
-	<link rel="apple-touch-icon" sizes="120x120" href="$sbRoot/images/ico/apple-touch-icon-120x120.png">
-	<link rel="apple-touch-icon" sizes="114x114" href="$sbRoot/images/ico/apple-touch-icon-114x114.png">
-	<link rel="apple-touch-icon" sizes="76x76" href="$sbRoot/images/ico/apple-touch-icon-76x76.png">
-	<link rel="apple-touch-icon" sizes="72x72" href="$sbRoot/images/ico/apple-touch-icon-72x72.png">
-	<link rel="apple-touch-icon" sizes="60x60" href="$sbRoot/images/ico/apple-touch-icon-60x60.png">
-	<link rel="apple-touch-icon" sizes="57x57" href="$sbRoot/images/ico/apple-touch-icon-57x57.png">
-	<link rel="icon" type="image/png" href="$sbRoot/images/ico/favicon-192x192.png" sizes="192x192">
-	<link rel="icon" type="image/png" href="$sbRoot/images/ico/favicon-160x160.png" sizes="160x160">
-	<link rel="icon" type="image/png" href="$sbRoot/images/ico/favicon-96x96.png" sizes="96x96">
-	<link rel="icon" type="image/png" href="$sbRoot/images/ico/favicon-32x32.png" sizes="32x32">
-	<link rel="icon" type="image/png" href="$sbRoot/images/ico/favicon-16x16.png" sizes="16x16">
+	<link rel="shortcut icon" href="$sg_root/images/ico/favicon.ico">
+	<link rel="apple-touch-icon" sizes="180x180" href="$sg_root/images/ico/apple-touch-icon-180x180.png">
+	<link rel="apple-touch-icon" sizes="152x152" href="$sg_root/images/ico/apple-touch-icon-152x152.png">
+	<link rel="apple-touch-icon" sizes="144x144" href="$sg_root/images/ico/apple-touch-icon-144x144.png">
+	<link rel="apple-touch-icon" sizes="120x120" href="$sg_root/images/ico/apple-touch-icon-120x120.png">
+	<link rel="apple-touch-icon" sizes="114x114" href="$sg_root/images/ico/apple-touch-icon-114x114.png">
+	<link rel="apple-touch-icon" sizes="76x76" href="$sg_root/images/ico/apple-touch-icon-76x76.png">
+	<link rel="apple-touch-icon" sizes="72x72" href="$sg_root/images/ico/apple-touch-icon-72x72.png">
+	<link rel="apple-touch-icon" sizes="60x60" href="$sg_root/images/ico/apple-touch-icon-60x60.png">
+	<link rel="apple-touch-icon" sizes="57x57" href="$sg_root/images/ico/apple-touch-icon-57x57.png">
+	<link rel="icon" type="image/png" href="$sg_root/images/ico/favicon-192x192.png" sizes="192x192">
+	<link rel="icon" type="image/png" href="$sg_root/images/ico/favicon-160x160.png" sizes="160x160">
+	<link rel="icon" type="image/png" href="$sg_root/images/ico/favicon-96x96.png" sizes="96x96">
+	<link rel="icon" type="image/png" href="$sg_root/images/ico/favicon-32x32.png" sizes="32x32">
+	<link rel="icon" type="image/png" href="$sg_root/images/ico/favicon-16x16.png" sizes="16x16">
 	<meta name="msapplication-TileColor" content="#2b5797">
-	<meta name="msapplication-TileImage" content="$sbRoot/images/ico/mstile-144x144.png">
-	<meta name="msapplication-config" content="$sbRoot/css/browserconfig.xml">
+	<meta name="msapplication-TileImage" content="$sg_root/images/ico/mstile-144x144.png">
+	<meta name="msapplication-config" content="$sg_root/css/browserconfig.xml">
 	<meta name="theme-color" content="#echo '#%s' % {'dark': '15528F', 'dark-noglare': '152F46'}.get($sg_str('THEME_NAME', 'dark'), '333')#">
 
 	## fonts of the first view load with the style sheets, so text and icons are drawn at their size and do not move
-	<link rel="preload" href="$sbRoot/css/fonts/OpenSans-Regular-webfont.woff" as="font" type="font/woff" crossorigin>
-	<link rel="preload" href="$sbRoot/css/fonts/OpenSans-Semibold-webfont.woff" as="font" type="font/woff" crossorigin>
-	<link rel="preload" href="$sbRoot/css/fonts/sgicons.woff?v4" as="font" type="font/woff" crossorigin>
-	<link rel="stylesheet" href="$sbRoot/css/lib/bootstrap.min.css?v=$sbPID">
-	<link rel="stylesheet" href="$sbRoot/css/lib/bootstrap-theme.min.css?v=$sbPID">
-	<link rel="stylesheet" href="$sbRoot/css/browser.css?v=$sbPID">
-	<link rel="stylesheet" href="$sbRoot/css/lib/jquery-ui.min.css?v=$sbPID">
-	<link rel="stylesheet" href="$sbRoot/css/lib/jquery.qtip.min.css?v=$sbPID">
-	<link rel="stylesheet" href="$sbRoot/css/lib/pnotify.custom.min.css?v=$sbPID">
-	<link rel="stylesheet" href="$sbRoot/css/lib/token-input.min.css?v=$sbPID">
-	<link rel="stylesheet" href="$sbRoot/css/style.css?v=$sbPID">
-	<link rel="stylesheet" href="$sbRoot/css/#echo ('light', 'dark')[($sg_str('THEME_NAME', 'dark') or '').startswith('dark')]#.css?v=$sbPID">
+	<link rel="preload" href="$sg_root/css/fonts/OpenSans-Regular-webfont.woff" as="font" type="font/woff" crossorigin>
+	<link rel="preload" href="$sg_root/css/fonts/OpenSans-Semibold-webfont.woff" as="font" type="font/woff" crossorigin>
+	<link rel="preload" href="$sg_root/css/fonts/sgicons.woff?v4" as="font" type="font/woff" crossorigin>
+	<link rel="stylesheet" href="$sg_root/css/lib/bootstrap.min.css?v=$sg_pid">
+	<link rel="stylesheet" href="$sg_root/css/lib/bootstrap-theme.min.css?v=$sg_pid">
+	<link rel="stylesheet" href="$sg_root/css/browser.css?v=$sg_pid">
+	<link rel="stylesheet" href="$sg_root/css/lib/jquery-ui.min.css?v=$sg_pid">
+	<link rel="stylesheet" href="$sg_root/css/lib/jquery.qtip.min.css?v=$sg_pid">
+	<link rel="stylesheet" href="$sg_root/css/lib/pnotify.custom.min.css?v=$sg_pid">
+	<link rel="stylesheet" href="$sg_root/css/lib/token-input.min.css?v=$sg_pid">
+	<link rel="stylesheet" href="$sg_root/css/style.css?v=$sg_pid">
+	<link rel="stylesheet" href="$sg_root/css/#echo ('light', 'dark')[($sg_str('THEME_NAME', 'dark') or '').startswith('dark')]#.css?v=$sg_pid">
 #if 'dark-noglare' == $sg_str('THEME_NAME', 'dark')
-	<link rel="stylesheet" id="noglare-css" href="$sbRoot/css/noglare.css?v=$sbPID">
+	<link rel="stylesheet" id="noglare-css" href="$sg_root/css/noglare.css?v=$sg_pid">
 #end if
 #if $getVar('inc_top_glide', None)
 ##	Required Core Stylesheet
-	<link rel="stylesheet" href="$sbRoot/css/lib/glide.core.min.css">
+	<link rel="stylesheet" href="$sg_root/css/lib/glide.core.min.css">
 ##  Optional Theme Stylesheet
-	<link rel="stylesheet" href="$sbRoot/css/lib/glide.theme.min.css">
+	<link rel="stylesheet" href="$sg_root/css/lib/glide.theme.min.css">
 #end if
 
-	<script src="$sbRoot/js/lib/jquery-2.2.4.min.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/lib/bootstrap.min.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/lib/bootstrap-hover-dropdown.min.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/lib/jquery-ui.min.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/lib/js.cookie.min.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/lib/jquery.tablesorter.combined.min.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/lib/jquery.qtip.min.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/lib/pnotify.custom.min.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/lib/jquery.form.min.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/lib/jquery.ui.touch-punch.min.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/lib/isotope.pkgd.min.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/lib/imagesloaded.pkgd.min.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/lib/jquery.confirm.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/script.js?v=$sbPID"></script>
+	<script src="$sg_root/js/lib/jquery-2.2.4.min.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/lib/bootstrap.min.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/lib/bootstrap-hover-dropdown.min.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/lib/jquery-ui.min.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/lib/js.cookie.min.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/lib/jquery.tablesorter.combined.min.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/lib/jquery.qtip.min.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/lib/pnotify.custom.min.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/lib/jquery.form.min.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/lib/jquery.ui.touch-punch.min.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/lib/isotope.pkgd.min.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/lib/imagesloaded.pkgd.min.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/lib/jquery.confirm.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/script.js?v=$sg_pid"></script>
 #if $sg_var('FUZZY_DATING')
-	<script src="$sbRoot/js/moment/moment.min.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/fuzzyMoment.js?v=$sbPID"></script>
+	<script src="$sg_root/js/moment/moment.min.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/fuzzyMoment.js?v=$sg_pid"></script>
 #end if
 #if $getVar('inc_top_glide', None)
-	<script src="$sbRoot/js/glide/glide.min.js?v=$sbPID"></script>
+	<script src="$sg_root/js/glide/glide.min.js?v=$sg_pid"></script>
 #end if
 	<script charset="utf-8">
 	<!--
-		var sbRoot = '$sbRoot', anonURL = '$sg_str('ANON_REDIRECT')', themeSpinner = '#echo ('', '-dark')[($sg_str('THEME_NAME', 'dark') or '').startswith('dark')]#',
-			top_image_html = '<img src="$sbRoot/images/top.gif" width="31" height="11" alt="Jump to top">';
-		\$.SickGear = {Root: '${sbRoot}', PID: '${sbPID}', anonURL: '$sg_str('ANON_REDIRECT')'};
+		var top_image_html = '<img src="$sg_root/images/top.gif" width="31" height="11" alt="Jump to top">';
+		\$.SickGear = {Root: '${sg_root}', PID: '${sg_pid}', anonURL: '$sg_str('ANON_REDIRECT')', themeSpinner: '#echo ('', '-dark')[($sg_str('THEME_NAME', 'dark') or '').startswith('dark')]#'};
 	//-->
 	</script>
-	<script src="$sbRoot/js/inc_top.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/lib/jquery.scrolltopcontrol-1.1.js"></script>
-	<script src="$sbRoot/js/browser.js"></script>
-	<script src="$sbRoot/js/ajaxNotifications.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/confirmations.js?v=$sbPID"></script>
-	<script src="$sbRoot/js/restartOverlay.js?v=$sbPID"></script>
+	<script src="$sg_root/js/inc_top.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/lib/jquery.scrolltopcontrol-1.1.js"></script>
+	<script src="$sg_root/js/browser.js"></script>
+	<script src="$sg_root/js/ajaxNotifications.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/confirmations.js?v=$sg_pid"></script>
+	<script src="$sg_root/js/restartOverlay.js?v=$sg_pid"></script>
 </head>
 #set $tab = 4
 #set global $body_attr = ''
@@ -132,7 +131,7 @@
 				</button>
 #set date = $datetime.datetime.today().timetuple()
 #set logo = ('', '-xmas')[(12 <= $date.tm_mon) or (3 > $date.tm_yday) or (3 == $date.tm_yday and 5 > $date.tm_hour)]
-				<a href="$sbRoot/home/" class="navbar-brand" tabindex="-1" title="SickGear"><img alt="SickGear" src="$sbRoot/images/sickgear${logo}.png" style="height: 50px;" class="img-responsive pull-left"></a>
+				<a href="$sg_root/home/" class="navbar-brand" tabindex="-1" title="SickGear"><img alt="SickGear" src="$sg_root/images/sickgear${logo}.png" style="height: 50px;" class="img-responsive pull-left"></a>
 			</div>
 #set $current_menu_home = ' active' if 'home' == $topmenu else ''
 #set $current_menu_manage = ' active' if 'manage' == $topmenu else ''
@@ -142,7 +141,7 @@
 			<div class="collapse navbar-collapse" id="bs-example-navbar-collapse-1">
 				<ul class="nav navbar-nav navbar-right">
 					<li id="NAVhome" class="dropdown$current_menu_home">
-						<a href="$sbRoot/home/" class="dropdown-toggle" data-toggle="dropdown" $hover_dropdown tabindex="$tab#set $tab += 1#">Shows <b class="caret"></b></a>
+						<a href="$sg_root/home/" class="dropdown-toggle" data-toggle="dropdown" $hover_dropdown tabindex="$tab#set $tab += 1#">Shows <b class="caret"></b></a>
 #set $showlist_home, $episode_home, $history_home = 3 * ['(<i class="sgicon-home tight"></i>)']
 #if 'shows' == $sickgear.DEFAULT_HOME
     #set $episode_home, $history_home = 2 * ['']
@@ -152,8 +151,8 @@
     #set $showlist_home, $episode_home = 2 * ['']
 #end if
 						<ul class="dropdown-menu" style="min-width:204px">
-							<li><a href="$sbRoot/view-shows/" tabindex="$tab#set $tab += 1#"><i class="sgicon-list" style="font-size:12px"></i>Show List $showlist_home</a></li>
-							<li><a href="$sbRoot/daily-schedule/" tabindex="$tab#set $tab += 1#"><i class="sgicon-cal"></i>Daily Schedule $episode_home</a></li>
+							<li><a href="$sg_root/view-shows/" tabindex="$tab#set $tab += 1#"><i class="sgicon-list" style="font-size:12px"></i>Show List $showlist_home</a></li>
+							<li><a href="$sg_root/daily-schedule/" tabindex="$tab#set $tab += 1#"><i class="sgicon-cal"></i>Daily Schedule $episode_home</a></li>
 							<li>
 #set $layout = $sg_var('HISTORY_LAYOUT', 'compact') or 'compact'
 #if $layout in ('compact', 'detailed')
@@ -163,37 +162,37 @@
 #else
 	#set $default_layout = 'failures'
 #end if
-								<a href="$sbRoot/history/" class="history" tabindex="$tab#set $tab += 1#"><i class="sgicon-mediafile"></i>History $history_home (<i class="sgicon-$default_layout"></i>)</a>
+								<a href="$sg_root/history/" class="history" tabindex="$tab#set $tab += 1#"><i class="sgicon-mediafile"></i>History $history_home (<i class="sgicon-$default_layout"></i>)</a>
 ## switch tab order around using pop() due to float right
 #set $tab_list = [$tab, $tab + 1]
 #set $tab += 2
 #if 'failures' != $default_layout
-								<a href="$sbRoot/history/?layout=connect_failures" class="history-sub" title="Stats" tabindex="$tab_list.pop()"><i class="sgicon-failures"></i></a>
+								<a href="$sg_root/history/?layout=connect_failures" class="history-sub" title="Stats" tabindex="$tab_list.pop()"><i class="sgicon-failures"></i></a>
 #end if
 #if 'watched' != $default_layout
-								<a href="$sbRoot/history/?layout=compact_watched" class="history-sub" title="Watched" tabindex="$tab_list.pop()"><i class="sgicon-watched"></i></a>
+								<a href="$sg_root/history/?layout=compact_watched" class="history-sub" title="Watched" tabindex="$tab_list.pop()"><i class="sgicon-watched"></i></a>
 #end if
 #if 'downloaded' != $default_layout
-								<a href="$sbRoot/history/?layout=compact" class="history-sub" title="Activity" tabindex="$tab_list.pop()"><i class="sgicon-downloaded"></i></a>
+								<a href="$sg_root/history/?layout=compact" class="history-sub" title="Activity" tabindex="$tab_list.pop()"><i class="sgicon-downloaded"></i></a>
 #end if
 							</li>
 							<li class="divider"></li>
 							<li class="menu-item-noicon"><span class="add-tab1 opacity60">Add show...</span><span class="add-tab2 opacity60 default-off">Added last...</span><span class="add-tab3 opacity60 default-off">History new...</span><a id="add-view" data-view="add-tab1" href="#" tabindex="$tab#set $tab += 1#">[<span class="add-tab1">1</span><span class="add-tab2 default-off">2</span><span class="add-tab3 default-off">3</span><span class="paginate">/3</span>]</a></li>
 							<li><ul class="nav add-tab1">
-								<li><a id="add-show-name" data-href="$sbRoot/add-shows/find/" tabindex="$tab#set $tab += 1#"><i class="sgicon-addshow"></i>
+								<li><a id="add-show-name" data-href="$sg_root/add-shows/find/" tabindex="$tab#set $tab += 1#"><i class="sgicon-addshow"></i>
 									<input  class="form-control form-control-inline input-sm" type="text" placeholder="Search" tabindex="$tab#set $tab += 1#">
 									<div class="menu-item-desc opacity60">find the show</div></a></li>
 #set $tvdb_modes = dict(tvdb_upcoming='upcoming', tvdb_toprated='top rated')
 #set $tvdb_mode = $tvdb_modes.get($sg_var('TVDB_MRU'), 'upcoming')
-								<li><a href="$sbRoot/add-shows/tvdb-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-addshow"></i>TVDb Cards
+								<li><a href="$sg_root/add-shows/tvdb-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-addshow"></i>TVDb Cards
 									<div class="menu-item-desc opacity60">$tvdb_mode...</div></a></li>
 #set $tvm_modes = dict(tvm_premieres='new shows', tvm_returning='returning')
 #set $tvm_mode = $tvm_modes.get($sg_var('TVM_MRU'), 'new shows')
-								<li><a href="$sbRoot/add-shows/tvm-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-tvmaze"></i>TVmaze Cards
+								<li><a href="$sg_root/add-shows/tvm-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-tvmaze"></i>TVmaze Cards
 									<div class="menu-item-desc opacity60">$tvm_mode...</div></a></li>
 #set $tmdb_modes = dict(tmdb_upcoming='upcoming', tmdb_popular='popular', tmdb_toprated='top rated', tmdb_trending_today='trending today', tmdb_trending_week='trending this week')
 #set $tmdb_mode = $tmdb_modes.get($sg_var('TMDB_MRU'), 'upcoming')
-								<li><a href="$sbRoot/add-shows/tmdb-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-addshow"></i>TMDB Cards
+								<li><a href="$sg_root/add-shows/tmdb-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-addshow"></i>TMDB Cards
 									<div class="menu-item-desc opacity60">$tmdb_mode...</div></a></li>
 #set $trakt_modes = dict(trakt_anticipated='anticipated', trakt_returning='returning', trakt_newshows='premieres', trakt_popular='popular', trakt_trending='trending',
                          trakt_watched='most watched this month', trakt_watched_period_year='most watched this year',
@@ -201,32 +200,32 @@
                          trakt_collected='most collected this month', trakt_collected_period_year='most collected this year')
 ##                         , trakt_recommended='recommended', trakt_watchlist='watchlist')
 #set $trakt_mode = $trakt_modes.get(re.sub(r'[\?=]', '_', $sg_var('TRAKT_MRU')), 'trends, tailored suggestions')
-								<li><a href="$sbRoot/add-shows/trakt-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-trakt"></i>Trakt Cards
+								<li><a href="$sg_root/add-shows/trakt-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-trakt"></i>Trakt Cards
 									<div class="menu-item-desc opacity60">$trakt_mode...</div></a></li>
 #set $imdb_func = $sg_str('IMDB_MRU').split('-')
 #set $imdb_mru, $params = ($imdb_func[0], '') if 2 > len($imdb_func) else $imdb_func
 #set $period = ('', ' %s' % $params.replace(',', ' to '))['popular' == $imdb_mru]
 #set $imdb_modes = dict(popular='popular', watchlist='watchlist')
 #set $imdb_mode = $imdb_modes.get($imdb_mru, 'popular decades, watchlists...')
-								<li><a href="$sbRoot/add-shows/imdb-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-imdb"></i>IMDb Cards
+								<li><a href="$sg_root/add-shows/imdb-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-imdb"></i>IMDb Cards
 									<div class="menu-item-desc opacity60">$imdb_mode$period...</div></a></li>
 #set $mc_modes = dict(mc_newshows='new shows', mc_coming='coming soon', mc_atv='atv network', mc_nf='nf network', mc_para='para network', mc_metascore='metascore', mc_userscore='userscore')
 #set $mc_mode = $mc_modes.get($sg_var('MC_MRU'), 'new shows, coming soon, or by rating')
-								<li><a href="$sbRoot/add-shows/mc-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-metac"></i>Metacritic Cards
+								<li><a href="$sg_root/add-shows/mc-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-metac"></i>Metacritic Cards
 									<div class="menu-item-desc opacity60">$mc_mode...</div></a></li>
 #set $tvc_modes = dict(tvc_newshows='new shows', tvc_returning='returning', tvc_latest='latest')
 #set $tvc_mode = $tvc_modes.get($sg_var('TVC_MRU'), 'new shows')
-								<li><a href="$sbRoot/add-shows/tvc-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-tvc"></i>TV Calendar Cards
+								<li><a href="$sg_root/add-shows/tvc-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-tvc"></i>TV Calendar Cards
 									<div class="menu-item-desc opacity60">$tvc_mode...</div></a></li>
 #set $ne_modes = dict(ne_newpop='new popular', ne_newtop='new top rated', ne_upcoming='upcoming S01', ne_upcoming2='upcoming s02', ne_trending='trending')
 #set $ne_mode = $ne_modes.get($sg_var('NE_MRU'), 'new popular')
-								<li><a href="$sbRoot/add-shows/ne-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-ne"></i>Next Episode Cards
+								<li><a href="$sg_root/add-shows/ne-default/" tabindex="$tab#set $tab += 1#"><i class="sgicon-ne"></i>Next Episode Cards
 									<div class="menu-item-desc opacity60">$ne_mode...</div></a></li>
 #if $sg_var('USE_ANIDB')
-								<li><a href="$sbRoot/add-shows/anime-default/" tabindex="$tab#set $tab += 1#"><div class="img-anime-16 square-16"></div>Anime Cards
+								<li><a href="$sg_root/add-shows/anime-default/" tabindex="$tab#set $tab += 1#"><div class="img-anime-16 square-16"></div>Anime Cards
 									<div class="menu-item-desc opacity60">browse anime to add</div></a></li>
 #else
-								<li><a href="$sbRoot/config/anime/" class="opacity60" tabindex="$tab#set $tab += 1#"><div class="img-anime-16 square-16"></div>Anime Cards
+								<li><a href="$sg_root/config/anime/" class="opacity60" tabindex="$tab#set $tab += 1#"><div class="img-anime-16 square-16"></div>Anime Cards
 									<div class="menu-item-desc">to use, first enable AniDB here</div></a></li>
 #end if
 								</ul>
@@ -237,7 +236,7 @@
 #else
     #for item in $added_last
         #if $hasattr($item, 'tvid_prodid')
-									<li><a href="$sbRoot/home/view-show?tvid_prodid=$item.tvid_prodid" tabindex="$tab#set $tab += 1#"><i class="sgicon-addshow"></i><span class="truncate">$abbr_showname(getattr($item, 'unique_name',$item.name))</span></a></li>
+									<li><a href="$sg_root/home/view-show?tvid_prodid=$item.tvid_prodid" tabindex="$tab#set $tab += 1#"><i class="sgicon-addshow"></i><span class="truncate">$abbr_showname(getattr($item, 'unique_name',$item.name))</span></a></li>
         #end if
     #end for
 #end if
@@ -257,7 +256,7 @@
             #end if
             #if None is not $status
                 #set $history_count += 1
-									<li><a href="$sbRoot/home/view-show?tvid_prodid=$item['tvid_prodid']" tabindex="$tab#set $tab += 1#"><span class="$status"><i class="sgicon-addshow"></i></span><span class="truncate">$item['show_name']</span></a></li>
+									<li><a href="$sg_root/home/view-show?tvid_prodid=$item['tvid_prodid']" tabindex="$tab#set $tab += 1#"><span class="$status"><i class="sgicon-addshow"></i></span><span class="truncate">$item['show_name']</span></a></li>
             #end if
         #end if
     #end for
@@ -271,39 +270,39 @@
 					</li>
 
 					<li id="NAVmanage" class="dropdown$current_menu_manage">
-						<a href="$sbRoot/manage/" class="dropdown-toggle" data-toggle="dropdown" $hover_dropdown tabindex="$tab#set $tab += 1#">Manage <b class="caret"></b><span class="snf bar"><i class="sgicon-warning"><em class="pulse"></em></i></span></a>
+						<a href="$sg_root/manage/" class="dropdown-toggle" data-toggle="dropdown" $hover_dropdown tabindex="$tab#set $tab += 1#">Manage <b class="caret"></b><span class="snf bar"><i class="sgicon-warning"><em class="pulse"></em></i></span></a>
 						<ul class="dropdown-menu">
-							<li><a href="$sbRoot/home/process-media/" tabindex="$tab#set $tab += 1#"><i class="sgicon-postprocess"></i>Process Media</a></li>
+							<li><a href="$sg_root/home/process-media/" tabindex="$tab#set $tab += 1#"><i class="sgicon-postprocess"></i>Process Media</a></li>
 							<li class="divider"></li>
-							<li><a href="$sbRoot/manage/bulk" tabindex="$tab#set $tab += 1#"><i class="sgicon-bulk-change"></i>Bulk Change</a></li>
-							<li><a href="$sbRoot/manage/backlog-overview/" tabindex="$tab#set $tab += 1#"><i class="sgicon-backlog"></i>Backlog Overview</a></li>
-							<li><a href="$sbRoot/manage/search-tasks/" tabindex="$tab#set $tab += 1#"><i class="sgicon-search"></i>Search Tasks</a></li>
-							<li><a href="$sbRoot/manage/show-tasks/" tabindex="$tab#set $tab += 1#"><span class="snf item"><i class="sgicon-warning"><em class="pulse"></em></i><i class="sgicon-showqueue"></i></span>Show Tasks</a></li>
-							<li><a href="$sbRoot/manage/episode-overview/" tabindex="$tab#set $tab += 1#"><i class="sgicon-episodestatus"></i>Episode Overview</a></li>
-							<li><a href="$sbRoot/cache/" tabindex="$tab#set $tab += 1#"><i class="sgicon-list"></i>Snatch Cache</a></li>
+							<li><a href="$sg_root/manage/bulk" tabindex="$tab#set $tab += 1#"><i class="sgicon-bulk-change"></i>Bulk Change</a></li>
+							<li><a href="$sg_root/manage/backlog-overview/" tabindex="$tab#set $tab += 1#"><i class="sgicon-backlog"></i>Backlog Overview</a></li>
+							<li><a href="$sg_root/manage/search-tasks/" tabindex="$tab#set $tab += 1#"><i class="sgicon-search"></i>Search Tasks</a></li>
+							<li><a href="$sg_root/manage/show-tasks/" tabindex="$tab#set $tab += 1#"><span class="snf item"><i class="sgicon-warning"><em class="pulse"></em></i><i class="sgicon-showqueue"></i></span>Show Tasks</a></li>
+							<li><a href="$sg_root/manage/episode-overview/" tabindex="$tab#set $tab += 1#"><i class="sgicon-episodestatus"></i>Episode Overview</a></li>
+							<li><a href="$sg_root/cache/" tabindex="$tab#set $tab += 1#"><i class="sgicon-list"></i>Snatch Cache</a></li>
 #if hasattr($sickgear, 'USE_EMBY') and $sg_var('USE_EMBY') and $sg_str('EMBY_HOST') != '' and $sg_str('EMBY_APIKEY') != ''
-							<li><a href="$sbRoot/home/update-mb/" tabindex="$tab#set $tab += 1#"><i class="sgicon-emby"></i>Update Emby</a></li>
+							<li><a href="$sg_root/home/update-mb/" tabindex="$tab#set $tab += 1#"><i class="sgicon-emby"></i>Update Emby</a></li>
 #end if
 #if hasattr($sickgear, 'USE_KODI') and $sg_var('USE_KODI') and $sg_str('KODI_HOST') != ''
-							<li><a href="$sbRoot/home/update-kodi/" tabindex="$tab#set $tab += 1#"><i class="sgicon-kodi"></i>Update Kodi</a></li>
+							<li><a href="$sg_root/home/update-kodi/" tabindex="$tab#set $tab += 1#"><i class="sgicon-kodi"></i>Update Kodi</a></li>
 #end if
 #if hasattr($sickgear, 'USE_PLEX') and $sg_var('USE_PLEX') and $sg_str('PLEX_SERVER_HOST') != ''
-							<li><a href="$sbRoot/home/update-plex/" tabindex="$tab#set $tab += 1#"><i class="sgicon-plex"></i>Update PLEX</a></li>
+							<li><a href="$sg_root/home/update-plex/" tabindex="$tab#set $tab += 1#"><i class="sgicon-plex"></i>Update PLEX</a></li>
 #end if
 ## #if hasattr($sickgear, 'USE_XBMC') and $sg_var('USE_XBMC') and $sg_str('XBMC_HOST') != ''
-##							<li><a href="$sbRoot/home/update-xbmc/" tabindex="$tab#set $tab += 1#"><i class="sgicon-xbmc"></i>Update XBMC</a></li>
+##							<li><a href="$sg_root/home/update-xbmc/" tabindex="$tab#set $tab += 1#"><i class="sgicon-xbmc"></i>Update XBMC</a></li>
 ## #end if
 #if hasattr($sickgear, 'USE_FAILED_DOWNLOADS') and $sg_var('USE_FAILED_DOWNLOADS')
-							<li><a href="$sbRoot/manage/failed-downloads/" tabindex="$tab#set $tab += 1#"><i class="sgicon-failed"></i>Failed Downloads</a></li>
+							<li><a href="$sg_root/manage/failed-downloads/" tabindex="$tab#set $tab += 1#"><i class="sgicon-failed"></i>Failed Downloads</a></li>
 #end if
 #if hasattr($sickgear, 'USE_SUBTITLES') and $sg_var('USE_SUBTITLES')
-							<li><a href="$sbRoot/manage/subtitle-missed/" tabindex="$tab#set $tab += 1#"><i class="sgicon-subtitles"></i>Subtitles Missed</a></li>
+							<li><a href="$sg_root/manage/subtitle-missed/" tabindex="$tab#set $tab += 1#"><i class="sgicon-subtitles"></i>Subtitles Missed</a></li>
 #end if
 						</ul>
 					</li>
 
 					<li id="NAVconfig" class="dropdown$current_menu_config">
-						<a href="$sbRoot/config/general/" class="dropdown-toggle" data-toggle="dropdown" $hover_dropdown tabindex="$tab#set $tab += 1#"><img src="$sbRoot/images/menu/system18.png" class="navbaricon hidden-xs"><b class="caret hidden-xs"></b><span class="visible-xs">Config <b class="caret"></b></span></a>
+						<a href="$sg_root/config/general/" class="dropdown-toggle" data-toggle="dropdown" $hover_dropdown tabindex="$tab#set $tab += 1#"><img src="$sg_root/images/menu/system18.png" class="navbaricon hidden-xs"><b class="caret hidden-xs"></b><span class="visible-xs">Config <b class="caret"></b></span></a>
 						<ul class="dropdown-menu">
 ## the theme item, the theme in use on a small grey line, in its tip too, over the theme a click moves to
 #set $theme_names = {'light': 'Light', 'dark': 'Dark', 'dark-noglare': 'NoGlare'}
@@ -312,42 +311,42 @@
 							<li><a href="#" id="theme" title="Theme in use: $theme_names.get($cur_theme, 'Dark')" tabindex="$tab#set $tab += 1#"><i class="glyphicon glyphicon-lamp"></i><span class="theme-item-text"><small>Theme: <span class="theme-name-now">$theme_names.get($cur_theme, 'Dark')</span></small><br>Switch to <span class="theme-name-next">$theme_names[$next_theme]</span></span></a></li>
 							<li class="divider"></li>
 							<li class="menu-item-noicon opacity60">Settings...</li>
-							<li><a href="$sbRoot/config/general/" tabindex="$tab#set $tab += 1#"><i class="sgicon-config"></i>General</a></li>
-							<li><a href="$sbRoot/config/providers/" tabindex="$tab#set $tab += 1#"><i class="sgicon-book"></i>Media Providers</a></li>
-							<li><a href="$sbRoot/config/search/" tabindex="$tab#set $tab += 1#"><i class="sgicon-search"></i>Search</a></li>
-							<li><a href="$sbRoot/config/subtitles/" tabindex="$tab#set $tab += 1#"><i class="sgicon-subtitles"></i>Subtitles</a></li>
-							<li><a href="$sbRoot/config/media-process/" tabindex="$tab#set $tab += 1#"><i class="sgicon-postprocess"></i>Media Process</a></li>
-							<li><a href="$sbRoot/config/notifications/" tabindex="$tab#set $tab += 1#"><i class="sgicon-notification"></i>Notifications</a></li>
-							<li><a href="$sbRoot/config/anime/" tabindex="$tab#set $tab += 1#"><i class="sgicon-anime"></i>Anime</a></li>
+							<li><a href="$sg_root/config/general/" tabindex="$tab#set $tab += 1#"><i class="sgicon-config"></i>General</a></li>
+							<li><a href="$sg_root/config/providers/" tabindex="$tab#set $tab += 1#"><i class="sgicon-book"></i>Media Providers</a></li>
+							<li><a href="$sg_root/config/search/" tabindex="$tab#set $tab += 1#"><i class="sgicon-search"></i>Search</a></li>
+							<li><a href="$sg_root/config/subtitles/" tabindex="$tab#set $tab += 1#"><i class="sgicon-subtitles"></i>Subtitles</a></li>
+							<li><a href="$sg_root/config/media-process/" tabindex="$tab#set $tab += 1#"><i class="sgicon-postprocess"></i>Media Process</a></li>
+							<li><a href="$sg_root/config/notifications/" tabindex="$tab#set $tab += 1#"><i class="sgicon-notification"></i>Notifications</a></li>
+							<li><a href="$sg_root/config/anime/" tabindex="$tab#set $tab += 1#"><i class="sgicon-anime"></i>Anime</a></li>
 						</ul>
 					</li>
 
 #set num_errors = $getVar('$log_num_errors', None)
 #set $err_class = ('', ' errors ' + (len('%s' % $num_errors ) * 'n')[0:4])[any([$num_errors])]
 					<li id="NAVtools" class="dropdown$current_menu_tools$err_class">
-						<a href="$sbRoot/about/" class="dropdown-toggle" data-toggle="dropdown" $hover_dropdown tabindex="$tab#set $tab += 1#"><img src="$sbRoot/images/menu/system18-2.png" class="navbaricon hidden-xs"><b class="caret hidden-xs"></b><span class="visible-xs">System <b class="caret"></b></span><span class="logger bar$err_class"><i class="sgicon-warning"><em class="pulse"></em></i></span></a>
-## new without $err_class					<a href="$sbRoot/about/" class="dropdown-toggle" data-toggle="dropdown" $hover_dropdown tabindex="$tab#set $tab += 1#"><img src="$sbRoot/images/menu/system18-2.png" class="navbaricon hidden-xs"><b class="caret hidden-xs"></b><span class="visible-xs">System <b class="caret"></b></span><span class="logger bar"><i class="sgicon-warning"><em class="pulse"></em></i></span></a>
+						<a href="$sg_root/about/" class="dropdown-toggle" data-toggle="dropdown" $hover_dropdown tabindex="$tab#set $tab += 1#"><img src="$sg_root/images/menu/system18-2.png" class="navbaricon hidden-xs"><b class="caret hidden-xs"></b><span class="visible-xs">System <b class="caret"></b></span><span class="logger bar$err_class"><i class="sgicon-warning"><em class="pulse"></em></i></span></a>
+## new without $err_class					<a href="$sg_root/about/" class="dropdown-toggle" data-toggle="dropdown" $hover_dropdown tabindex="$tab#set $tab += 1#"><img src="$sg_root/images/menu/system18-2.png" class="navbaricon hidden-xs"><b class="caret hidden-xs"></b><span class="visible-xs">System <b class="caret"></b></span><span class="logger bar"><i class="sgicon-warning"><em class="pulse"></em></i></span></a>
 						<ul class="dropdown-menu">
-							<li><a href="$sbRoot/about/" tabindex="$tab#set $tab += 1#"><i class="sgicon-info"></i>About</a></li>
+							<li><a href="$sg_root/about/" tabindex="$tab#set $tab += 1#"><i class="sgicon-info"></i>About</a></li>
 							<li class="divider"></li>
 #if not $sg_var('EXT_UPDATES')
-							<li><a href="$sbRoot/home/check-update" tabindex="$tab#set $tab += 1#"><i class="sgicon-updatecheck"></i>Check for Updates</a></li>
+							<li><a href="$sg_root/home/check-update" tabindex="$tab#set $tab += 1#"><i class="sgicon-updatecheck"></i>Check for Updates</a></li>
 #end if
-							<li><a href="$sbRoot/home/view-changes" tabindex="$tab#set $tab += 1#"><i class="sgicon-changes"></i>View Changes</a></li>
+							<li><a href="$sg_root/home/view-changes" tabindex="$tab#set $tab += 1#"><i class="sgicon-changes"></i>View Changes</a></li>
 							<li class="divider"></li>
 #if $err_class
-							<li><a href="$sbRoot/errors/" tabindex="$tab#set $tab += 1#"><span class="logger item$err_class"><i class="sgicon-warning"><em class="pulse"></em></i></span></i>View Errors</a></li>
+							<li><a href="$sg_root/errors/" tabindex="$tab#set $tab += 1#"><span class="logger item$err_class"><i class="sgicon-warning"><em class="pulse"></em></i></span></i>View Errors</a></li>
 #end if
-							<li><a href="$sbRoot/events/view-log/" tabindex="$tab#set $tab += 1#"><i class="sgicon-log"></i>View Log</a></li>
+							<li><a href="$sg_root/events/view-log/" tabindex="$tab#set $tab += 1#"><i class="sgicon-log"></i>View Log</a></li>
 							<li class="divider"></li>
-							<li><a href="$sbRoot/add-shows/import/" tabindex="$tab#set $tab += 1#"><i class="sgicon-import"></i>Import
+							<li><a href="$sg_root/add-shows/import/" tabindex="$tab#set $tab += 1#"><i class="sgicon-import"></i>Import
 								<div class="menu-item-desc opacity60">existing shows</div></a></li>
 							<li class="divider"></li>
 #if $sg_str('WEB_USERNAME') or $sg_str('WEB_PASSWORD')
-							<li><a href="$sbRoot/logout" class="confirm logout hover-gold" tabindex="$tab#set $tab += 1#"><i class="sgicon-logout"></i>Logout</a></li>
+							<li><a href="$sg_root/logout" class="confirm logout hover-gold" tabindex="$tab#set $tab += 1#"><i class="sgicon-logout"></i>Logout</a></li>
 #end if
-							<li><a href="$sbRoot/home/restart/?pid=$sbPID" class="confirm restart hover-green" tabindex="$tab#set $tab += 1#"><i class="sgicon-restart"></i>Restart</a></li>
-							<li><a href="$sbRoot/home/shutdown/?pid=$sbPID" class="confirm shutdown hover-red" tabindex="$tab#set $tab += 1#"><i class="sgicon-shutdown"></i>Shutdown</a></li>
+							<li><a href="$sg_root/home/restart/?pid=$sg_pid" class="confirm restart hover-green" tabindex="$tab#set $tab += 1#"><i class="sgicon-restart"></i>Restart</a></li>
+							<li><a href="$sg_root/home/shutdown/?pid=$sg_pid" class="confirm shutdown hover-red" tabindex="$tab#set $tab += 1#"><i class="sgicon-shutdown"></i>Shutdown</a></li>
 						</ul>
 					</li>
 				</ul>
@@ -378,7 +377,7 @@
                 #for $cur_link in $subitem.path
                     #if $inner_first then '' else '&middot; '
                     #set $inner_first = False
-			<a class="btn inner" href="$sbRoot/$subitem.path[$cur_link]">$cur_link</a>
+			<a class="btn inner" href="$sg_root/$subitem.path[$cur_link]">$cur_link</a>
                 #end for
             #else
                 #set $first = False
@@ -386,7 +385,7 @@
                 #set $btn_class = (f' {btn_class}', '')[not $btn_class]
                 #set $icon = '' if 'icon' not in $subitem else f'<i class="sgicon-{subitem["icon"]}"></i>'
                 ##
-			<a href="$sbRoot/$subitem.path" class="btn$btn_class" tabindex="$tab#set $tab += 1#">$icon$subitem.title</a>
+			<a href="$sg_root/$subitem.path" class="btn$btn_class" tabindex="$tab#set $tab += 1#">$icon$subitem.title</a>
             #end if
         #end if
     #end for
@@ -443,12 +442,12 @@
 		#if $cur_one_click
 			<p class="tunnel-notice-action"><button type="button" class="btn btn-sm tunnel-notice-use" data-pid="$cur_pid" data-name="$cur_name">Use the tunnel for $cur_name</button></p>
 		#else
-			<p>$cur_name is a private tracker, check that its rules allow a VPN address, then turn the fallback on for it under <a href="$sbRoot/config/search/#provider-tunnel">Blocked provider fallback</a></p>
+			<p>$cur_name is a private tracker, check that its rules allow a VPN address, then turn the fallback on for it under <a href="$sg_root/config/search/#provider-tunnel">Blocked provider fallback</a></p>
 		#end if
 	#end for
 			<p class="tunnel-notice-note">with the tunnel, a provider sees a VPN address</p>
 		</div>
-		<button type="button" class="tunnel-notice-close" aria-label="Close" title="Close" onclick="this.closest('.alert').remove(); fetch('$sbRoot/config/search/tunnel-notice-close')"><i class="glyphicon glyphicon-remove" aria-hidden="true"></i></button>
+		<button type="button" class="tunnel-notice-close" aria-label="Close" title="Close" onclick="this.closest('.alert').remove(); fetch('$sg_root/config/search/tunnel-notice-close')"><i class="glyphicon glyphicon-remove" aria-hidden="true"></i></button>
 	</div>
 #end if
 ##

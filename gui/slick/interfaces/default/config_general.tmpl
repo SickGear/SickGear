@@ -16,7 +16,6 @@
 ##
 #set global $title  = 'Config - General'
 #set global $header = 'General Settings'
-#set global $sbPath = '../..'
 #set global $topmenu = 'config'
 ##
 #import os.path
@@ -32,8 +31,8 @@
 #set $selected = ' selected="selected"'
 ##
 
-<script src="$sbRoot/js/config.js?v=$sbPID"></script>
-<script src="$sbRoot/js/rootDirs.js?v=$sbPID"></script>
+<script src="$sg_root/js/config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/rootDirs.js?v=$sg_pid"></script>
 
 <div id="config">
 	<div id="config-content">
@@ -290,7 +289,7 @@
     #for $item in $installed
 												<tr><td class="package-col">$item[0].lower()</td><td class="center">#echo $item[1] or '-'#</td><td class="info-col">#echo $sg_var('UPDATES_TODO', {}).get($item[0]) and 'update ready' or $extra_info.get($item[0], 'filled optional')#</td></tr>
     #end for
-    #set $update_link = '<a href="%s/home/check-update">check update (clear failed)</a>' % $sbRoot
+    #set $update_link = '<a href="%s/home/check-update">check update (clear failed)</a>' % $sg_root
     #for $item in $known_failed
 												<tr class="grey-text"><td>$item.lower()</td><td class="center">failed</td><td class="info-col">$update_link</td></tr>
         #set $update_link = ''
@@ -413,7 +412,7 @@
 								<span class="component-desc">
 									<input type="text" name="show_tags" id="show_tags" value="$show_tags" class="form-control input-sm input300" autocorrect="off" autocapitalize="off" spellcheck="false">
 									<span>comma separated names</span>
-									<p class="clear-left note">group shows to the order of this custom list (add shows to groups with <a href="$sbRoot/manage/">mass edit</a>)</p>
+									<p class="clear-left note">group shows to the order of this custom list (add shows to groups with <a href="$sg_root/manage/">mass edit</a>)</p>
 								</span>
 							</label>
 						</div>
@@ -462,7 +461,7 @@
 									<input type="text" id="imdb-url" value="" class="form-control input-sm input250" autocorrect="off" autocapitalize="off" spellcheck="false">
 									<input type="button" class="btn btn-inline" value="Enable" id="imdb-list-onoff">
 									<div class="clear-left">
-									<p><code>imdb.com/user/ur64552276</code> or <code>ur64552276</code> to <span id="view-list">view list</span><a class="hide" id="link-list" href="$sbRoot/add-shows/browse_imdb?api_method=watchlist&account=64552276">view list</a> at "Add from IMDb"
+									<p><code>imdb.com/user/ur64552276</code> or <code>ur64552276</code> to <span id="view-list">view list</span><a class="hide" id="link-list" href="$sg_root/add-shows/browse_imdb?api_method=watchlist&account=64552276">view list</a> at "Add from IMDb"
 									</p></div>
 #end if
 								</span>

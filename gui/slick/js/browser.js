@@ -4,8 +4,8 @@
 	$.Browser = {
 		defaults: {
 			title:             'Choose Directory (or enter manually)',
-			url:               sbRoot + '/browser/',
-			autocompleteURL:   sbRoot + '/browser/complete',
+			url:               $.SickGear.Root + '/browser/',
+			autocompleteURL:   $.SickGear.Root + '/browser/complete',
 			include_files:      0,
 			showBrowseButton:  !0
 		}

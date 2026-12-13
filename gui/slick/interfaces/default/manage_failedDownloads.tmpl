@@ -6,14 +6,13 @@
 ##
 #set global $header = 'Failed Downloads'
 #set global $title = 'Failed Downloads'
-#set global $sbPath = '..'
 #set global $topmenu = 'manage'
 #set global $page_body_attr = 'failed'
 ##
 #import os.path
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
 
-<script src="$sbRoot/js/failedDownloads.js?v=$sbPID"></script>
+<script src="$sg_root/js/failedDownloads.js?v=$sg_pid"></script>
 <style>
 .tablesorter .tablesorter-header{padding: 4px 18px 4px 5px}
 </style>
@@ -68,7 +67,7 @@
 				<td data-order="$order">#echo 1 == $order and 'Newest' or $oldest == $order and 'Oldest' or '-'##set $order -= 1#</td>
 				<td class="text-nowrap text-left">#echo re.sub('"', '', $hItem['release'])#</td>
 				<td>#echo ($hItem['size'], '?')[-1 == $hItem['size']]#</td>
-				<td><img src="$sbRoot/images/providers/$provider_image" width="16" height="16" alt="$provider_name" title="$provider_name"></td>
+				<td><img src="$sg_root/images/providers/$provider_image" width="16" height="16" alt="$provider_name" title="$provider_name"></td>
 				<td data-order="0"><input type="checkbox" class="removeCheck" id="remove-#echo re.sub('"', '___', $hItem['release'])#"></td>
 			</tr>
 #end for

@@ -221,16 +221,6 @@ class PageTemplate(Template):
         self.sg_request_time = web_handler.request.request_time
         # the stamp is read by the first page, so it is of the files the pages of this run were made from
         gui_stamp()
-        # then switch off the `sb` variants later (should reduce the number of issues for users)
-        # when vars inside templates are migrated to sg_
-        self.sbHost = self.sg_host
-        self.sbHttpPort = self.sg_http_port
-        self.sbHttpsPort = self.sg_https_port
-        self.sbRoot = self.sg_root
-        self.sbHttpsEnabled = self.sg_https_enabled
-        self.sbHandleReverseProxy = self.sg_handle_reverse_proxy
-        self.sbThemeName = self.sg_theme_name
-        self.sbPID = self.sg_pid
 
         self.log_num_errors = len(classes.ErrorViewer.errors)
         if None is not sickgear.showList:

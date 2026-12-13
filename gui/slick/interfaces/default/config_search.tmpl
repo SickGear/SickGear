@@ -6,7 +6,6 @@
 ##
 #set global $title = 'Config - Search Tasks'
 #set global $header = 'Search Settings'
-#set global $sbPath = '../..'
 #set global $topmenu = 'config'
 ##
 #import os.path
@@ -16,8 +15,8 @@
 	var config = {defaultHost: $clients.default_host}
 //-->
 </script>
-<script src="$sbRoot/js/configSearch.js?v=$sbPID"></script>
-<script src="$sbRoot/js/config.js?v=$sbPID"></script>
+<script src="$sg_root/js/configSearch.js?v=$sg_pid"></script>
+<script src="$sg_root/js/config.js?v=$sg_pid"></script>
 
 #if $varExists('header')
 	<h1 class="header">$header</h1>
@@ -47,7 +46,7 @@
 
 					<div class="component-group-desc">
 						<h3>Search Tasks</h3>
-						<p>How to manage searching with <a href="$sbRoot/config/providers/">providers</a>.</p>
+						<p>How to manage searching with <a href="$sg_root/config/providers/">providers</a>.</p>
 					</div>
 
 					<fieldset class="component-group-list">
@@ -95,7 +94,7 @@
 								<span class="component-title">Snatch cache</span>
 								<span class="component-desc">
 									<input type="text" name="snatch_cache_days" value="$sickgear.SNATCH_CACHE_DAYS" class="form-control input-sm input75" autocorrect="off" autocapitalize="off" spellcheck="false"><p>days to keep releases of your shows (0 to disable, max $sickgear.MAX_SNATCH_CACHE_DAYS)</p>
-									<p class="clear-left note">used to snatch episodes set wanted later, <a href="$sbRoot/cache/">#echo '{:,}'.format($cache_releases)# item$maybe_plural($cache_releases)</a>, cache database #echo '%.1f' % $cache_mb# MB</p>
+									<p class="clear-left note">used to snatch episodes set wanted later, <a href="$sg_root/cache/">#echo '{:,}'.format($cache_releases)# item$maybe_plural($cache_releases)</a>, cache database #echo '%.1f' % $cache_mb# MB</p>
 								</span>
 							</label>
 						</div>
@@ -161,7 +160,7 @@
 								<span class="component-desc">
 #set $shows = []
 #for $show in $using_rls_ignore_words
-    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sbRoot, $show[0], $show[1]))
+    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sg_root, $show[0], $show[1]))
 #end for
 #if len($using_rls_ignore_words)
 									<p style="line-height:1.2em;margin-top:6px">#echo ', '.join($shows)#</p>
@@ -173,7 +172,7 @@
 								<span class="component-desc">
 #set $shows = []
 #for $show in $using_exclude_ignore_words
-    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sbRoot, $show[0], $show[1]))
+    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sg_root, $show[0], $show[1]))
 #end for
 #if len($using_exclude_ignore_words)
 									<p style="margin-top:6px">#echo ', '.join($shows)#</p>
@@ -195,7 +194,7 @@
 								<span class="component-desc">
 #set $shows = []
 #for $show in $using_rls_require_words
-    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sbRoot, $show[0], $show[1]))
+    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sg_root, $show[0], $show[1]))
 #end for
 #if len($using_rls_require_words)
 									<p style="line-height:1.2em;margin-top:6px">#echo ', '.join($shows)#</p>
@@ -207,7 +206,7 @@
 								<span class="component-desc">
 #set $shows = []
 #for $show in $using_exclude_require_words
-    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sbRoot, $show[0], $show[1]))
+    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sg_root, $show[0], $show[1]))
 #end for
 #if len($using_exclude_require_words)
 									<p style="margin-top:6px">#echo ', '.join($shows)#</p>
@@ -278,7 +277,7 @@
 								<span class="component-desc">
 #if $sickgear.PROXY_SETTING
 									<input type="checkbox" id="provider-tunnel-on" disabled#echo ('', $html_checked)[$sickgear.PROVIDER_TUNNEL]#>
-									<p>off while a proxy host is set under <a href="$sbRoot/config/general/">General</a></p>
+									<p>off while a proxy host is set under <a href="$sg_root/config/general/">General</a></p>
 #else
 									<input type="checkbox" name="provider_tunnel" id="provider-tunnel-on" class="enabler"#echo ('', $html_checked)[$sickgear.PROVIDER_TUNNEL]#>
 									<p>fetch through a tunnel when a provider looks blocked by your ISP</p>
@@ -302,7 +301,7 @@
 		#for $cur_src in $tunnel_sources
 										<label class="tunnel-provider#echo ('', ' tunnel-provider-more')[$cur_src.get_id() not in $tunnel_listed]#">
 											<input type="checkbox" name="provider_tunnel_use" value="$cur_src.get_id()"#echo ('', $html_checked)[$cur_src.tunnel_use()]#>
-											<img src="$sbRoot/images/providers/$cur_src.image_name()" width="16" height="16" alt="">
+											<img src="$sg_root/images/providers/$cur_src.image_name()" width="16" height="16" alt="">
 											<span class="tunnel-provider-name">$cur_src.name</span>
 			#if $cur_src.get_id() in $sickgear.PROVIDER_TUNNEL_BLOCKED
 											<span class="tunnel-tag tunnel-blocked-tag">looks blocked</span>
@@ -320,7 +319,7 @@
 									<button type="button" class="btn-link tunnel-show-all" aria-expanded="false">show #echo len($tunnel_sources) - len($tunnel_listed)# more</button>
 		#end if
 	#else
-									<p>enable a provider on <a href="$sbRoot/config/providers/">Media Providers</a> to list it here</p>
+									<p>enable a provider on <a href="$sg_root/config/providers/">Media Providers</a> to list it here</p>
 	#end if
 								</span>
 							</div>

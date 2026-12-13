@@ -5,15 +5,14 @@
 ##
 #set global $title = 'Config - Subtitles'
 #set global $header = 'Subtitles'
-#set global $sbPath = '../..'
 #set global $topmenu = 'config'
 ##
 #import os.path
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
 
-<script src="$sbRoot/js/configSubtitles.js?v=$sbPID"></script>
-<script src="$sbRoot/js/config.js"></script>
-<script src="$sbRoot/js/lib/jquery.tokeninput.min.js"></script>
+<script src="$sg_root/js/configSubtitles.js?v=$sg_pid"></script>
+<script src="$sg_root/js/config.js"></script>
+<script src="$sg_root/js/lib/jquery.tokeninput.min.js"></script>
 
 <script>
 	\$(document).ready(function() {
@@ -31,8 +30,8 @@
 							',\r\n'.join('{id: "' + lang + '", name: "' + subtitles.get_language_name(lang) + '"}' for lang in sickgear.SUBTITLES_LANGUAGES) if sickgear.SUBTITLES_LANGUAGES != '' else ''
 						%>
 					],
-					resultsFormatter: function(item){ return '<li><img src="$sbRoot/images/flags/svg/lang/' + item['id'] + '.svg"> ' + item[this.propertyToSearch] + '</li>' },
-					tokenFormatter: function(item) { return '<li><img src="$sbRoot/images/flags/svg/lang/' + item['id'] + '.svg"> <p>' + item[this.propertyToSearch] + '</p></li>' },
+					resultsFormatter: function(item){ return '<li><img src="$sg_root/images/flags/svg/lang/' + item['id'] + '.svg"> ' + item[this.propertyToSearch] + '</li>' },
+					tokenFormatter: function(item) { return '<li><img src="$sg_root/images/flags/svg/lang/' + item['id'] + '.svg"> <p>' + item[this.propertyToSearch] + '</p></li>' },
 					flag: 'flag',
 
 				}
@@ -137,7 +136,7 @@
 									<input type="checkbox" id="enable_$curName" class="service_enabler"#if $curService.enabled# checked="checked"#end if#>
     #set $provider_url = $curService.url
 									<a href="<%= anon_url(provider_url) %>" class="imgLink" target="_new">
-										<img src="$sbRoot/images/subtitles/$curService.image" alt="$curService.name" title="$curService.name" width="16" height="16" style="vertical-align:middle">
+										<img src="$sg_root/images/subtitles/$curService.image" alt="$curService.name" title="$curService.name" width="16" height="16" style="vertical-align:middle">
 									</a>
 								</span>
 								<span style="display:inline-block;margin-left:6px">

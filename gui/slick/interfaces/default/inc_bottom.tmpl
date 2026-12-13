@@ -45,7 +45,7 @@
 #set $ep_percentage = '' if $ep_total == 0 else ' (<span class="footer-value">%s%%</span>)' % re.sub(r'(\d+)(\.\d)\d+', r'\1\2', str((float($ep_downloaded)/float($ep_total))*100))
 ##
 #try
-    #set $localRoot = $sbRoot
+    #set $localRoot = $sg_root
 #except NotFound
     #set $localRoot = ''
 #end try

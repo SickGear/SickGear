@@ -2,7 +2,7 @@
 /** @namespace config.showLang */
 /** @namespace config.showIsAnime */
 /** @namespace config.expandIds */
-/*globals $, config, sbRoot, generateAniGroupList*/
+/*globals $, config, generateAniGroupList*/
 
 $(document).ready(function () {
 
@@ -145,7 +145,7 @@ $(document).ready(function () {
 
 		var that$ = $(this);
 		that$.attr('disabled', 'disabled');
-		$.getJSON(sbRoot + '/config/general/export-alt', {'tvid_prodid': $('#tvid_prodid').val()},
+		$.getJSON($.SickGear.Root + '/config/general/export-alt', {'tvid_prodid': $('#tvid_prodid').val()},
 			function (data) {
 				if (data.text) {
 					confirmDialog({
@@ -297,7 +297,7 @@ $(document).ready(function () {
 			saveWait.removeClass('hide').addClass('show');
 		}
 
-		$.getJSON(sbRoot + '/home/save-mapping', param)
+		$.getJSON($.SickGear.Root + '/home/save-mapping', param)
 		 	.done(function (data) {
 				allf.prop('disabled', !1);
 				sbutton.prop('disabled', !1);
@@ -311,8 +311,8 @@ $(document).ready(function () {
 					/** @namespace data.switch */
 					/** @namespace data.switch.mtvid_prodid */
 					if (!isMain && data.hasOwnProperty('switch') && data.switch.hasOwnProperty('Success')) {
-						window.location.replace(sbRoot + '/home/view-show?tvid_prodid=' + $('#tvid_prodid').val());
-						// window.location.replace(sbRoot + '/home/view-show?tvid_prodid=' + data.mtvid_prodid);
+						window.location.replace($.SickGear.Root + '/home/view-show?tvid_prodid=' + $('#tvid_prodid').val());
+						// window.location.replace($.SickGear.Root + '/home/view-show?tvid_prodid=' + data.mtvid_prodid);
 					} else if ((0 <  $('*[data-maybe-main=1]').length)
 						&& (((0 === $('[name^=set-main]').length) && (0 < $('*[data-maybe-main=1]').val()))
 						|| ((0 < $('[name^=set-main]').length) && (0 === $('*[data-maybe-main=1]').val())))) {
@@ -341,7 +341,7 @@ $(document).ready(function () {
 			param[$(selected).attr('id')] = $(selected).prop('checked');
 		});
 
-		$.getJSON(sbRoot + '/home/force-mapping', param)
+		$.getJSON($.SickGear.Root + '/home/force-mapping', param)
 			.done(function (data) {
 				allf.prop('disabled', !1);
 				fbutton.prop('disabled', !1);

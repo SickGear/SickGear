@@ -5,7 +5,6 @@
 ##
 #set global $title = 'Episode Overview'
 #set global $header = 'Episode Overview'
-#set global $sbPath = '..'
 #set global $topmenu = 'manage'
 ##
 #import os.path
@@ -23,7 +22,7 @@
 	<h3>no episodes have status <span class="grey-text">$statusStrings[$which_status].lower()</span></h3>
     #end if
 
-	<form action="$sbRoot/manage/episode-overview" method="get">
+	<form action="$sg_root/manage/episode-overview" method="get">
 
 		Manage episodes with status
 		<select name="which_status" class="form-control form-control-inline input-sm" style="margin:0 10px">
@@ -55,9 +54,9 @@
         $statusList.remove($which_status)
     #end if
 
-<script src="$sbRoot/js/manageEpisodeStatuses.js?v=$sbPID"></script>
+<script src="$sg_root/js/manageEpisodeStatuses.js?v=$sg_pid"></script>
 
-	<form action="$sbRoot/manage/change-episode-statuses" method="post">
+	<form action="$sg_root/manage/change-episode-statuses" method="post">
 		<input type="hidden" id="old-status" name="old_status" value="$which_status">
 		$xsrf_form_html
 
@@ -115,7 +114,7 @@
 				<tr id="$tvid_prodid" class="#echo ('odd', 'even')[$row % 2]##set $row+=1#">
 					<td><input type="checkbox" class="allCheck" id="allCheck-$tvid_prodid" name="$tvid_prodid-all"></td>
 					<td colspan="2" style="width:100%;text-align:left">
-						<a class="whitelink" href="$sbRoot/home/view-show?tvid_prodid=$tvid_prodid">$show_names[$tvid_prodid]</a> <span style="color:#999">($output)</span><input type="button" class="pull-right get_more_eps btn" id="$tvid_prodid-more" value="Expand"><input type="button" class="pull-right get_less_eps btn" id="$tvid_prodid-less" value="Collapse">
+						<a class="whitelink" href="$sg_root/home/view-show?tvid_prodid=$tvid_prodid">$show_names[$tvid_prodid]</a> <span style="color:#999">($output)</span><input type="button" class="pull-right get_more_eps btn" id="$tvid_prodid-more" value="Expand"><input type="button" class="pull-right get_less_eps btn" id="$tvid_prodid-less" value="Collapse">
 					</td>
 				</tr>
     #end for

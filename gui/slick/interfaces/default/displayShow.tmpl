@@ -21,9 +21,8 @@
 #import os.path, os, re
 #set global $inc_top_glide = True
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_top.tmpl')
-<script src="$sbRoot/js/cast.js?v=$sbPID"></script>
+<script src="$sg_root/js/cast.js?v=$sg_pid"></script>
 
-<input type="hidden" id="sbRoot" value="$sbRoot">
 <script>
 <!--
 	var config = {
@@ -42,21 +41,21 @@
 	}
 //-->
 </script>
-<script src="$sbRoot/js/displayShow.js?v=$sbPID"></script>
-<script src="$sbRoot/js/plotTooltip.js?v=$sbPID"></script>
-<script src="$sbRoot/js/sceneExceptionsTooltip.js?v=$sbPID"></script>
+<script src="$sg_root/js/displayShow.js?v=$sg_pid"></script>
+<script src="$sg_root/js/plotTooltip.js?v=$sg_pid"></script>
+<script src="$sg_root/js/sceneExceptionsTooltip.js?v=$sg_pid"></script>
 #if $sg_var('USE_IMDB_INFO')
-<script src="$sbRoot/js/ratingTooltip.js?v=$sbPID"></script>
+<script src="$sg_root/js/ratingTooltip.js?v=$sg_pid"></script>
 #end if
-<script src="$sbRoot/js/ajaxEpSearch.js?v=$sbPID"></script>
-<script src="$sbRoot/js/ajaxEpSubtitles.js?v=$sbPID"></script>
-<script src="$sbRoot/js/lib/jquery.bookmarkscroll.js?v=$sbPID"></script>
-<script src="$sbRoot/js/lib/jquery.collapser.min.js?v=$sbPID"></script>
-<script src="$sbRoot/js/lib/select2.full.min.js"></script>
+<script src="$sg_root/js/ajaxEpSearch.js?v=$sg_pid"></script>
+<script src="$sg_root/js/ajaxEpSubtitles.js?v=$sg_pid"></script>
+<script src="$sg_root/js/lib/jquery.bookmarkscroll.js?v=$sg_pid"></script>
+<script src="$sg_root/js/lib/jquery.collapser.min.js?v=$sg_pid"></script>
+<script src="$sg_root/js/lib/select2.full.min.js"></script>
 
-<link href="$sbRoot/css/lib/select2.css" rel="stylesheet">
+<link href="$sg_root/css/lib/select2.css" rel="stylesheet">
 <style>
-.bfr{position:absolute;left:-999px;top:-999px}.bfr img,.spinner,.spinner2,img.queued,img.search,img.yes,img.no,img.success,img.upgrade{display:inline-block;width:16px;height:16px}.spinner{background:url(${sbRoot}/images/loading16${theme_suffix}.gif) no-repeat 0 0}.spinner2{background:url(${sbRoot}/images/loading16-red.gif) no-repeat 0 0}img.queued{background:url(${sbRoot}/images/queued.png) no-repeat 0 0}img.search{background:url(${sbRoot}/images/search16.png) no-repeat 0 0}img.yes{background:url(${sbRoot}/images/yes16.png) no-repeat 0 0}img.no{background:url(${sbRoot}/images/no16.png) no-repeat 0 0}img.success{background:url(${sbRoot}/images/down-success.png) no-repeat 0 0}img.upgrade{background:url(${sbRoot}/images/down-upgrade.png) no-repeat 0 0}
+.bfr{position:absolute;left:-999px;top:-999px}.bfr img,.spinner,.spinner2,img.queued,img.search,img.yes,img.no,img.success,img.upgrade{display:inline-block;width:16px;height:16px}.spinner{background:url(${sg_root}/images/loading16${theme_suffix}.gif) no-repeat 0 0}.spinner2{background:url(${sg_root}/images/loading16-red.gif) no-repeat 0 0}img.queued{background:url(${sg_root}/images/queued.png) no-repeat 0 0}img.search{background:url(${sg_root}/images/search16.png) no-repeat 0 0}img.yes{background:url(${sg_root}/images/yes16.png) no-repeat 0 0}img.no{background:url(${sg_root}/images/no16.png) no-repeat 0 0}img.success{background:url(${sg_root}/images/down-success.png) no-repeat 0 0}img.upgrade{background:url(${sg_root}/images/down-upgrade.png) no-repeat 0 0}
 .images i{margin-right:6px;margin-top:5px}.hide{display:none}
 .tvshowImg{border:1px solid transparent;min-width:226px;min-hieght:332px}.spinner2{margin-top:3px !important}
 .select2-results__group{color: #eee; background-color: rgb(51,51,51)}
@@ -70,13 +69,13 @@
 #select2-pickShow-results .select2-results__option{white-space:nowrap}
 #select2-pickShow-results .select2-results__option--highlighted.select2-results__option--selectable .ended{color:white}
 </style>
-<div class="bfr"><img src="$sbRoot/images/loading16${theme_suffix}.gif"><img src="$sbRoot/images/loading16-red.gif"><img src="$sbRoot/images/queued.png"><img src="$sbRoot/images/search16.png"><img src="$sbRoot/images/no16.png"><img src="$sbRoot/images/yes16.png"><img src="$sbRoot/images/down-success.png"><img src="$sbRoot/images/down-upgrade.png"></div>
+<div class="bfr"><img src="$sg_root/images/loading16${theme_suffix}.gif"><img src="$sg_root/images/loading16-red.gif"><img src="$sg_root/images/queued.png"><img src="$sg_root/images/search16.png"><img src="$sg_root/images/no16.png"><img src="$sg_root/images/yes16.png"><img src="$sg_root/images/down-success.png"><img src="$sg_root/images/down-upgrade.png"></div>
 
 <div id="background-container">
 #if $has_art
 	<ul>
     #for $k, ($image, $rating) in enumerate($fanart)
-		<li class="#echo ' '.join((x for x in ({10:'group', 20:'fave', 30:'avoid'}.get($rating, ''), ('', 'background first-load')[$start_image == $k]) if x)) #" style="background-image:url($sbRoot/show-poster/?tvid_prodid=$show_obj.tvid_prodid&which=fanart_$image)"></li>
+		<li class="#echo ' '.join((x for x in ({10:'group', 20:'fave', 30:'avoid'}.get($rating, ''), ('', 'background first-load')[$start_image == $k]) if x)) #" style="background-image:url($sg_root/show-poster/?tvid_prodid=$show_obj.tvid_prodid&which=fanart_$image)"></li>
     #end for
 	</ul>
 #end if
@@ -116,8 +115,8 @@
 #end if
 	<div class="display-show-container">
 		<div id="posterCol" class="hidden-xs">
-			<a href="$sbRoot/show-poster/?tvid_prodid=$show_obj.tvid_prodid&amp;which=poster" rel="dialog">
-				<img src="$sbRoot/show-poster/?tvid_prodid=$show_obj.tvid_prodid&amp;which=poster_thumb" title="View poster for $show_obj.name" class="tvshowImg addQTip" alt="">
+			<a href="$sg_root/show-poster/?tvid_prodid=$show_obj.tvid_prodid&amp;which=poster" rel="dialog">
+				<img src="$sg_root/show-poster/?tvid_prodid=$show_obj.tvid_prodid&amp;which=poster_thumb" title="View poster for $show_obj.name" class="tvshowImg addQTip" alt="">
 			</a>
 		</div>
 
@@ -209,19 +208,19 @@
         #if not $TVInfoAPI($src_id).config.get('defunct')
 							<a class="service addQTip#if $show_obj.tvid == $src_id# main#end if#" href="$anon_url($TVInfoAPI($src_id).config['show_url'] % $show_obj.ids[$src_id]['id'])" rel="noreferrer" onclick="window.open(this.href, '_blank'); return !1;" title="View $src_name info in new tab">
         #else#
-							<a class="service addQTip" href="$sbRoot/home/edit-show?tvid_prodid=$show_obj.tvid_prodid#core-component-group3" title="Edit related show IDs">
+							<a class="service addQTip" href="$sg_root/home/edit-show?tvid_prodid=$show_obj.tvid_prodid#core-component-group3" title="Edit related show IDs">
         #end if#
-								<span><img alt="$src_name" height="16" width="16" src="$sbRoot/images/$TVInfoAPI($src_id).config['icon']"></span>
+								<span><img alt="$src_name" height="16" width="16" src="$sg_root/images/$TVInfoAPI($src_id).config['icon']"></span>
 							</a>
     #end if
 #end for
 #if $has_art and $tvdb_id
 							<a class="service addQTip" href="$anon_url('https://fanart.tv/series/', $tvdb_id)" rel="noreferrer" onclick="window.open(this.href, '_blank'); return !1;" title="View Fanart.tv info in new tab">
-								<img alt="Fanart.tv" height="16" width="16" src="$sbRoot/images/fanart.png">
+								<img alt="Fanart.tv" height="16" width="16" src="$sg_root/images/fanart.png">
 							</a>
 #end if
 #if $xem_numbering or $xem_absolute_numbering
-							<a class="service addQTip" href="$anon_url('http://thexem.info/search?q=', $show_obj.name)" rel="noreferrer" onclick="window.open(this.href, '_blank'); return !1;" title="View XEM info in new tab"><img alt="[xem]" height="16" width="16" src="$sbRoot/images/xem.png"></a>
+							<a class="service addQTip" href="$anon_url('http://thexem.info/search?q=', $show_obj.name)" rel="noreferrer" onclick="window.open(this.href, '_blank'); return !1;" title="View XEM info in new tab"><img alt="[xem]" height="16" width="16" src="$sg_root/images/xem.png"></a>
 #end if
 						</span>
 					</div>
@@ -259,7 +258,7 @@
 							<span class="space-right">#echo ($startyear, 'Unknown')[None is $startyear]#</span>
     #if $flags
         #for $country in $show_obj.imdb_info['country_codes'].split('|')
-							<img class="flag space-right" src="$sbRoot/images/flags/${$country.lower()}.png" width="24" height="20">
+							<img class="flag space-right" src="$sg_root/images/flags/${$country.lower()}.png" width="24" height="20">
         #end for
     #end if
 						</span>
@@ -375,17 +374,17 @@ def param(visible=True, rid=None, cache_person=None, cache_char=None, person=Non
         #set $by_people = ', '.join($by_people if 2 > len($by_people) else $by_people[0:-1] + ['and ' + $by_people[-1]])
         #set $caption = ' '.join(([] if not $cur_cast.name else [$cur_cast.name]) + ([] if not $by_people else ['by', $by_people])).replace('"', '&quot;')
 										<li class="cast body glide__slide" data-rid="$next($iter($cur_cast.person)).ref_id()">
-											<a class="thumb" href="$sbRoot/$param(rid=$cur_cast.ref_id(), cache_char=$show_obj, thumb=0, oid=$cur_cast.id)"#if $caption# data-caption="$caption"#end if# rel="glide"><img class="cast-bg" style="display:none" height="150" src="$sbRoot/$param(False, rid=$cur_cast.id, cache_char=$show_obj)"#if $cur_cast.name# alt=""#end if#></a>
+											<a class="thumb" href="$sg_root/$param(rid=$cur_cast.ref_id(), cache_char=$show_obj, thumb=0, oid=$cur_cast.id)"#if $caption# data-caption="$caption"#end if# rel="glide"><img class="cast-bg" style="display:none" height="150" src="$sg_root/$param(False, rid=$cur_cast.id, cache_char=$show_obj)"#if $cur_cast.name# alt=""#end if#></a>
 											<div class="links" style="display:none">
         #if $cur_cast.name
             #set $name = ($cur_cast.name, 'themself')[$cur_cast.name == (('', $cur_cast.person[0].name)[1 == len($cur_cast.person)])]
-												<div class="role">#if not $cur_cast.id#$cur_cast.name#else#<a href="$sbRoot/home/role?$param(rid=$cur_cast.ref_id(), role=$show_obj, oid=$cur_cast.id)">$name</a>#end if#</div>
+												<div class="role">#if not $cur_cast.id#$cur_cast.name#else#<a href="$sg_root/home/role?$param(rid=$cur_cast.ref_id(), role=$show_obj, oid=$cur_cast.id)">$name</a>#end if#</div>
         #else
 												<div class="role">unknown name</div>
         #end if
         #set $p_count = len($cur_cast.person)
         #for $p_num, $cur_person in enumerate($cur_cast.person, 1)
-												<div class="person">#if not $cur_cast.id#$cur_person.name#else#<a href="$sbRoot/home/person?$param(person=$cur_person)">$cur_person.name</a>#end if##if $p_num < $p_count#<span>, </span>#end if#</div>
+												<div class="person">#if not $cur_cast.id#$cur_person.name#else#<a href="$sg_root/home/person?$param(person=$cur_person)">$cur_person.name</a>#end if##if $p_num < $p_count#<span>, </span>#end if#</div>
         #end for
 											</div>
 										</li>
@@ -416,7 +415,7 @@ def param(visible=True, rid=None, cache_person=None, cache_char=None, person=Non
 							#echo ('', '<br><br>')[any($ep_tally)]
     #if $show_ended
         #if $varExists('force_update')
-							A <a href="$sbRoot/$force_update" title="Trigger force full update">force full update</a> may return a plot overview for this ended show
+							A <a href="$sg_root/$force_update" title="Trigger force full update">force full update</a> may return a plot overview for this ended show
         #else
 							Restart SickGear to get a new link here for this ended show
         #end if
@@ -428,7 +427,7 @@ def param(visible=True, rid=None, cache_person=None, cache_char=None, person=Non
 					</div>
 
 					<div id="details-bottom">
-						<span class="label addQTip" title="Info language, $show_obj.lang"><img src="$sbRoot/images/flags/svg/lang/${show_obj.lang}.png" width="24" height="20" alt="" style="margin-top:-1px"></span>
+						<span class="label addQTip" title="Info language, $show_obj.lang"><img src="$sg_root/images/flags/svg/lang/${show_obj.lang}.png" width="24" height="20" alt="" style="margin-top:-1px"></span>
 						<span class="label addQTip" title="Location#echo (' no longer exists" style="background-color:#8f1515"', '"')[$showLoc[1]]#>$showLoc[0]</span>
 						<span id="data-size" class="label" style="cursor:help">$human($get_size($showLoc[0]))</span>
 #set $filecount = sum([$c for $k, $c in $ep_counts['videos'].items()])

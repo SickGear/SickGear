@@ -218,7 +218,7 @@ function init_buttons(){
 				lang_name = cc_alpha3_to_alpha2[tag_name.toLowerCase()] || tag_name.toLowerCase();
 				lang_name = regionNamesInEnglish.of(lang_name);
 			}} catch {}
-			let country_img = $('<img style="margin:0 0 2px 4px;width:' + width + 'px;height:11px;vertical-align:middle" title="' + (lang_name || tag_name.toLowerCase()) + '" src="' + sg_root + '/images/flags/' + extra_lang + tag_name.toLowerCase() + file_ext + '" width="' + width +'" height="11">');
+			let country_img = $('<img style="margin:0 0 2px 4px;width:' + width + 'px;height:11px;vertical-align:middle" title="' + (lang_name || tag_name.toLowerCase()) + '" src="' + $.SickGear.Root + '/images/flags/' + extra_lang + tag_name.toLowerCase() + file_ext + '" width="' + width +'" height="11">');
 			$(new_label).prepend(country_img);
 		}
 		$(parent_obj).append(new_checkbox).append(new_label);

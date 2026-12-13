@@ -1,4 +1,3 @@
-/* globals sbRoot */
 $(document).ready(function() {
 	$('#showupdatebutton').click(function(){
 		$(this).addClass('disabled');
@@ -43,7 +42,7 @@ $(document).ready(function() {
 
 	$('input[id^="remove-btn-"]').click(function() {
 		var param = {'to_remove': $(this).data('uid'), 'force': $(this).data('force') !== undefined};
-		$.getJSON(sbRoot + '/manage/show-tasks/remove-from-show-queue', param)
+		$.getJSON($.SickGear.Root + '/manage/show-tasks/remove-from-show-queue', param)
 			.done(function(){
 				location.reload();
 			})
@@ -51,7 +50,7 @@ $(document).ready(function() {
 
 	$('input[id^="remove-people-btn-"]').click(function() {
 		var param = {'to_remove': $(this).data('uid')};
-		$.getJSON(sbRoot + '/manage/show-tasks/remove-from-people-queue', param)
+		$.getJSON($.SickGear.Root + '/manage/show-tasks/remove-from-people-queue', param)
 			.done(function(){
 				location.reload();
 			})
@@ -63,7 +62,7 @@ $(document).ready(function() {
 			title: 'Confirm cancel',
 			text: 'Cancel pending actions ?',
 			confirm	: function(){
-				$.getJSON(sbRoot + '/manage/show-tasks/clear-show-queue', param)
+				$.getJSON($.SickGear.Root + '/manage/show-tasks/clear-show-queue', param)
 					.done(function(){
 						location.reload();
 					});
@@ -77,7 +76,7 @@ $(document).ready(function() {
 			title: 'Confirm cancel',
 			text: 'Cancel pending actions ?',
 			confirm	: function(){
-				$.getJSON(sbRoot + '/manage/show-tasks/clear-people-queue', param)
+				$.getJSON($.SickGear.Root + '/manage/show-tasks/clear-people-queue', param)
 					.done(function(){
 						location.reload();
 					});
@@ -94,7 +93,7 @@ $(document).ready(function() {
 		$('.nowarnicon').each(function(i, selected){
 			param[$(selected).data('tvid-prodid')] = $(selected).prop('checked');
 		});
-		$.getJSON(sbRoot + '/manage/show-tasks/switch-ignore-warning', param)
+		$.getJSON($.SickGear.Root + '/manage/show-tasks/switch-ignore-warning', param)
 			.done(function(){
 				var body$ = $('body'), nNotChecked = $('.nowarnicon').not(':checked').length;
 				body$.removeClass('n nn nnn nnnn');

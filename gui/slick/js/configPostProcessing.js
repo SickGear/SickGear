@@ -10,7 +10,7 @@ $(document).ready(function () {
 	})();
 
 	function israr_supported() {
-		$.get(sbRoot + '/config/media-process/is-rar-supported',
+		$.get($.SickGear.Root + '/config/media-process/is-rar-supported',
 			function (data) {
 				if (data == "supported") {
 				} else {
@@ -29,7 +29,7 @@ $(document).ready(function () {
 		var pattern = $('#naming_pattern').val();
 		var multi = $('#naming_multi_ep :selected').val();
 
-		$.get(sbRoot + '/config/media-process/test-naming', {pattern: pattern},
+		$.get($.SickGear.Root + '/config/media-process/test-naming', {pattern: pattern},
 			function (data) {
 				if (data) {
 					$('#naming_example').text(data + '.ext');
@@ -39,7 +39,7 @@ $(document).ready(function () {
 				}
 			});
 
-		$.get(sbRoot + '/config/media-process/test-naming', {pattern: pattern, multi: multi},
+		$.get($.SickGear.Root + '/config/media-process/test-naming', {pattern: pattern, multi: multi},
 			function (data) {
 				if (data) {
 					$('#naming_example_multi').text(data + '.ext');
@@ -49,7 +49,7 @@ $(document).ready(function () {
 				}
 			});
 
-		$.get(sbRoot + '/config/media-process/is-naming-valid', {pattern: pattern, multi: multi},
+		$.get($.SickGear.Root + '/config/media-process/is-naming-valid', {pattern: pattern, multi: multi},
 			function (data) {
 				if (!$('#naming_pattern').is(':visible')){
 					$('#naming_pattern').qtip('toggle', false);
@@ -86,7 +86,7 @@ $(document).ready(function () {
 			return;
 		var pattern = $('#naming_abd_pattern').val();
 
-		$.get(sbRoot + '/config/media-process/test-naming', {pattern: pattern, abd: 'True'},
+		$.get($.SickGear.Root + '/config/media-process/test-naming', {pattern: pattern, abd: 'True'},
 			function (data) {
 				if (data) {
 					$('#naming_abd_example').text(data + '.ext');
@@ -96,7 +96,7 @@ $(document).ready(function () {
 				}
 			});
 
-		$.get(sbRoot + '/config/media-process/is-naming-valid', {pattern: pattern, abd: 'True'},
+		$.get($.SickGear.Root + '/config/media-process/is-naming-valid', {pattern: pattern, abd: 'True'},
 			function (data) {
 				if (!$('#naming_abd_pattern').is(':visible')){
 					$('#naming_abd_pattern').qtip('toggle', false);
@@ -133,7 +133,7 @@ $(document).ready(function () {
 			return;
 		var pattern = $('#naming_sports_pattern').val();
 
-		$.get(sbRoot + '/config/media-process/test-naming', {pattern: pattern, sports: 'True'},
+		$.get($.SickGear.Root + '/config/media-process/test-naming', {pattern: pattern, sports: 'True'},
 			function (data) {
 				if (data) {
 					$('#naming_sports_example').text(data + '.ext');
@@ -143,7 +143,7 @@ $(document).ready(function () {
 				}
 			});
 
-		$.get(sbRoot + '/config/media-process/is-naming-valid', {pattern: pattern, sports: 'True'},
+		$.get($.SickGear.Root + '/config/media-process/is-naming-valid', {pattern: pattern, sports: 'True'},
 			function (data) {
 				if (!$('#naming_sports_pattern').is(':visible')){
 					$('#naming_sports_pattern').qtip('toggle', false);
@@ -182,7 +182,7 @@ $(document).ready(function () {
 		var multi = $('#naming_anime_multi_ep :selected').val();
 		var anime_type = $('input[name="naming_anime"]:checked').val();
 
-		$.get(sbRoot + '/config/media-process/test-naming', {pattern: pattern, anime: 'True', anime_type: anime_type},
+		$.get($.SickGear.Root + '/config/media-process/test-naming', {pattern: pattern, anime: 'True', anime_type: anime_type},
 			function (data) {
 				if (data) {
 					$('#naming_example_anime').text(data + '.ext');
@@ -192,7 +192,7 @@ $(document).ready(function () {
 				}
 			});
 
-		$.get(sbRoot + '/config/media-process/test-naming', {pattern: pattern, multi: multi, anime: 'True', anime_type: anime_type},
+		$.get($.SickGear.Root + '/config/media-process/test-naming', {pattern: pattern, multi: multi, anime: 'True', anime_type: anime_type},
 			function (data) {
 				if (data) {
 					$('#naming_example_multi_anime').text(data + '.ext');
@@ -202,7 +202,7 @@ $(document).ready(function () {
 				}
 			});
 
-		$.get(sbRoot + '/config/media-process/is-naming-valid', {pattern: pattern, multi: multi, anime_type: anime_type},
+		$.get($.SickGear.Root + '/config/media-process/is-naming-valid', {pattern: pattern, multi: multi, anime_type: anime_type},
 			function (data) {
 				if (!$('#naming_anime_pattern').is(':visible')){
 					$('#naming_anime_pattern').qtip('toggle', false);

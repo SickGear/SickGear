@@ -3,12 +3,11 @@
 ##
 #set global $title = 'Config - Anime'
 #set global $header = 'Anime'
-#set global $sbPath = '../..'
 #set global $topmenu = 'config'
 ##
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
 
-<script src="$sbRoot/js/config.js?v=$sbPID"></script>
+<script src="$sg_root/js/config.js?v=$sg_pid"></script>
 
 #if $varExists('header')
 	<h1 class="header">$header</h1>
@@ -54,7 +53,7 @@
 				<div class="component-group">
 
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/providers/anidb.gif" alt="AniDB" title="AniDB" width="24" height="24">
+						<img class="notifier-icon" src="$sg_root/images/providers/anidb.gif" alt="AniDB" title="AniDB" width="24" height="24">
 						<h3><a href="<%= anon_url('http://anidb.info') %>" onclick="window.open(this.href, '_blank'); return false;">AniDB</a></h3>
 						<p>Manage anime releases with AniDB.</p>
 					</div>

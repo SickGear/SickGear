@@ -5,7 +5,6 @@
 ##
 #set global $header = 'Log'
 #set global $title = 'Log'
-#set global $sbPath = '..'
 #set global $topmenu = 'tools'
 #set global $page_body_attr = 'view-log'
 #set $log_level_var = None is $getVar('min_level', None) and 'minLevel' or 'min_level'
@@ -13,8 +12,8 @@
 ##
 #import os.path
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
-<script src="$sbRoot/js/lib/select2.full.min.js"></script>
-<link href="$sbRoot/css/lib/select2.css" rel="stylesheet">
+<script src="$sg_root/js/lib/select2.full.min.js"></script>
+<link href="$sg_root/css/lib/select2.css" rel="stylesheet">
 
 #if $varExists('header')
 	<h1 class="header">$header</h1>
@@ -64,7 +63,7 @@
 	<span class="log-bar-group log-bar-extra log-more">
 		<select id="log-source" class="form-control input-sm" aria-label="Source of the lines" title="show the lines of one part of SickGear, as a search or the processing of files"></select>
 		<span class="log-keys grey-text" tabindex="-1" role="note" aria-label="Keys of this page">keys: / find, Enter next match, Shift+Enter the one before, [ ] step, Ctrl+↑ start, Ctrl+↓ or End live, Esc clear</span>
-		<a class="btn btn-xs" id="log-download" href="$sbRoot/events/download-log/" title="the whole of today's log file">Download</a>
+		<a class="btn btn-xs" id="log-download" href="$sg_root/events/download-log/" title="the whole of today's log file">Download</a>
 		<a class="log-faq" href="https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found" title="the question asked most">FAQ: why an episode is not found or a snatch failed</a>
 	</span>
 	<span class="log-bar-break" aria-hidden="true"></span>
@@ -115,6 +114,6 @@ if (/[?&]events=/.test(location.search))
 </div>
 </div>
 
-<script src="$sbRoot/js/viewLog.js?v=$sbPID"></script>
+<script src="$sg_root/js/viewLog.js?v=$sg_pid"></script>
 
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_bottom.tmpl')
