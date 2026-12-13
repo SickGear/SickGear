@@ -86,6 +86,34 @@ class CspPolicyTest(unittest.TestCase):
         self.assertIn("connect-src 'self' https://host:8082;", webserve.csp_policy('https://host:8082'))
 
 
+class IsAliveTest(unittest.TestCase):
+    """ the pages ask is-alive as plain json, a callback still gets jsonp """
+
+    def ask(self, **args):
+        import sickgear
+        handler = webserve.IsAliveHandler.__new__(webserve.IsAliveHandler)
+        handler.request = types.SimpleNamespace(arguments=dict((k, [v.encode()]) for k, v in args.items()))
+        handler.headers, handler.out = {}, []
+        handler.set_header = lambda k, v: handler.headers.__setitem__(k, v)
+        handler.write = lambda text: handler.out.append(text)
+        org = sickgear.started
+        sickgear.started = True
+        try:
+            webserve.IsAliveHandler.get.__wrapped__(handler)
+        finally:
+            sickgear.started = org
+        return handler.headers.get('Content-Type'), ''.join(handler.out)
+
+    def test_json_and_jsonp(self):
+        import sickgear
+        kind, text = self.ask()
+        self.assertEqual('application/json', kind)
+        self.assertEqual(str(sickgear.PID), json.loads(text)['msg'])
+        kind, text = self.ask(callback='cb1', _='1')
+        self.assertEqual('text/javascript', kind)
+        self.assertTrue(text.startswith('cb1({') and text.endswith(');'))
+
+
 if '__main__' == __name__:
     print('==================')
     print('STARTING - CSP REPORT TESTS')

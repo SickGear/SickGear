@@ -1110,25 +1110,22 @@ class IsAliveHandler(BaseHandler):
     @gen.coroutine
     def get(self, *args, **kwargs):
         kwargs = self.request.arguments
-        if 'callback' in kwargs and '_' in kwargs:
-            callback, _ = kwargs['callback'][0], kwargs['_']
-        else:
-            self.write('Error: Unsupported Request. Send jsonp request with callback variable in the query string.')
-            return
+        # a callback gets jsonp, as before; the pages ask plain json, as a policy of script files stops the eval that
+        # jquery runs a same site jsonp answer by, and a page of another address loads jsonp as a script
+        callback = 'callback' in kwargs and '_' in kwargs and kwargs['callback'][0]
 
         self.set_header('Cache-Control', 'max-age=0,no-cache,no-store')
-        self.set_header('Content-Type', 'text/javascript')
+        self.set_header('Content-Type', ('application/json', 'text/javascript')[bool(callback)])
         self.set_header('Access-Control-Allow-Origin', '*')
         self.set_header('Access-Control-Allow-Headers', 'x-requested-with')
 
         if sickgear.started:
             # gui is the stamp of the scripts on disk, a page with another stamp loads again to get them
-            results = decode_str(callback) + '(' + json_dumps(
-                {'msg': str(sickgear.PID), 'gui': gui_stamp()}) + ');'
+            results = json_dumps({'msg': str(sickgear.PID), 'gui': gui_stamp()})
         else:
-            results = decode_str(callback) + '(' + json_dumps({'msg': 'nope'}) + ');'
+            results = json_dumps({'msg': 'nope'})
 
-        self.write(results)
+        self.write(callback and decode_str(callback) + '(' + results + ');' or results)
 
 
 class WrongHostWebHandler(BaseHandler):
