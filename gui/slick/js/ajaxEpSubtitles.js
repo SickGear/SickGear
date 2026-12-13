@@ -2,7 +2,8 @@ var sgRoot = $.SickGear.Root;
 
 (function(){
 	$.fn.ajaxEpSubtitlesSearch = function(){
-		$('.epSubtitlesSearch').click(function(){
+		// bound once on the document, as ajaxEpSearch
+		$(document).off('click.epSubtitles').on('click.epSubtitles', '.epSubtitlesSearch', function(){
 			var subtitles_td = $(this).parent().siblings('.col-subtitles');
 			var subtitles_search_link = $(this);
 			// fill with the ajax loading gif
