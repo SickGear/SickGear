@@ -767,6 +767,7 @@ class TVCache(object):
             # clear cache
             if data:
                 self.clear_cache(note_names=True)
+                self.note_feed_top(self._title_and_url(data[0])[0])
 
             # parse data
             sql_l = []
@@ -791,6 +792,32 @@ class TVCache(object):
             self.set_last_update()
             # a name of a search later, as a backlog, is logged and added however long it was in the feed
             self.names_before, self.names_kept = set(), {}
+
+    def note_feed_top(self, title):
+        # type: (AnyStr) -> None
+        """
+        a feed lists its newest release first, so a new title at its top is the time the provider last had a release
+        new, whatever shows are added, kept for a provider down or stuck to show its age on the history page
+        """
+        if not title:
+            return
+        top = release_id(title)
+        with self.get_db() as cache_db:
+            name = self.providerID + '_feed'
+            if not cache_db.select('SELECT 1 FROM lastrecentsearch WHERE name = ? AND datetime = ?',
+                                   [name + 'sum', top]):
+                cache_db.mass_action([['INSERT OR REPLACE INTO lastrecentsearch (name, datetime) VALUES (?,?)', _v]
+                                      for _v in ([name, SGDatetime.timestamp_near()], [name + 'sum', top])])
+
+    @staticmethod
+    def feed_times():
+        # type: (...) -> Dict[AnyStr, datetime.datetime]
+        """
+        :return: the time each provider feed last had a release new at its top, see note_feed_top
+        """
+        with CacheDBConnection() as cache_db:
+            return {_r['name'][:-len('_feed')]: SGDatetime.from_timestamp(_r['datetime']) for _r in cache_db.select(
+                "SELECT name, datetime FROM lastrecentsearch WHERE name LIKE '%\\_feed' ESCAPE '\\'")}
 
     def get_rss(self, url, **kwargs):
         return RSSFeeds(self.provider).get_feed(url, **kwargs)

@@ -9176,6 +9176,16 @@ class History(MainHandler):
 
             elif 'failures' in sickgear.HISTORY_LAYOUT:
 
+                # the newest release of each provider, a newznab provider keeps the date its recent search read to, a
+                # torrent provider the time its feed last had a new release at its top
+                from .tvcache import TVCache
+                newest = sickgear.USE_TORRENTS and TVCache.feed_times() or {}
+                t.provider_activity = sorted(
+                    [(_p, _p.last_recent_search) for _p in (sickgear.newznab_providers, [])[not sickgear.USE_NZBS]]
+                    + [(_p, newest.get(_p.get_id())) for _p in (sickgear.providers.sorted_sources(), [])[
+                        not sickgear.USE_TORRENTS] if sickgear.GenericProvider.TORRENT == _p.providerType],
+                    key=lambda _x: _x[1] or SGDatetime(2000, 1, 1), reverse=True)
+
                 t.provider_fail_stats = list(filter(lambda stat: len(stat['fails']), [
                     dict(name=p.name, id=p.get_id(), active=p.is_active(), prov_img=p.image_name(),
                          prov_id=p.get_id(),  # 2020.03.17 legacy var, remove at future date

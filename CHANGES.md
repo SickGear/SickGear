@@ -62,6 +62,7 @@
 * Add to the page foot how long the page took to make and to show, and use the compact foot of the log page on all pages
 * Change the footer to count down next searches, mark a stopped search or low free space, and link the counts
 * Change the Shows menu to mark History, not a layout icon beside it, when a history layout page is open
+* Add torrent providers to the history page provider activity table
 * Change the Shows menu to mark the find row on the add shows pages, and the find tips to read find the show
 * Add a Downloads column after Size on the bulk change page, it sorts shows by share downloaded, and drop Quality
 * Change episode NFO and TBN mark tips to name the file and say if it exists, not just Yes or No
