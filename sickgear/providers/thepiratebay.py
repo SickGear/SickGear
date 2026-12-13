@@ -36,6 +36,8 @@ class ThePirateBayProvider(generic.TorrentProvider):
         self.url_tmpl = {'config_provider_home_uri': '%(home)s',
                          'search': '%(home)s%(vars)s', 'search2': '%(home)s%(vars)s'}
         self.urls = {'api': 'https://apibay.org/q.php?q=%s'}
+        # the recent torrents of the site, newest first, 50 a page, as its search by category gives none since 2026-12
+        self.url_apibay_recent = ['https://apibay.org/precompiled/data_top100_recent%s.json' % _p for _p in ('', '_1')]
 
         self.proper_search_terms = None
 
@@ -82,12 +84,13 @@ class ThePirateBayProvider(generic.TorrentProvider):
 
                 if 'Cache' != mode:
                     search_url = self.urls['api'] % search_string
-                    pages = [self.get_url(search_url, parse_json=True, proxy_browser=True)]
+                    pages = [self.get_url(search_url, parse_json=True)]
                 else:
-                    urls = [self.urls['api'] % 'category:%s' % cur_cat for cur_cat in (205, 208)]
+                    urls = self.url_apibay_recent
                     search_url = ', '.join(urls)
-                    pages = [self.get_url(cur_url, parse_json=True, proxy_browser=True)
-                             for cur_url in urls]
+                    # the tv and hd tv categories of the recent torrents of all categories
+                    pages = [[_i for _i in self.get_url(cur_url, parse_json=True) or []
+                              if str(_i.get('category')) in ('205', '208')] for cur_url in urls]
 
                 seen_not_found = False
                 if any(pages):
@@ -117,8 +120,9 @@ class ThePirateBayProvider(generic.TorrentProvider):
                 if seen_not_found and not len(items[mode]):
                     continue
 
-                html = self.get_url(self.urls['config_provider_home_uri'], proxy_browser=True)
+                html = self.get_url(self.urls['config_provider_home_uri'])
                 if self.should_skip() or not html:
+                    'Cache' == mode and logger.log(f'No recent releases from {self.name}, its api and site gave none')
                     return results
 
                 body = re.sub(r'(?sim).*?(<body.*?)<foot.*', r'\1</body>', html)
@@ -131,24 +135,24 @@ class ThePirateBayProvider(generic.TorrentProvider):
                             search_url = self.urls['search2'] % search_string
                         if search_url:
                             try:
-                                pages = [self.get_url(search_url, proxy_browser=True)]
+                                pages = [self.get_url(search_url)]
                             except ValueError:
                                 pass
                     else:
                         try:
-                            html = self.get_url(self._link(soup.find('a', title="Browse Torrents")['href']), proxy_browser=True)
+                            html = self.get_url(self._link(soup.find('a', title="Browse Torrents")['href']))
                             if html:
                                 js = re.findall(r'check\sthat\s+(\w+.js)\s', html)
                                 if js:
                                     js_file = re.findall(f'<script[^"]+?"([^"]*?{js[0]}[^"]*?).*?</script>', html)
                                     if js_file:
-                                        html = self.get_url(self._link(js_file[0]), proxy_browser=True)
+                                        html = self.get_url(self._link(js_file[0]))
                             if html:  # could be none from previous get_url for js
                                 # html or js can be sourced for parsing cat|browse links
                                 urls = re.findall(
                                         '(?i)<a[^>]+?href="([^>]+?(?:cat|browse)[^>]+?)"[^>]+?>[^>]*?tv shows<', html)
                                 search_url = ', '.join([self._link(cur_url) for cur_url in urls])
-                                pages = [self.get_url(self._link(cur_url), proxy_browser=True) for cur_url in urls]
+                                pages = [self.get_url(self._link(cur_url)) for cur_url in urls]
                         except ValueError:
                             pass
 
