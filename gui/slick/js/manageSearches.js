@@ -1,3 +1,5 @@
+var sgRoot = $.SickGear.Root;
+
 $(function(){
 	$('#recentsearch,#propersearch').click(function(){
 		$(this).addClass('disabled');
@@ -9,7 +11,7 @@ $(function(){
 		if (!$('#recentsearch.disabled,#propersearch.disabled').length)
 			return;
 		setTimeout(function(){
-			$.getJSON($.SickGear.Root + '/manage/search-tasks/search-state')
+			$.getJSON(sgRoot + '/manage/search-tasks/search-state')
 				.done(function(data){
 					$.each({'recentsearch': data.recent, 'propersearch': data.propers}, function(id, busy){
 						$('#' + id).toggleClass('disabled', busy);
@@ -59,14 +61,14 @@ $(function(){
 	});
 	$('input[id^="remove-btn-"]').click(function() {
 		var param = {'to_remove': $(this).data('uid')};
-		$.getJSON($.SickGear.Root + '/manage/search-tasks/remove-from-search-queue', param)
+		$.getJSON(sgRoot + '/manage/search-tasks/remove-from-search-queue', param)
 			.done(function(){
 				location.reload();
 		})
 	});
 	$('input[id^="clear-btn-"]').click(function() {
 		var param = {'search_type': $(this).data('action')};
-		$.getJSON($.SickGear.Root + '/manage/search-tasks/clear-search-queue', param)
+		$.getJSON(sgRoot + '/manage/search-tasks/clear-search-queue', param)
 			.done(function(){
 				location.reload();
 		})

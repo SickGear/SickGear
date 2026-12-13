@@ -1,5 +1,7 @@
 /** @namespace $.SickGear.Root */
 /** @namespace $.SickGear.anonURL */
+var sgRoot = $.SickGear.Root;
+
 $(document).ready(function(){
 
 	$.sgd = !1;
@@ -35,7 +37,7 @@ $(document).ready(function(){
 
 		const params = {url: url, name: name, key: key};
 
-		$.getJSON($.SickGear.Root + '/config/providers/get-newznab-categories', params,
+		$.getJSON(sgRoot + '/config/providers/get-newznab-categories', params,
 			function(data){
 				updateNewznabCaps(data, selectedProvider);
 			});
@@ -63,7 +65,7 @@ $(document).ready(function(){
 			var toAdd = '<li class="ui-state-default" id="' + id + '"> '
 				+ '<input type="checkbox" id="enable_' + id + '" class="provider_enabler" CHECKED> '
 				+ '<a href="' + $.SickGear.anonURL + url + '" class="imgLink" target="_new">'
-				+ '<img src="' + $.SickGear.Root + '/images/providers/newznab.png" alt="' + name + '" width="16" height="16"></a> '
+				+ '<img src="' + sgRoot + '/images/providers/newznab.png" alt="' + name + '" width="16" height="16"></a> '
 				+ name + '</li>', prov$ = $('#provider_order_list');
 
 			prov$.append(toAdd);
@@ -84,7 +86,7 @@ $(document).ready(function(){
 			var toAdd = '<li class="ui-state-default" id="' + id + '"> '
 				+ '<input type="checkbox" id="enable_' + id + '" class="provider_enabler" CHECKED> '
 				+ '<a href="' + $.SickGear.anonURL + url + '" class="imgLink" target="_new">'
-				+ '<img src="' + $.SickGear.Root + '/images/providers/torrentrss.png" alt="' + name + '" width="16" height="16"></a> '
+				+ '<img src="' + sgRoot + '/images/providers/torrentrss.png" alt="' + name + '" width="16" height="16"></a> '
 				+ name + '</li>', prov$ = $('#provider_order_list');
 
 			prov$.append(toAdd);
@@ -422,9 +424,9 @@ $(document).ready(function(){
 		btn$.prop('disabled', !0);
 		list$.empty().append($('<p>').append(
 			$('<img width="16" height="16" style="margin-right:6px">').attr('src',
-				$.SickGear.Root + '/images/loading16' + $.SickGear.themeSpinner + '.gif'),
+				sgRoot + '/images/loading16' + $.SickGear.themeSpinner + '.gif'),
 			document.createTextNode('Fetching indexers ...')));
-		$.getJSON($.SickGear.Root + '/config/providers/get-hydra-indexers', {provider_id: id, force: force ? 1 : 0},
+		$.getJSON(sgRoot + '/config/providers/get-hydra-indexers', {provider_id: id, force: force ? 1 : 0},
 			function(data){
 				if (data.success){
 					list$.data('any', data.any || {});
@@ -544,7 +546,7 @@ $(document).ready(function(){
 			return;
 
 		// send to the form with ajax, get a return value
-		$.getJSON($.SickGear.Root + '/config/providers/can-add-newznab-provider', {name: name, url: url},
+		$.getJSON(sgRoot + '/config/providers/can-add-newznab-provider', {name: name, url: url},
 			function(data){
 				if (data.error !== undefined){
 					alert(data.error);
@@ -568,7 +570,7 @@ $(document).ready(function(){
 		var params = { name: name, url: url, cookies: cookies};
 
 		// send to the form with ajax, get a return value
-		$.getJSON($.SickGear.Root + '/config/providers/can-add-torrent-rss-provider', params,
+		$.getJSON(sgRoot + '/config/providers/can-add-torrent-rss-provider', params,
 			function(data){
 				if (data.error !== undefined){
 					alert(data.error);

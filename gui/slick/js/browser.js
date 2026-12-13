@@ -1,11 +1,13 @@
+var sgRoot = $.SickGear.Root;
+
 ;(function($) {
 'use strict';
 
 	$.Browser = {
 		defaults: {
 			title:             'Choose Directory (or enter manually)',
-			url:               $.SickGear.Root + '/browser/',
-			autocompleteURL:   $.SickGear.Root + '/browser/complete',
+			url:               sgRoot + '/browser/',
+			autocompleteURL:   sgRoot + '/browser/complete',
 			include_files:      0,
 			showBrowseButton:  !0
 		}

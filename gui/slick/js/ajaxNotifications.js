@@ -1,5 +1,7 @@
-var message_url = $.SickGear.Root + '/ui/get-messages',
-	stream_url = $.SickGear.Root + '/ui/notify-stream',
+var sgRoot = $.SickGear.Root;
+
+var message_url = sgRoot + '/ui/get-messages',
+	stream_url = sgRoot + '/ui/notify-stream',
 	source = null, polling = !1,
 	test = !1;
 

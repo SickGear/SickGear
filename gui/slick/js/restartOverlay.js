@@ -10,12 +10,12 @@
  * @param updating the restart follows an update, of SickGear or its Python packages
  */
 function restartOverlay(href, updating){
-	var root = $.SickGear.Root, oldPid = String($.SickGear.PID), newPid = '', oldGui = '', newGui = '',
+	var sgRoot = $.SickGear.Root, oldPid = String($.SickGear.PID), newPid = '', oldGui = '', newGui = '',
 		began = Date.now(), timer = 0,
 		dark = !!$('link[href*="/css/dark.css"]').length,
 		// each step has its icons from the start, they load before the restart, as SickGear serves no image while down
-		icons = '<i><img class="restart-spin" src="' + root + '/images/loading16' + (dark ? '-dark' : '') + '.gif" alt="">'
-			+ '<img class="restart-done" src="' + root + '/images/yes16.png" alt="done"></i>',
+		icons = '<i><img class="restart-spin" src="' + sgRoot + '/images/loading16' + (dark ? '-dark' : '') + '.gif" alt="">'
+			+ '<img class="restart-done" src="' + sgRoot + '/images/yes16.png" alt="done"></i>',
 		overlay$ = $('<div id="restart-overlay" role="dialog" aria-modal="true" aria-labelledby="restart-overlay-title">'
 			+ '<div class="modal-dialog green"><div class="modal-content" tabindex="-1">'
 			+ '<div class="modal-header"><h4 class="modal-title" id="restart-overlay-title">'
@@ -93,7 +93,7 @@ function restartOverlay(href, updating){
 
 	// the main web server is up when the loading message is gone, the loading web server answers it while SickGear starts
 	function phase(){
-		$.ajax({url: root + '/get_message', dataType: 'json', timeout: 5000, cache: !1})
+		$.ajax({url: sgRoot + '/get_message', dataType: 'json', timeout: 5000, cache: !1})
 			.done(function(data){
 				step('phase');
 				showPhaseSteps(data && data.message);
@@ -130,7 +130,7 @@ function restartOverlay(href, updating){
 
 	// the pid of the SickGear that is up, nope while it starts, and the stamp of the files of its pages
 	function isAlive(){
-		return $.ajax({url: root + '/home/is-alive/', dataType: 'json', cache: !1, timeout: 3000}).then(function(data){
+		return $.ajax({url: sgRoot + '/home/is-alive/', dataType: 'json', cache: !1, timeout: 3000}).then(function(data){
 			return {pid: String(data && data.msg), gui: String(data && data.gui || '')};
 		});
 	}

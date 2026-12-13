@@ -21,7 +21,7 @@ $(function(){
 		retry$ = $('#log-retry'), find$ = $('#log-find'), findOnly$ = $('#log-find-only'), findCount$ = $('#log-find-count'),
 		findPrev$ = $('#log-find-prev'), findNext$ = $('#log-find-next'), source$ = $('#log-source'),
 		related$ = $('#log-related'), relatedText$ = $('#log-related-text'),
-		event$ = $('#log-event'), window$ = $('#log-window'), root = $.SickGear.Root,
+		event$ = $('#log-event'), window$ = $('#log-window'), sgRoot = $.SickGear.Root,
 		jumps = {error: $('#log-errors'), warning: $('#log-warnings'), snatch: $('#log-snatches'), anchor: $('#log-anchors')},
 		words = {error: 'error', warning: 'warning', snatch: 'snatch', anchor: 'event'},
 		rxSnatch = /Downloading (\S+) from /;
@@ -332,7 +332,7 @@ $(function(){
 		if (!wide.pending)
 			return showFind();
 		showFind();
-		$.getJSON(root + '/events/view-log-find', {q: text, min_level: level}).done(function(data){
+		$.getJSON(sgRoot + '/events/view-log-find', {q: text, min_level: level}).done(function(data){
 			if (asked !== wide.asked || data.stale)
 				return;
 			wide.pending = !1;
@@ -651,7 +651,7 @@ $(function(){
 	// the events of the log file for the menu, and the lines of the flows picked when they changed
 	function loadEvents(force){
 		var asked = ++flow.asked;
-		$.getJSON(root + '/events/view-log-events', {gen: force ? '' : flow.gen})
+		$.getJSON(sgRoot + '/events/view-log-events', {gen: force ? '' : flow.gen})
 			.fail(function(){
 				if (asked === flow.asked)
 					failed('the events', function(){
@@ -713,7 +713,7 @@ $(function(){
 		flow.picked.forEach(function(v){
 			('k' === v[0] ? kinds : ids).push(v.slice(2));
 		});
-		$.getJSON(root + '/events/view-log-flow', {ids: ids.join(','), kinds: kinds.join(','), min_level: level,
+		$.getJSON(sgRoot + '/events/view-log-flow', {ids: ids.join(','), kinds: kinds.join(','), min_level: level,
 			sig: keep ? flow.sig : '', most: Math.min(cap, 2000)})
 			.fail(function(){
 				failed('the event lines', function(){
@@ -888,10 +888,10 @@ $(function(){
 			flow.picked.forEach(function(v){
 				('k' === v[0] ? kinds : ids).push(v.slice(2));
 			});
-			return $.getJSON(root + '/events/view-log-flow', $.extend({ids: ids.join(','), kinds: kinds.join(','),
+			return $.getJSON(sgRoot + '/events/view-log-flow', $.extend({ids: ids.join(','), kinds: kinds.join(','),
 				min_level: level, most: view.step}, params));
 		}
-		return $.getJSON(root + '/events/view-log-page', $.extend({min_level: level, count: view.step}, params));
+		return $.getJSON(sgRoot + '/events/view-log-page', $.extend({min_level: level, count: view.step}, params));
 	}
 
 	// new lines in the pane get what the others have: buttons, the source and find, the counts and marks
@@ -1145,7 +1145,7 @@ $(function(){
 		retry$.prop('hidden', !0);
 		state$.text('connecting');
 		follow$.prop('disabled', !1);
-		source = new EventSource(root + '/events/view-log-stream?min_level=' + level + '&offset=' + offset);
+		source = new EventSource(sgRoot + '/events/view-log-stream?min_level=' + level + '&offset=' + offset);
 		// the stream is ready at its first event, not at its open, as while SickGear starts or updates, an empty stream
 		// opens that only asks the browser to try again in a second
 		source.addEventListener('ready', function(){
@@ -1656,7 +1656,7 @@ $(function(){
 			source = null;
 		}
 		state$.text('loading');
-		$.getJSON(root + '/events/view-log-lines', {min_level: level})
+		$.getJSON(sgRoot + '/events/view-log-lines', {min_level: level})
 			.fail(function(){
 				failed('the log', reload);
 			})

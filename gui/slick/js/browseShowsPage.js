@@ -1,4 +1,6 @@
 /** the browse shows page: show cards, their sort and tag filters, settings from the page json */
+var sgRoot = $.SickGear.Root;
+
 	var fetchShowInfo = (function(showcardEl, holderEl){
 		// a one time fetch of the show info that a source does not give with its list
 		if ('1' !== showcardEl.attr('data-ajax'))
@@ -11,7 +13,7 @@
 
 		// Set initial text
 		overviewEl.html('Fetching overview...');
-		$.getJSON($.SickGear.Root + '/add-shows/tvi-get-showinfo', {
+		$.getJSON(sgRoot + '/add-shows/tvi-get-showinfo', {
 			tvid_prodid: showcardEl.attr('data-id'),
 			oldest_dt: $('#oldest').attr('data-oldest-dt'),
 			newest_dt: $('#newest').attr('data-newest-dt'),
@@ -118,7 +120,7 @@
 			showfilter[n] = item.value;
 		});
 
-		$.getJSON($.SickGear.Root + '/add-shows/browse-mru', {
+		$.getJSON(sgRoot + '/add-shows/browse-mru', {
 			browse_type: browse_type,
 			showsort: showsort.join(','), showfilter: showfilter.join(',')
 		});
@@ -312,7 +314,7 @@ $(function() {
 			else if (-1 !== filterValue.indexOf('more_ne')){
 				filterValue = $('#showfilter').find('option:not([value^="more_"]).selected').val() + '?more=1';
 			}
-			location = $.SickGear.Root + '/add-shows/' + filterValue;
+			location = sgRoot + '/add-shows/' + filterValue;
 		}
 	});
 

@@ -2,7 +2,7 @@
 $(document).ready(function()
 {
 	var table$ = $('#cacheTable'), provs$ = $('.cache-provider'), said$ = $('.cache-said'), narrow = [],
-		root = $.SickGear.Root, loaded = {}, open = {}, allOpen = !1, total = null, totalAll = null, query = '', next = {}, timer, heads = [],
+		sgRoot = $.SickGear.Root, loaded = {}, open = {}, allOpen = !1, total = null, totalAll = null, query = '', next = {}, timer, heads = [],
 		// the tabs, each a part of the cache; the rows of the first view, each names the tabs it is in, in data-cat
 		tabs$ = $('.cache-tab'), tab = tabs$.first().attr('data-tab'), rows = table$.children('tbody').children('tr').get(),
 		// a show or a provider tab lists the releases of a pick, of all the cache holds
@@ -52,13 +52,13 @@ $(document).ready(function()
 			var when = esc([r.prov_name, r.source].filter(Boolean).join('::') + (r.prov_off ? ' (off)' : '') + ' @ ' + r.when),
 				show = esc(r.show_name || 'removed show ' + r.indexer + ':' + r.indexerid);
 			return '<tr class="cache-fetched' + (r.ignored ? ' cache-ignored' : '') + '" data-key="' + esc(r.group_key) + '" data-q="' + esc(r.quality) + '"' + (r.cands || r.cands_if ? ' data-cands="' + esc(r.cands) + '" data-cands-if="' + esc(r.cands_if || 0) + '" data-first="' + esc(r.first) + '"' + (r.first_short ? ' data-first-short="' + esc(r.first_short) + '"' : '') : '') + '><td class="col-cache" data-text="' + esc(r.provider) + '">' + (r.prov_image
-					? '<img src="' + root + '/images/providers/' + esc(r.prov_image) + '" class="addQTip" alt="' + esc(r.prov_name) + '" data-hint="' + when + '" width="16" height="16">'
+					? '<img src="' + sgRoot + '/images/providers/' + esc(r.prov_image) + '" class="addQTip" alt="' + esc(r.prov_name) + '" data-hint="' + when + '" width="16" height="16">'
 					: '<span class="addQTip" data-hint="' + when + '">' + esc(r.prov_name) + '</span>') + '</td>'
-				+ '<td class="col-show col-wide">' + (r.show_name ? '<a tabindex="-1" href="' + root + '/home/view-show?tvid_prodid=' + esc(r.indexer + ':' + r.indexerid) + '#season-' + esc(r.season) + '" data-hint="' + show + '">' + show + '</a>' : '<span class="grey-text">' + show + '</span>') + '</td>'
+				+ '<td class="col-show col-wide">' + (r.show_name ? '<a tabindex="-1" href="' + sgRoot + '/home/view-show?tvid_prodid=' + esc(r.indexer + ':' + r.indexerid) + '#season-' + esc(r.season) + '" data-hint="' + show + '">' + show + '</a>' : '<span class="grey-text">' + show + '</span>') + '</td>'
 				+ '<td class="col-cache col-sn col-wide" data-text="' + esc(r.sxe_sort) + '">' + esc(r.sxe) + '</td>'
 				+ '<td class="col-name-cache" data-text="' + esc(r.name) + '"' + (r.place ? ' data-pick="' + esc(r.place) + '"' : '') + '><button type="button" class="cache-name addQTip" tabindex="-1" data-id="' + esc(r.id) + '" data-tip="' + esc(r.link_tip) + '" data-when="' + when + '" aria-label="copy the link of ' + esc(r.name) + '">'
 				+ esc(r.name).split('.').join('.<wbr>') + '</button>' + (r.source ? ' <span class="cache-source grey-text">via ' + esc(r.source) + '</span>' : '')
-				+ (r.snatched ? ' <a class="cache-snatched-note" href="' + root + '/history/" tabindex="-1">' + esc(r.snatched) + (r.pick ? ', now ' + esc(r.pick) + ' pick' : '') + '</a>' : '')
+				+ (r.snatched ? ' <a class="cache-snatched-note" href="' + sgRoot + '/history/" tabindex="-1">' + esc(r.snatched) + (r.pick ? ', now ' + esc(r.pick) + ' pick' : '') + '</a>' : '')
 				+ (r.ignored || r.if_wanted ? ' <a class="' + (r.ignored ? 'cache-ignored-note' : 'cache-wanted-note') + '" href="' + esc(r.ignored_link) + '" target="_blank" rel="noopener noreferrer" tabindex="-1">'
 					+ (r.ignored ? 'rejected: ' + esc(r.ignored) : esc(r.if_wanted)) + '</a>' : '')
 				+ (r.pick && !r.snatched ? ' <span class="cache-pick" data-hint="the order a search takes the releases of this episode in, once the 1st is set failed the 2nd comes next' + (r.if_wanted ? ', once the ' + (/^paused/.test(r.if_wanted) ? 'show is unpaused' : 'episode is wanted') : '') + '">' + (r.if_wanted ? 'would be ' : '') + esc(r.pick) + ' pick</span>' : '')
@@ -294,7 +294,7 @@ $(document).ready(function()
 		},
 		// rows of the cache endpoint added to the table, those already on it skipped, none once the tab or filters changed
 		fetchRows = function (params, key) {
-			return $.post(root + '/cache/rows', $.extend({_xsrf: Cookies.get('_xsrf')}, params), null, 'json').then(function (data) {
+			return $.post(sgRoot + '/cache/rows', $.extend({_xsrf: Cookies.get('_xsrf')}, params), null, 'json').then(function (data) {
 				var html = key !== query ? [] : $.map(data.rows, function (r) {
 					if (loaded[r.id]) return null;
 					loaded[r.id] = 1;
@@ -636,7 +636,7 @@ $(document).ready(function()
 		// the candidates of each tab, provider and show, counted apart, as each release of the cache is checked;
 		// the page does not wait for it, the counts are of the cache, not of a filter or the choice to show rejects
 		fetchCounts = function () {
-			$.post(root + '/cache/counts', {_xsrf: Cookies.get('_xsrf')}, null, 'json').done(function (data) {
+			$.post(sgRoot + '/cache/counts', {_xsrf: Cookies.get('_xsrf')}, null, 'json').done(function (data) {
 				tabs$.each(function () { setCount($(this).find('.cache-n'), data.tabs[this.getAttribute('data-tab')]); });
 				provs$.each(function () { setCount($(this).find('.cache-n'), data.provs[$(this).attr('data-pid')]); });
 				pick$.find('option[value!=""]').each(function () {
@@ -938,7 +938,7 @@ $(document).ready(function()
 			said$.text(text + ', ' + btn$.text());
 			setTimeout(function () { btn$.qtip('option', 'content.text', copyTip(btn$)); }, failed ? 4000 : 1500);
 		};
-		$.post($.SickGear.Root + '/cache/link', {_xsrf: Cookies.get('_xsrf'), rid: btn$.attr('data-id')}, null, 'json').done(function (data) {
+		$.post(sgRoot + '/cache/link', {_xsrf: Cookies.get('_xsrf'), rid: btn$.attr('data-id')}, null, 'json').done(function (data) {
 			var url = data && data.url, select = function () {
 				// a page not on https has no clipboard api
 				var box$ = $('<textarea>').val(url).appendTo(document.body).trigger('select'),
