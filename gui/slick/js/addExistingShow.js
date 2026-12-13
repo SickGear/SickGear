@@ -107,3 +107,9 @@ $(document).ready(function(){
 	});
 
 });
+
+// the suggest button of the table this page loads, the name with the suggested year
+$(document).on('click', '#suggest', function(){
+	var el$ = $('#suggest').closest('td').find('input[type="text"]');
+	el$.val(el$.attr('data-name') + $('#suggest').attr('data-suggest'));
+});

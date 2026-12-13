@@ -1,3 +1,4 @@
+import datetime
 import json
 import types
 import unittest
@@ -8,30 +9,36 @@ from sickgear import webserve
 
 
 class CspReportTest(unittest.TestCase):
-    """ each place a report-only policy would stop is logged once, a body that is too big or not json is dropped """
+    """ each place a report-only policy would stop is logged once, on one line with each field cut; a body that is not
+    a report, too big, or not of a report type is dropped, with no error """
 
     def setUp(self):
-        self.org = webserve.CspReportHandler.seen, webserve.logger.debug
-        webserve.CspReportHandler.seen = set()
+        cls = webserve.CspReportHandler
+        self.org = cls.seen, cls.seen_day, webserve.logger.debug
+        cls.seen, cls.seen_day = set(), datetime.date.today()
         self.logged = []
         webserve.logger.debug = lambda msg, *a, **k: self.logged.append(msg)
 
     def tearDown(self):
-        webserve.CspReportHandler.seen, webserve.logger.debug = self.org
+        cls = webserve.CspReportHandler
+        cls.seen, cls.seen_day, webserve.logger.debug = self.org
 
-    def post(self, body):
-        handler = types.SimpleNamespace(request=types.SimpleNamespace(body=body), status=None)
+    @staticmethod
+    def post(body, content_type='application/csp-report'):
+        handler = webserve.CspReportHandler.__new__(webserve.CspReportHandler)
+        handler.request = types.SimpleNamespace(body=body, headers={'Content-Type': content_type})
+        handler.status = None
         handler.set_status = lambda code: setattr(handler, 'status', code)
-        handler.seen, handler.max_seen = webserve.CspReportHandler.seen, webserve.CspReportHandler.max_seen
         webserve.CspReportHandler.post.__wrapped__(handler)
         return handler.status
 
     @staticmethod
-    def report(line=12, page='/home/view-show?tvid_prodid=1:2'):
-        return json.dumps({'csp-report': {
-            'document-uri': 'http://127.0.0.1:8081%s' % page, 'effective-directive': 'script-src-elem',
-            'blocked-uri': 'inline', 'source-file': 'http://127.0.0.1:8081/home/view-show', 'line-number': line,
-            'script-sample': 'var  a =\n 1;'}}).encode()
+    def report(line=12, page='/home/view-show?tvid_prodid=1:2', **fields):
+        data = {'document-uri': 'http://127.0.0.1:8081%s' % page, 'effective-directive': 'script-src-elem',
+                'blocked-uri': 'inline', 'source-file': 'http://127.0.0.1:8081/home/view-show', 'line-number': line,
+                'script-sample': 'var  a =\n 1;'}
+        data.update(fields)
+        return json.dumps({'csp-report': data}).encode()
 
     def test_logged_once(self):
         self.assertEqual(204, self.post(self.report()))
@@ -42,10 +49,29 @@ class CspReportTest(unittest.TestCase):
         self.assertEqual(2, len(self.logged))
 
     def test_dropped(self):
-        self.assertEqual(204, self.post(b'not json'))
-        self.assertEqual(204, self.post(b'x' * 20000))
-        self.assertEqual(204, self.post(json.dumps(['not', 'a', 'report']).encode()))
+        for cur_body, cur_type in ((b'not json', None), (b'x' * 20000, None), (json.dumps(['a']).encode(), None),
+                                   (json.dumps({'csp-report': 'x'}).encode(), None),
+                                   (self.report(**{'document-uri': 'http://['}), None),
+                                   (self.report(), 'application/x-www-form-urlencoded'), (self.report(), 'text/plain')):
+            self.assertEqual(204, self.post(cur_body, *([cur_type] if cur_type else [])), cur_body[:40])
         self.assertEqual([], self.logged)
+
+    def test_one_line_cut(self):
+        self.post(self.report(**{'effective-directive': 'script-src\nForged line',
+                                 'source-file': 'http://h/' + 'a' * 500}))
+        self.assertEqual(1, len(self.logged))
+        self.assertNotIn('\n', self.logged[0])
+        self.assertIn('script-src Forged line', self.logged[0])
+        self.assertLess(len(self.logged[0]), 400)
+
+    def test_cleared_each_day(self):
+        cls = webserve.CspReportHandler
+        cls.seen = set(('x%s' % n, '', '', '', 0) for n in range(cls.max_seen))
+        self.post(self.report())
+        self.assertEqual([], self.logged)  # full today
+        cls.seen_day = datetime.date.today() - datetime.timedelta(days=1)
+        self.post(self.report())
+        self.assertEqual(1, len(self.logged))
 
 
 if '__main__' == __name__:

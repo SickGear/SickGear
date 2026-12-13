@@ -456,3 +456,20 @@ $(function() {
 	});
 	init_buttons();
 });
+
+// a view saved as in library, not in library, or with hidden shows, is restored
+$(document).ready(function(){
+	if (!config.restoreView)
+		return;
+	if ('hide' === config.restoreView)
+		$('.show-card').filter($('.hide')).removeClass('hide').addClass('to-hide');
+	else
+		$('.show-card').filter($('.to-hide')).removeClass('to-hide').addClass('hide');
+	var dev = !1;
+	$.iso.one('revealComplete', function(){llUpdate(); dev && console.log('revealed')});
+	$.iso.one('layoutComplete', function(){llUpdate(); dev && console.log('layout')});
+	$.iso.one('arrangeComplete', function(){llUpdate(); dev && console.log('arranged')});
+	$.iso.one('hideComplete', function(){llUpdate(); dev && console.log('hidden')});
+	$.iso.isotope({ filter: iso_filter_func });
+	$.iso.isotope('layout');
+});

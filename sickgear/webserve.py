@@ -984,32 +984,50 @@ class CspReportHandler(BaseHandler):
     is logged once, by page, rule, blocked source, and script file and line
     """
     seen = set()
+    seen_day = None
     max_seen = 500
 
     def check_xsrf_cookie(self):
         # a browser sends a report with no form token
         pass
 
+    @staticmethod
+    def _text(value, size):
+        # a field of a report on one line and cut, as it goes into the log
+        return re.sub(r'\s+', ' ', str(value or ''))[:size]
+
     @authenticated
     def post(self, *args, **kwargs):
         self.set_status(204)
-        if 16384 < len(self.request.body or b'') or self.max_seen <= len(self.seen):
+        # a browser sends a report as application/csp-report, a type a form of another site cannot post as it is
+        if self.request.headers.get('Content-Type', '').split(';')[0].strip() not in (
+                'application/csp-report', 'application/reports+json') or 16384 < len(self.request.body or b''):
+            return
+        cls = CspReportHandler
+        # the places are cleared each day, so reports never stop for good once the list is full
+        if dt_date.today() != cls.seen_day:
+            cls.seen_day, cls.seen = dt_date.today(), set()
+        if cls.max_seen <= len(cls.seen):
             return
         try:
-            report = json_loads(self.request.body).get('csp-report') or {}
+            report = json_loads(self.request.body)
+            report = isinstance(report, dict) and report.get('csp-report')
+            if not isinstance(report, dict):
+                return
+            page = self._text(urlparse(str(report.get('document-uri') or '')).path, 120)
+            rule = self._text(report.get('effective-directive') or report.get('violated-directive'), 40)
+            blocked = str(report.get('blocked-uri') or '')
+            blocked = self._text(blocked if blocked in ('inline', 'eval', 'self', '') else urlparse(blocked).path
+                                 or blocked, 120)
+            source = self._text(urlparse(str(report.get('source-file') or '')).path, 120)
+            line = helpers.try_int(report.get('line-number'), 0)
+            sample = self._text(report.get('script-sample'), 60)
         except (BaseException, Exception):
             return
-        page = urlparse(str(report.get('document-uri') or '')).path
-        rule = str(report.get('effective-directive') or report.get('violated-directive') or '')[:40]
-        blocked = str(report.get('blocked-uri') or '')
-        blocked = blocked if blocked in ('inline', 'eval', 'self', '') else urlparse(blocked).path or blocked[:80]
-        source = urlparse(str(report.get('source-file') or '')).path
-        line = helpers.try_int(report.get('line-number'), 0)
         key = (page, rule, blocked, source, line)
-        if key in self.seen:
+        if key in cls.seen:
             return
-        self.seen.add(key)
-        sample = re.sub(r'\s+', ' ', str(report.get('script-sample') or ''))[:60]
+        cls.seen.add(key)
         logger.debug(f'Content-Security-Policy would stop {rule} {blocked} on {page},'
                      f' at {source or "the page"}:{line}{sample and " [%s]" % sample or ""}')
 

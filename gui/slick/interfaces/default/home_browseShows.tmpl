@@ -25,7 +25,7 @@
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_top.tmpl')
 <script src="$sg_root/js/cast.js?v=$sg_pid"></script>
 
-<script type="application/json">$sg_json({'config': {'homeSearchFocus': bool($sg_var('HOME_SEARCH_FOCUS', True)), 'sortArticle': bool($sg_var('SORT_ARTICLE')), 'useReturning': bool($use_returning), 'useRatings': bool($use_ratings), 'useVotes': bool($use_votes), 'browseSortBy': ('by_order' if $reset_showsort_sortby else $saved_showsort_sortby), 'browseSortDir': ('asc', 'desc')[bool($is_showsort_desc)]}, 'globals': {'saved_showsort_view': $saved_showsort_view, 'browse_cat': $browse_cat, 'all_tag_classes': $json_loads($all_classes), 'persistent_tag_button_states': $persistent_tag_button_states, 'ep_base_link': $ep_base_link, 'browse_type': $browse_type, 'browse_person': bool($p_ref)}})</script>
+<script type="application/json">$sg_json({'config': {'homeSearchFocus': bool($sg_var('HOME_SEARCH_FOCUS', True)), 'sortArticle': bool($sg_var('SORT_ARTICLE')), 'useReturning': bool($use_returning), 'useRatings': bool($use_ratings), 'useVotes': bool($use_votes), 'restoreView': ('notinlibrary' if 'not' in $saved_showsort_view else 'inlibrary') if 'library' in $saved_showsort_view else ('hide' if 'hide' in $saved_showsort_view else ''), 'browseSortBy': ('by_order' if $reset_showsort_sortby else $saved_showsort_sortby), 'browseSortDir': ('asc', 'desc')[bool($is_showsort_desc)]}, 'globals': {'saved_showsort_view': $saved_showsort_view, 'browse_cat': $browse_cat, 'all_tag_classes': $json_loads($all_classes), 'persistent_tag_button_states': $persistent_tag_button_states, 'ep_base_link': $ep_base_link, 'browse_type': $browse_type, 'browse_person': bool($p_ref)}})</script>
 <script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
 <script src="$sg_root/js/plotTooltip.js?v=$sg_pid"></script>
 <script src="$sg_root/js/browseShows.js?v=$sg_pid"></script>
@@ -492,30 +492,4 @@ $browse_title
 
 <script src="$sg_root/js/lazyload/lazyload.min.js?v=$sg_pid"></script>
 <script src="$sg_root/js/inc_bottom.js?v=$sg_pid"></script>
-#if 'library' in $saved_showsort_view or 'hide' in $saved_showsort_view
-<script charset="utf-8">
-<!--
-\$(document).ready(function(){
-    #if 'library' in $saved_showsort_view
-	// restore inlibrary/notinlibrary
-	\$('.show-card').filter(\$('.to-hide')).removeClass('to-hide').addClass('hide');
-	var filter = '#echo '.%sinlibrary' % ('', 'not')['not' in $saved_showsort_view]#';
-    #else
-	// restore hidden
-	\$('.show-card').filter(\$('.hide')).removeClass('hide').addClass('to-hide');
-	var filter = '.hide';
-    #end if
-#raw
-	var dev = !1
-	$.iso.one('revealComplete', function(){llUpdate(); dev && console.log('revealed')});
-	$.iso.one('layoutComplete', function(){llUpdate(); dev && console.log('layout')});
-	$.iso.one('arrangeComplete', function(){llUpdate(); dev && console.log('arranged')});
-	$.iso.one('hideComplete', function(){llUpdate(); dev && console.log('hidden')});
-	$.iso.isotope({ filter: iso_filter_func });
-	$.iso.isotope('layout');
-#end raw
-});
-//-->
-</script>
-#end if
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_bottom.tmpl')

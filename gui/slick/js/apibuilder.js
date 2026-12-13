@@ -184,7 +184,7 @@ function _setCookie(name, value) {
   document.cookie=name+"="+value;
 }
 function cs_setCookie(name, value) {
-  setTimeout("_setCookie('"+name+"','"+value+"')",0);
+  setTimeout(function() { _setCookie(name, value); }, 0);
 }
 
 function cs_getCookie(name) {

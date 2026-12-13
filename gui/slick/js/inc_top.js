@@ -227,7 +227,7 @@ $(document).on('click', '#provider-tunnel-notice .tunnel-notice-close', function
 
 $(document).on('click', 'a.ext-open', function() {
 	// a link turned off has its address kept in data-href, it opens nothing
-	this.getAttribute('href') && window.open(this.href, '_blank');
+	this.getAttribute('href') && window.open(this.href, '_blank', 'noopener,noreferrer');
 	return !1;
 });
 

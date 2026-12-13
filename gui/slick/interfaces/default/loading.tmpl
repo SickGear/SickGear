@@ -30,11 +30,8 @@
 <meta name="msapplication-config" content="$sg_root/css/browserconfig.xml">
 
 <script src="$sg_root/js/lib/jquery-2.2.4.min.js?v=$sg_pid"></script>
-<script charset="utf-8">
-<!--
-	\$.SickGear = {Root: '$sg_root'};
-//-->
-</script>
+<script type="application/json">$sg_json({'sgInit': {'Root': $sg_root}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
 
 <script src="$sg_root/js/loadingStartup.js?v=$sg_pid"></script>
 
