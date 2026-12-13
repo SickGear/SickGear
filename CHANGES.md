@@ -120,6 +120,7 @@
 * Update idna library 3.21 (44e1000) to 3.22 (cb49cea)
 * Change snatch cache links to hold a provider's address and dupe details as placeholders, so edits to them apply
 * Fix a script error on the Snatch Cache page when nothing is cached yet
+* Fix the last release age of an NZBHydra 2 provider not updating
 
 
 ### 3.37.14 (2026-12-13 22:45:00 UTC)
