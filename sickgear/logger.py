@@ -141,7 +141,7 @@ class SBRotatingLogHandler(object):
         self.console_logging = False  # type: bool
         self.log_lock = threading.Lock()
         self.log_types = ['sickgear', 'tornado.application', 'tornado.general', 'subliminal', 'adba', 'encodingKludge',
-                          'tvdb.api', 'TVInfo', 'tvdb_v4.api']
+                          'tvdb.api', 'TVInfo', 'tvdb_v4.api', 'imdb.api']
         self.external_loggers = ['sg.helper', 'api_trakt', 'api_trakt.api', 'cfscrape']
         self.log_types_null = ['tornado.access']
 

@@ -138,8 +138,10 @@ class IMDbIndexer(TVInfoBase):
         if not self.config.get('cache_search') or (None is shows and not is_none):
             try:
                 result = imdbpie.Imdb(cachedir=self._imdb_pie_cache_dir).search_for_title(series)
-            except (BaseException, Exception):
-                pass
+            except (BaseException, Exception) as e:
+                # a failed search is logged and not kept, so the next search asks again
+                log.warning(f'IMDb title search for {series} failed: {ex(e)}')
+                return result
             self._set_cache_entry(cache_name_key, result, expire=self.search_cache_expire)
         else:
             result = shows
@@ -228,9 +230,11 @@ class IMDbIndexer(TVInfoBase):
             if None is ps and not is_none:
                 try:
                     ps = imdbpie.Imdb(cachedir=self._imdb_pie_cache_dir).search_for_name(name)
-                except (BaseException, Exception):
+                    self._set_cache_entry(cache_name_key, ps)
+                except (BaseException, Exception) as e:
+                    # a failed search is logged and not kept, so the next search asks again
+                    log.warning(f'IMDb person search for {name} failed: {ex(e)}')
                     ps = None
-                self._set_cache_entry(cache_name_key, ps)
             if ps:
                 for cp in ps:
                     if not any(1 for c in results if cp['imdb_id'] == 'nm%07d' % c.id):

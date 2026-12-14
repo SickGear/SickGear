@@ -655,6 +655,34 @@ class ImdbIdLookupTests(unittest.TestCase):
         with mock.patch.object(indexer, 'search', return_value=found):
             self.assertEqual(['Show', 'Mini'], [_s.seriesname for _s in indexer._search_show(name='Show')])
 
+    def test_failed_title_search_logged_not_kept(self):
+        # a failed search is a warning, and the next search asks again
+        import tempfile
+        from api_imdb import imdb_api
+        indexer = imdb_api.IMDbIndexer(diskcache_dir=tempfile.mkdtemp())
+        indexer.config['cache_search'] = True
+        imdb = mock.MagicMock()
+        imdb.return_value.search_for_title.side_effect = [ValueError('no answer'), [{'title': 'Show'}]]
+        with mock.patch.object(imdb_api.imdbpie, 'Imdb', imdb), mock.patch.object(imdb_api.log, 'warning') as warning:
+            self.assertEqual([], indexer.search('Show'))
+            self.assertEqual([{'title': 'Show'}], indexer.search('Show'))
+        self.assertEqual(1, warning.call_count)
+        self.assertIn('IMDb title search for Show failed', warning.call_args[0][0])
+
+    def test_failed_person_search_logged_not_kept(self):
+        # a failed person search is a warning, and the next search asks again
+        import tempfile
+        from api_imdb import imdb_api
+        indexer = imdb_api.IMDbIndexer(diskcache_dir=tempfile.mkdtemp())
+        imdb = mock.MagicMock()
+        imdb.return_value.search_for_name.side_effect = [ValueError('no answer'), [{'imdb_id': 'nm0186505',
+                                                                                    'name': 'Person'}]]
+        with mock.patch.object(imdb_api.imdbpie, 'Imdb', imdb), mock.patch.object(imdb_api.log, 'warning') as warning:
+            self.assertEqual([], indexer._search_person(name='Person'))
+            self.assertEqual(['Person'], [_p.name for _p in indexer._search_person(name='Person')])
+        self.assertEqual(1, warning.call_count)
+        self.assertIn('IMDb person search for Person failed', warning.call_args[0][0])
+
 
 class ImdbPersonTests(unittest.TestCase):
 
