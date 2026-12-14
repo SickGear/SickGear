@@ -133,6 +133,11 @@
 * Fix the last release age of an NZBHydra 2 provider not updating
 
 
+### 3.37.16 (2026-12-14 17:10:00 UTC)
+
+* Update UnRar x64 for Windows 7.23 to 7.30
+
+
 ### 3.37.15 (2026-12-14 12:30:00 UTC)
 
 * Fix The Pirate Bay search stopping with KeyError 'api' after its home page check fails
