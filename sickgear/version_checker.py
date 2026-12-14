@@ -228,7 +228,9 @@ class SoftwareUpdater(Job):
             self._log_cannot_update()
             return False
 
-        logger.log(f'Checking for "{self.install_type}" software update{("", " (from menu)")[force]}')
+        # a check from the menu is at Info, a scheduled check has its result line
+        (logger.debug, logger.log)[bool(force)](
+            f'Checking for "{self.install_type}" software update{("", " (from menu)")[force]}')
         if not self.updater.need_update():
             sickgear.NEWEST_VERSION_STRING = None
             msg = f'No "{self.install_type}" software update needed'

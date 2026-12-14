@@ -51,7 +51,8 @@ def search_propers(provider_proper_obj=None):
     if not sickgear.DOWNLOAD_PROPERS:
         return
 
-    logger.log(('Checking Propers from recent search', 'Beginning search for new Propers')[None is provider_proper_obj])
+    (logger.debug, logger.log)[None is provider_proper_obj](
+        ('Checking Propers from recent search', 'Beginning search for new Propers')[None is provider_proper_obj])
 
     age_shows, age_anime = sickgear.BACKLOG_LIMITED_PERIOD + 2, 14
     aired_since_shows = datetime.datetime.now() - datetime.timedelta(days=age_shows)

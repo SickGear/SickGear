@@ -681,6 +681,8 @@ class TVCache(object):
         # the names kept in the cache through an update and their links, a release still in the feed is not parsed and
         # added again; at a new link, as a repost or a feed that puts a token in its links, the row takes the new link
         self.names_kept = {}
+        # the count of names an update adds to the cache, for its log line
+        self.names_new = 0
 
     @staticmethod
     def get_db():
@@ -762,6 +764,7 @@ class TVCache(object):
             return []
 
         if self.should_update():
+            self.names_new = 0
             data = self._cache_data(**kwargs)
 
             # clear cache
@@ -790,8 +793,22 @@ class TVCache(object):
 
             # set updated as time the attempt to fetch data is
             self.set_last_update()
-            # a name of a search later, as a backlog, is logged and added however long it was in the feed
-            self.names_before, self.names_kept = set(), {}
+            self.log_update(len(data or []))
+
+    def log_update(self, count):
+        """
+        one line each recent search, also when nothing came back, so a provider that stops giving releases is seen
+
+        :param count: the releases read
+        """
+        rejects, self.provider.cache_rejects = getattr(self.provider, 'cache_rejects', ''), ''
+        if not count:
+            logger.warning('Recent search read no releases')
+        else:
+            logger.log(f'Recent search found {self.names_new} new for shows in the list, of {count}'
+                       f' release{helpers.maybe_plural(count)} read{("", f" (rejects: {rejects})")[bool(rejects)]}')
+        # a name of a search later, as a backlog, is logged and added however long it was in the feed
+        self.names_before, self.names_kept, self.names_new = set(), {}, 0
 
     def note_feed_top(self, title):
         # type: (AnyStr) -> None
@@ -1046,6 +1063,7 @@ class TVCache(object):
 
             if name not in self.names_before:
                 logger.debug(f'Add to cache: [{name}]')
+                self.names_new += 1
 
             with self.get_snatch_db() as sg_db:
                 pid = ReleaseProviders.get_id(sg_db, self.providerID)
@@ -1180,7 +1198,7 @@ class TVCache(object):
             size = cur_result['size']
             uid = cur_result['uid']
 
-            logger.log(f'Found result {title} at {url}')
+            logger.debug(f'Found result {title} at {url}')
 
             result = self.provider.get_result(ep_obj_list, url)  # type: SearchResult
             if None is result:

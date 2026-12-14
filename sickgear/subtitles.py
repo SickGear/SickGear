@@ -131,7 +131,7 @@ class SubtitlesFinder(Job):
                          ' search subtitles in the background')
             return
 
-        logger.log('Checking for subtitles')
+        logger.debug('Checking for subtitles')
 
         # get episodes on which we want subtitles
         # criteria is:

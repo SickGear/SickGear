@@ -377,7 +377,7 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
                     search_results = search.search_for_needed_episodes(self.ep_obj_list)
 
                     if not len(search_results):
-                        logger.log('No needed episodes found')
+                        logger.log('None of the needed episodes are in the provider caches')
                     else:
                         for result in search_results:
                             logger.log(f'Downloading {result.name} from {result.provider_label}')
@@ -444,7 +444,7 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
                                source=cur_result['source']))
 
         if propers:
-            logger.log('Found Proper/Repack/Real in recent search, sending data to properfinder')
+            logger.debug('Found Proper/Repack/Real in recent search, sending data to properfinder')
             propersearch_queue_item = sickgear.search_queue.ProperSearchQueueItem(provider_proper_obj=propers)
             sickgear.search_queue_scheduler.action.add_item(propersearch_queue_item)
 
@@ -514,7 +514,7 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
                     wanted |= (False, True)[common.WANTED == ep_obj.status]
 
         if not wanted:
-            logger.log('No unaired episodes marked wanted')
+            logger.debug('No unaired episodes marked wanted')
 
         if sql_l:
             with db.DBConnection() as sg_db:
@@ -540,7 +540,7 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
                 continue
 
             if not threads:
-                logger.log('Updating provider caches with recent upload data')
+                logger.debug('Updating provider caches with recent upload data')
 
             # spawn a thread for each provider to save time waiting for slow response providers
             threads.append(threading.Thread(target=cur_provider.cache.update_cache,

@@ -45,6 +45,33 @@ class CacheLogTest(test.SickbeardTestDBCase):
         _, logged = self.add('Show.S01E01.720p-GRP')
         self.assertEqual(['Add to cache: [Show.S01E01.720p-GRP]'], logged)
 
+    def update(self, data):
+        with mock.patch.object(self.cache, 'check_auth'), mock.patch.object(self.cache, 'set_last_update'), \
+                mock.patch.object(self.cache, 'should_update', return_value=True), \
+                mock.patch.object(self.cache, '_cache_data', return_value=data), \
+                mock.patch.object(self.cache, '_title_and_url', side_effect=lambda name: (name, 'http://x/%s' % name)), \
+                mock.patch.object(self.cache, 'parse_item', side_effect=lambda name, url, **kw: self.add(name)[0]), \
+                mock.patch.object(tvcache.logger, 'log') as log, mock.patch.object(tvcache.logger, 'warning') as warn:
+            self.cache.update_cache()
+        return [c.args[0] for c in log.call_args_list + warn.call_args_list if 'Recent search' in c.args[0]]
+
+    def test_update_logs_new_names(self):
+        # one line each update, the names it reads and the names new to the cache
+        self.assertEqual(['Recent search found 1 new for shows in the list, of 2 releases read'],
+                         self.update(['Show.S01E01.720p-GRP', 'Show.S01E02.720p-GRP']))
+        self.assertEqual(0, self.cache.names_new)
+
+    def test_update_logs_rejects(self):
+        # the rejects of the pages are on the one line, and gone for the next update
+        self.cache.provider.cache_rejects = '2 <min seeders'
+        self.assertEqual(['Recent search found 1 new for shows in the list, of 1 release read'
+                          ' (rejects: 2 <min seeders)'], self.update(['Show.S01E02.720p-GRP']))
+        self.assertEqual('', self.cache.provider.cache_rejects)
+
+    def test_update_logs_nothing_read(self):
+        # a provider that gives nothing is a warning
+        self.assertEqual(['Recent search read no releases'], self.update(None))
+
     def test_ranking_kept(self):
         # the repack and proper level of the name, as a search of the cache ranks it, kept with the release
         self.cache.clear_cache()

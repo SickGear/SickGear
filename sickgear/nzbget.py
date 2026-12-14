@@ -121,7 +121,7 @@ def send_nzb(search_result):
             return result
         nzbcontent64 = b64encodestring(data, keep_eol=True)
 
-    logger.log(f'Sending NZB to NZBGet: {search_result.name}')
+    logger.debug(f'Sending NZB to NZBGet: {search_result.name}')
 
     try:
         # Find out if nzbget supports priority (Version 9.0+), old versions beginning with a 0.x will use the old cmd

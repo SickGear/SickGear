@@ -134,7 +134,7 @@ class MainSanityCheck(db.DBSanityCheck):
                     self.connection.mass_action(sql_l)
 
             else:
-                logger.log('No duplicate show, check passed')
+                logger.debug('No duplicate show, check passed')
 
     def fix_duplicate_episodes(self):
 
@@ -175,7 +175,7 @@ class MainSanityCheck(db.DBSanityCheck):
                     self.connection.mass_action(sql_l)
 
             else:
-                logger.log('No duplicate episode, check passed')
+                logger.debug('No duplicate episode, check passed')
 
     def fix_orphan_episodes(self):
 
@@ -196,7 +196,7 @@ class MainSanityCheck(db.DBSanityCheck):
             self.connection.mass_action(sql_l)
 
         else:
-            logger.log('No orphan episodes, check passed')
+            logger.debug('No orphan episodes, check passed')
 
     def fix_missing_table_indexes(self):
         if not self.connection.select('PRAGMA index_info("idx_indexer_id")'):
@@ -255,7 +255,7 @@ class MainSanityCheck(db.DBSanityCheck):
             self.connection.mass_action(sql_l)
 
         else:
-            logger.log('No UNAIRED episodes, check passed')
+            logger.debug('No UNAIRED episodes, check passed')
 
     def fix_scene_exceptions(self):
 
