@@ -524,7 +524,7 @@ class DBSanityCheck(object):
 
 
 def upgrade_database(connection, schema):
-    logger.log(f'Checking database structure of {os.path.basename(connection.filename)}...', logger.MESSAGE)
+    logger.debug(f'Checking database structure of {os.path.basename(connection.filename)}...')
     connection.is_upgrading = False
     connection.new_db = 0 == connection.check_db_version()
     checks = _process_upgrade(connection, schema)
@@ -824,7 +824,7 @@ def migration_code(sg_db):
 
     if not (db_version in schema):
         if db_version == sickgear.mainDB.MAX_DB_VERSION:
-            logger.log('Database schema is up-to-date, no upgrade required')
+            logger.debug('Database schema is up-to-date, no upgrade required')
         elif 10000 > db_version:
             logger.log_error_and_exit('SickGear does not currently support upgrading from this database version')
         else:

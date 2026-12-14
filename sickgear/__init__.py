@@ -1881,16 +1881,30 @@ def halt():
                 except Exception as e:
                     logger.log(f'Thread {thread.name} stop failed with: {e}')
 
+            # each thread at debug, one line for all, a thread that did not exit is a warning that names it
+            started_stop, stopped, stuck = time.time(), 0, []
             for thread in enabled_schedulers():  # type: threading.Thread
                 try:
                     thread.join(10)
-                    logger.log(f'Thread {thread.name} '
-                               + ('has exited', 'did not exit in 10 seconds')[thread.is_alive()])
+                    logger.debug(f'Thread {thread.name} '
+                                 + ('has exited', 'did not exit in 10 seconds')[thread.is_alive()])
+                    if thread.is_alive():
+                        stuck += [thread.name]
+                    else:
+                        stopped += 1
                 except RuntimeError:
                     # this just means it's the current thread, can be ignored
-                    logger.log(f'Thread {thread.name} is exiting')
+                    logger.debug(f'Thread {thread.name} is exiting')
+                    stopped += 1
                 except (BaseException, Exception) as e:
                     logger.log(f'Thread {thread.name} exception {e}')
+            total = stopped + len(stuck)
+            secs = int(time.time() - started_stop) or 1
+            if stuck:
+                logger.warning(f'Stopped {stopped} of {total} threads, {", ".join(stuck)} did not exit in 10 seconds')
+            else:
+                logger.log(f'Stopped {total} thread{sg_helpers.maybe_plural(total)}'
+                           f' in {secs} second{sg_helpers.maybe_plural(secs)}')
 
             try:
                 config_events.join(10)
@@ -1906,14 +1920,14 @@ def save_all():
         global showList
 
         # write all shows
-        logger.log('Saving all shows to the database')
+        logger.debug('Saving all shows to the database')
         saved = sum(bool(show_obj.save_to_db()) for show_obj in showList)  # type: int
         # one line, not a line for each show with no change, which hid the lines before a restart
         logger.log(f'Saved {saved} of {len(showList)} show{sg_helpers.maybe_plural(len(showList))} to the database,'
                    f' the others have no change')
 
     # save config
-    logger.log('Saving config file to disk')
+    logger.debug('Saving config file to disk')
     _save_config(force=True)
 
 

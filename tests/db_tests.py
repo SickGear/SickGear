@@ -133,7 +133,9 @@ class DBBasicTests(test.SickbeardTestDBCase):
         # a database with no upgrade to do logs one line for its checks, not two lines per upgrade step
         with test.db.DBConnection('cache.db') as sg_db, mock.patch.object(db.logger, 'debug') as debug,                 mock.patch.object(db.logger, 'log'):
             db.upgrade_database(sg_db, cache_db.InitialSchema)
-        lines = [cur_c.args[0] for cur_c in debug.call_args_list]
+        # the line that names the database it checks is at debug too
+        lines = [cur_c.args[0] for cur_c in debug.call_args_list
+                 if not cur_c.args[0].startswith('Checking database structure')]
         self.assertEqual(1, len(lines), lines)
         self.assertRegex(lines[0], r'^cache\.db structure is up-to-date, \d+ checks$')
 
