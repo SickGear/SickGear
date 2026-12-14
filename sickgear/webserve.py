@@ -340,6 +340,7 @@ class BaseStaticFileHandler(StaticFileHandler):
         self.set_header('Expires', '0')
         if sickgear.SEND_SECURITY_HEADERS:
             self.set_header('X-Frame-Options', 'SAMEORIGIN')
+            self.set_header('Cross-Origin-Resource-Policy', 'same-origin')
 
 
 class RouteHandler(RequestHandler):
@@ -499,6 +500,7 @@ class BaseHandler(RouteHandler):
         self.set_header('X-Robots-Tag', 'noindex, nofollow, noarchive, nocache, noodp, noydir, noimageindex, nosnippet')
         if sickgear.SEND_SECURITY_HEADERS:
             self.set_header('X-Frame-Options', 'SAMEORIGIN')
+            self.set_header('Cross-Origin-Resource-Policy', 'same-origin')
             self.set_header(CSP_HEADER, csp_policy())
 
     def redirect(self, url, permanent=False, status=None):

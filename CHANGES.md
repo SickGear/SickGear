@@ -108,6 +108,7 @@
 * Change an IMDb show search by name to give only TV series and mini-series, not films, shorts or videos
 * Change an IMDb title or person search that fails to log a warning and ask again next time, and add IMDb to the log
 * Add a Content-Security-Policy so pages run only the script files of SickGear, with no inline script or eval
+* Add a Cross-Origin-Resource-Policy header, so other sites can't use SickGear's files and images
 * Fix black text on the red start script and nzbToMedia notices in the light theme
 
 
