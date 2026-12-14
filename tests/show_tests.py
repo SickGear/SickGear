@@ -644,6 +644,21 @@ class ImdbIdLookupTests(unittest.TestCase):
             self.assertEqual([], indexer._search_show(ids={TVINFO_IMDB: 1}))
 
 
+class ImdbPersonTests(unittest.TestCase):
+
+    def test_person_reads_graphql(self):
+        # a person comes from the GraphQL person with its tv show credits, a person IMDb does not have is none
+        import tempfile
+        from api_imdb import imdb_api
+        indexer = imdb_api.IMDbIndexer(diskcache_dir=tempfile.mkdtemp())
+        with mock.patch.object(indexer, 'get_person_tvshow_filmography', return_value='person') as person:
+            self.assertEqual('person', indexer.get_person(186505))
+        person.assert_called_once_with(186505)
+        with mock.patch.object(indexer, 'get_person_tvshow_filmography',
+                               side_effect=imdb_api.IMDbPersonNotFound('not found')):
+            self.assertIsNone(indexer.get_person(1))
+
+
 class StopwatchTests(unittest.TestCase):
 
     def test_text(self):

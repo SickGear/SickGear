@@ -103,6 +103,7 @@
 * Change search to log at debug the quality, cache find and preference of each release, and the NZB sent to a downloader
 * Change a refused IMDb API request to log one warning per run, and skip IMDb requests until a restart
 * Fix show IMDb info not updating and finding a show by IMDb id, read them from the IMDb GraphQL API
+* Fix IMDb person details not loading, read the person and their tv show credits from the IMDb GraphQL API
 * Add a Content-Security-Policy so pages run only the script files of SickGear, with no inline script or eval
 * Fix black text on the red start script and nzbToMedia notices in the light theme
 
