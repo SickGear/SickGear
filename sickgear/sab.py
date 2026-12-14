@@ -71,7 +71,7 @@ def send_nzb(search_result):
                 return False
             kwargs['files'] = {'nzbfile': (f'{search_result.name}.nzb', nzb_data)}
 
-        logger.log(f'Sending {nzb_type} to SABnzbd: {search_result.name}')
+        logger.debug(f'Sending {nzb_type} to SABnzbd: {search_result.name}')
 
         url = f'{sickgear.SAB_HOST}api'
         logger.debug(f'SABnzbd at {url} sent params: {params}')

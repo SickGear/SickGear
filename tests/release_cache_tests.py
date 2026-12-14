@@ -1245,12 +1245,13 @@ class SearchRankingSharedTest(unittest.TestCase):
             (result('a.x264', Q.HDTV), result('b.hevc', Q.HDTV), 'b.hevc'),
             (result('a.INTERNAL', Q.HDTV), result('b', Q.HDTV), 'b'), (result('a', Q.HDTV), result('b', Q.HDTV), 'a')]
         for cur_best, cur_result, cur_name in cases:
-            with mock.patch.object(search.logger, 'log') as log:
+            # the quality of each release and a preference are at debug
+            with mock.patch.object(search.logger, 'log') as log, mock.patch.object(search.logger, 'debug') as debug:
                 self.assertEqual(cur_name, search.best_candidate(cur_best, cur_result).name)
-                lines = log.call_count
-            with mock.patch.object(search.logger, 'log') as log:
+                lines = log.call_count + debug.call_count
+            with mock.patch.object(search.logger, 'log') as log, mock.patch.object(search.logger, 'debug') as debug:
                 self.assertEqual(cur_name, search.best_candidate(cur_best, cur_result, log=False).name)
-                self.assertEqual(0, log.call_count)
+                self.assertEqual(0, log.call_count + debug.call_count)
             self.assertTrue(lines)
 
     def test_better_than_found(self):

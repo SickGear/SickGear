@@ -1198,7 +1198,7 @@ class TVCache(object):
             size = cur_result['size']
             uid = cur_result['uid']
 
-            logger.log(f'Found result {title} at {url}')
+            logger.debug(f'Found result {title} at {url}')
 
             result = self.provider.get_result(ep_obj_list, url)  # type: SearchResult
             if None is result:
