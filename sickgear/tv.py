@@ -34,7 +34,7 @@ from functools import reduce
 from itertools import chain
 from weakref import ReferenceType
 
-import imdbpie
+import imdbgql
 import requests
 import subliminal
 from imdbpie import ImdbAPIError
@@ -3334,25 +3334,43 @@ class TVShow(TVShowBase):
             logger.error(f'{traceback.format_exc()}')
 
     @staticmethod
-    def check_imdb_redirect(imdb_id):
-        # type: (Union[AnyStr, integer_types]) -> Optional[AnyStr]
+    def _imdb_graphql(imdb_id):
+        # type: (AnyStr) -> Tuple[AnyStr, Dict, Dict, Dict, Dict]
         """
+        the IMDb app API of imdbpie refuses requests, its GraphQL API gives the same show info in one request
 
-        :param imdb_id: imdb id
+        :param imdb_id: imdb id, e.g. tt0903747
+        :return: the id IMDb has for it now, then ratings, akas, show and certificates, in the form the imdbpie calls
+        gave them
         """
-        try:
-            if (actual_id := imdbpie.Imdb(cachedir=os.path.join(sickgear.CACHE_DIR, 'imdb-pie')).get_real_title_id(
-                    imdb_id)) != imdb_id and actual_id:
-                return actual_id
-        except (BaseException, Exception):
-            pass
-        # page_url = 'https://www.imdb.com/title/{0}/'.format(imdb_id)
-        # try:
-        #     response = requests.head(page_url, allow_redirects=True)
-        #     if response.history and any(_h for _h in response.history if 301 == _h.status_code):
-        #         return helpers.parse_imdb_id(response.url)
-        # except (BaseException, Exception):
-        #     pass
+        resp = imdbgql.graphql.fetch_title(imdb_id)
+        if None is resp:
+            raise ImdbAPIError('no answer from the IMDb API')
+        title = (resp.get('data') or {}).get('title') or {}
+        if not (title.get('titleText') or {}).get('text'):
+            raise LookupError('Title not found')
+        if 'tvEpisode' == (title.get('titleType') or {}).get('id'):
+            raise LookupError('Title was an episode')
+
+        def nodes(name):
+            return [cur_edge['node'] for cur_edge in (title.get(name) or {}).get('edges') or []]
+
+        ratings = title.get('ratingsSummary') or {}
+        certificates = {}
+        for cur_cert in nodes('certificates'):
+            certificates.setdefault((cur_cert.get('country') or {}).get('id'), []).append(
+                {'certificate': cur_cert.get('rating'),
+                 'attributes': [_a['text'] for _a in cur_cert.get('attributes') or []] or None})
+        return (title.get('id'), {'rating': ratings.get('aggregateRating'), 'ratingCount': ratings.get('voteCount')},
+                {'alternateTitles': [{'title': _n.get('text'), 'region': (_n.get('country') or {}).get('id')}
+                                     for _n in nodes('akas')]},
+                {'title': title['titleText']['text'], 'year': (title.get('releaseYear') or {}).get('year'),
+                 'runningTimes': [{'timeMinutes': title['runtime']['seconds'] // 60}] if title.get('runtime') else [],
+                 'titleType': (title.get('titleType') or {}).get('id'),
+                 'numberOfEpisodes': ((title.get('episodes') or {}).get('episodes') or {}).get('total'),
+                 'genres': [_g['text'] for _g in (title.get('genres') or {}).get('genres') or []],
+                 'origins': [_c['id'] for _c in (title.get('countriesOfOrigin') or {}).get('countries') or []]},
+                {'certificates': certificates})
 
     def _get_imdb_info(self, retry=False):
         # type: (bool) -> None
@@ -3379,25 +3397,15 @@ class TVShow(TVShowBase):
         imdb_certificates = None
         try:
             imdb_id = str(self._imdbid or 'tt%07d' % self.ids[indexermapper.TVINFO_IMDB]['id'])
-            redirect_check = self.check_imdb_redirect(imdb_id)
-            if redirect_check:
-                self._imdbid = redirect_check
-                imdb_id = redirect_check
-                imdb_info['imdb_id'] = self.imdbid
-            i = imdbpie.Imdb(exclude_episodes=True, cachedir=os.path.join(sickgear.CACHE_DIR, 'imdb-pie'))
             if not helpers.parse_imdb_id(imdb_id):
                 logger.warning(f'Not a valid imdbid: {imdb_id} for show: {self._name}')
                 return
-            imdb_ratings = i.get_title_ratings(imdb_id=imdb_id)
-            imdb_akas = i.get_title_versions(imdb_id=imdb_id)
-            imdb_tv = i.get_title_auxiliary(imdb_id=imdb_id)
-            ipie = getattr(imdbpie.__dict__.get('imdbpie'), '_SIMPLE_GET_ENDPOINTS', None)
-            if ipie:
-                ipie.update({
-                    'get_title_certificates': '/title/{imdb_id}/certificates',
-                    'get_title_parentalguide': '/title/{imdb_id}/parentalguide',
-                })
-                imdb_certificates = i.get_title_certificates(imdb_id=imdb_id)
+            actual_id, imdb_ratings, imdb_akas, imdb_tv, imdb_certificates = self._imdb_graphql(imdb_id)
+            # IMDb answers with the id an old id now points to
+            if actual_id and actual_id != imdb_id:
+                self._imdbid = actual_id
+                imdb_id = actual_id
+                imdb_info['imdb_id'] = self.imdbid
         except LookupError as e:
             if 'Title was an episode' in ex(e) and imdb_id == 'tt%07d' % self.ids[indexermapper.TVINFO_IMDB]['id']:
                 self.ids[indexermapper.TVINFO_IMDB]['id'] = 0
@@ -3412,7 +3420,7 @@ class TVShow(TVShowBase):
                         return
             logger.warning(f'imdbid: {imdb_id} not found. Error: {ex(e)}')
             return
-        except ImdbAPIError as e:
+        except (ImdbAPIError, requests.exceptions.HTTPError) as e:
             if not ex(e).startswith('403'):
                 logger.warning(f'Imdb API Error: {ex(e)}')
             elif not TVShow.imdb_refused:

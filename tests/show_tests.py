@@ -574,22 +574,74 @@ class ImdbRefusedTests(test.SickbeardTestDBCase):
     def test_refused_logs_once_and_stops_asking(self):
         # an IMDb API that refuses requests is one warning a run, the shows after it do not ask
         from sickgear import tv
+        from api_imdb import imdb_api
         show_obj = TVShow(1, 1, 'en')
         show_obj._imdbid = 'tt0903747'
-        imdb = mock.MagicMock()
-        refused = tv.ImdbAPIError('403 {"message":"Missing Authentication Token"}')
-        imdb.return_value.get_title_ratings.side_effect = refused
+        refused = tv.requests.exceptions.HTTPError('403 Client Error: Forbidden for url',
+                                                   response=mock.Mock(status_code=403))
         try:
-            with mock.patch.object(sickgear, 'USE_IMDB_INFO', True), mock.patch.object(tv.imdbpie, 'Imdb', imdb), \
-                    mock.patch.object(TVShow, 'check_imdb_redirect', return_value=None), \
+            with mock.patch.object(sickgear, 'USE_IMDB_INFO', True), \
+                    mock.patch.object(imdb_api, 'get_url', side_effect=refused) as get_url, \
                     mock.patch.object(tv.logger, 'warning') as warning:
                 show_obj.load_imdb_info()
                 show_obj.load_imdb_info()
             self.assertEqual(1, warning.call_count)
             self.assertTrue(warning.call_args[0][0].startswith('IMDb info is not available'))
-            self.assertEqual(1, imdb.return_value.get_title_ratings.call_count)
+            self.assertEqual(1, get_url.call_count)
         finally:
             TVShow.imdb_refused = False
+
+    def test_graphql_answer(self):
+        # one GraphQL answer gives the ratings, akas, show and certificates in the form the old API calls gave
+        from sickgear import tv
+        # an old id answers with the id it now points to
+        title = {'id': 'tt0775431', 'titleText': {'text': 'Show'}, 'titleType': {'id': 'tvMiniSeries'},
+                 'releaseYear': {'year': 2008},
+                 'runtime': {'seconds': 2880}, 'episodes': {'episodes': {'total': 6}},
+                 'genres': {'genres': [{'text': 'Crime'}, {'text': 'Drama'}]},
+                 'countriesOfOrigin': {'countries': [{'id': 'US'}]},
+                 'ratingsSummary': {'aggregateRating': 9.5, 'voteCount': 100},
+                 'akas': {'edges': [{'node': {'text': 'Show AU', 'country': {'id': 'AU'}}}]},
+                 'certificates': {'edges': [{'node': {'rating': 'TV-MA', 'country': {'id': 'US'}, 'attributes': []}},
+                                            {'node': {'rating': '15', 'country': {'id': 'GB'},
+                                                      'attributes': [{'text': 'video'}]}}]}}
+        with mock.patch.object(tv.imdbgql.graphql, '_get_response', return_value={'data': {'title': title}}):
+            actual_id, ratings, akas, show, certs = TVShow._imdb_graphql('tt1044014')
+        self.assertEqual('tt0775431', actual_id)
+        self.assertEqual({'rating': 9.5, 'ratingCount': 100}, ratings)
+        self.assertEqual({'alternateTitles': [{'title': 'Show AU', 'region': 'AU'}]}, akas)
+        self.assertEqual({'title': 'Show', 'year': 2008, 'runningTimes': [{'timeMinutes': 48}],
+                          'titleType': 'tvMiniSeries', 'numberOfEpisodes': 6, 'genres': ['Crime', 'Drama'],
+                          'origins': ['US']}, show)
+        self.assertEqual({'certificates': {'US': [{'certificate': 'TV-MA', 'attributes': None}],
+                                           'GB': [{'certificate': '15', 'attributes': ['video']}]}}, certs)
+        for cur_title, cur_error in (({'titleText': None}, 'Title not found'),
+                                     ({'titleText': {'text': 'Ep'}, 'titleType': {'id': 'tvEpisode'}},
+                                      'Title was an episode')):
+            with mock.patch.object(tv.imdbgql.graphql, '_get_response', return_value={'data': {'title': cur_title}}), \
+                    self.assertRaisesRegex(LookupError, cur_error):
+                TVShow._imdb_graphql('tt1')
+
+
+class ImdbIdLookupTests(unittest.TestCase):
+
+    def test_id_lookup_reads_graphql(self):
+        # a show looked up by its IMDb id comes from the GraphQL API, a title IMDb does not have is no result
+        import tempfile
+        from api_imdb import imdb_api
+        from sickgear.indexers.indexer_config import TVINFO_IMDB
+        indexer = imdb_api.IMDbIndexer(diskcache_dir=tempfile.mkdtemp())
+        indexer.config['cache_search'] = False
+        title = {'id': 'tt0903747', 'titleText': {'text': 'Show'}, 'releaseYear': {'year': 2008},
+                 'genres': {'genres': [{'text': 'Crime'}]}, 'plot': {'plotText': {'plainText': 'Plot'}},
+                 'primaryImage': {'url': 'https://x/p.jpg'}}
+        with mock.patch.object(imdb_api.imdbgql.graphql, '_get_response', return_value={'data': {'title': title}}):
+            show = indexer._search_show(ids={TVINFO_IMDB: 903747})[0]
+        self.assertEqual(('Show', 903747, 2008, ['Crime'], 'Plot', 'https://x/p.jpg'),
+                         (show.seriesname, show.id, show.firstaired, show.genre_list, show.overview, show.poster))
+        with mock.patch.object(imdb_api.imdbgql.graphql, '_get_response',
+                               return_value={'data': {'title': {'titleText': None}}}):
+            self.assertEqual([], indexer._search_show(ids={TVINFO_IMDB: 1}))
 
 
 class StopwatchTests(unittest.TestCase):

@@ -173,6 +173,31 @@ def fetch_person_page(person_id):
     return _get_response(payload)
 
 
+def fetch_title(title_id):
+    payload = {
+        "query": """query ($id: ID!) {
+        title(id: $id) {
+            id
+            titleText { text }
+            titleType { id }
+            releaseYear { year }
+            runtime { seconds }
+            episodes { episodes(first: 0) { total } }
+            genres { genres { text } }
+            plot { plotText { plainText } }
+            primaryImage { url }
+            countriesOfOrigin { countries { id } }
+            ratingsSummary { aggregateRating voteCount }
+            akas(first: 250) { edges { node { text country { id } } } }
+            certificates(first: 250) { edges { node { rating country { id } attributes { text } } } }
+        }
+        }""",
+        "variables": {"id": f"{title_id}"}
+    }
+
+    return _get_response(payload)
+
+
 def _get_person_filmography(name_id, type_categories=None, limits=None, tv_limit=None, credits_limit=None,
                             episode_limit=None, group_ids=None, after_cursor=None):
 

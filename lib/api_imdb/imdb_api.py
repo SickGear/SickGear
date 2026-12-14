@@ -67,8 +67,13 @@ def _get_response_imdb(payload):
     while 3 >= try_count:
         try:
             return get_url(imdbgql.graphql.BASE_URL, headers=imdbgql.graphql.HEADERS, post_json=payload, json=True,
-                           raise_exceptions=True, raise_skip_exception=True)
+                           raise_status_code=True, raise_exceptions=True, raise_skip_exception=True)
         except ConnectionSkipException:
+            return
+        except requests.exceptions.HTTPError as e:
+            # a refused request is raised, so a caller can stop asking, other errors are no answer
+            if 403 == getattr(e.response, 'status_code', None):
+                raise
             return
         except requests.exceptions.ConnectionError:
             pass
@@ -164,10 +169,20 @@ class IMDbIndexer(TVInfoBase):
                         cache_id_key = 's-id-%s-%s' % (TVINFO_IMDB, p)
                         is_none, shows = self._get_cache_entry(cache_id_key)
                         if not self.config.get('cache_search') or (None is shows and not is_none):
+                            # the IMDb app API of imdbpie refuses requests, the GraphQL API gives the show
                             try:
-                                show = imdbpie.Imdb(cachedir=self._imdb_pie_cache_dir).get_title_auxiliary('tt%07d' % p)
+                                t = ((imdbgql.graphql.fetch_title('tt%07d' % p) or {}).get('data') or {}
+                                     ).get('title') or {}
                             except (BaseException, Exception):
                                 continue
+                            if not (t.get('titleText') or {}).get('text'):
+                                continue
+                            show = {'id': t['id'], 'title': t['titleText']['text'],
+                                    'year': (t.get('releaseYear') or {}).get('year'),
+                                    'genres': [_g['text'] for _g in (t.get('genres') or {}).get('genres') or []],
+                                    'plot': {'outline': {'text': ((t.get('plot') or {}).get('plotText') or {})
+                                                         .get('plainText')}},
+                                    'image': t.get('primaryImage')}
                             self._set_cache_entry(cache_id_key, show, expire=self.search_cache_expire)
                         else:
                             show = shows
