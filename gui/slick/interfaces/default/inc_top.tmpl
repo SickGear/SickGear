@@ -444,19 +444,19 @@
 #end if
 ##
 #if $sickgear.MEMCACHE.get('DEPRECATE_SB_RUNNER')
-	<div class="alert" style="background-color:#a00; margin-top:35px; padding:5px 5px 1px 5px">
+	<div class="alert" style="background-color:#a00; color:#fff; margin-top:35px; padding:10px 15px 0">
 		<p>Since Jan 2019, installations like this one have displayed a
-		message on every startup to run `<em><span style="color:#fff">sickgear.py</em></span>` instead of `SickBeard.py`.<br>
+		message on every startup to run `<em><span style="color:#fff">sickgear.py</span></em>` instead of `SickBeard.py`.<br>
 		But some runners (e.g. Linux service files) hide the message.</p>
 		<p>Nov 2022:
 		To remove this red box, and to prevent a future startup failure when the outdated `<span style="color:#fff">SickBeard.py</span>` is removed,
-		<br>please change whatever starts SickGear to run `<em><span style="color:#fff">sickgear.py</em></span>`.</p>
+		<br>please change whatever starts SickGear to run `<em><span style="color:#fff">sickgear.py</span></em>`.</p>
 	</div>
 #end if
 ##
 #if $sickgear.MEMCACHE.get('DEPRECATE_PP_LEGACY')
-	<div class="alert" style="background-color:#a00; margin-top:35px; padding:5px 5px 1px 5px">
-		<p>Mar 2020: The `<em><span style="color:#fff">nzbToMedia</em></span>`  script began using the <em><span style="color:#fff">secure</em></span> API to process media</p>
+	<div class="alert" style="background-color:#a00; color:#fff; margin-top:35px; padding:10px 15px 0">
+		<p>Mar 2020: The `<em><span style="color:#fff">nzbToMedia</span></em>`  script began using the <em><span style="color:#fff">secure</span></em> API to process media</p>
 		<p>Mar 2023: To remove this red box, please follow this <a target="_blank" href="https://github.com/SickGear/SickGear/wiki/FAQ-nzbToMedia"><span style="color:#fff">guidance</span></a></p>
 	</div>
 #end if

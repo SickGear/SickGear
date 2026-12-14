@@ -99,6 +99,7 @@
 * Change a request for a missing .map file, sent by browser developer tools, to log at debug, not as a warning
 * Change the snap to Python 3 on core24 with the recommended packages and UnRAR 7.23, it was still set up for Python 2
 * Add a Content-Security-Policy so pages run only the script files of SickGear, with no inline script or eval
+* Fix black text on the red start script and nzbToMedia notices in the light theme
 
 
 [develop]
