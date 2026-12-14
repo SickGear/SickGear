@@ -97,7 +97,7 @@
 * Fix the image lookup logs a show not found on another tv info source as not found on its own source
 * Change a scheduled media processing run with no file to log at debug, as Success, no media to process every 2 minutes
 * Change a request for a missing .map file, sent by browser developer tools, to log at debug, not as a warning
-* Change the snap to Python 3 on core24 with the recommended packages and UnRAR 7.23, it was still set up for Python 2
+* Change the snap to Python 3 on core24 with the recommended packages and UnRAR 7.30, it was still set up for Python 2
 * Change recent search to log one line per provider with new and read releases, and at debug the lines with no news
 * Change start and stop to log passing steps at debug, and one line for all threads, a warning names a stuck thread
 * Change search to log at debug the quality, cache find and preference of each release, and the NZB sent to a downloader
