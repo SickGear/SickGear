@@ -78,6 +78,7 @@
 * Change a show renamed at its TV info source to keep its old name as another name for searches
 * Add ntfy notifications to your own ntfy server, best reached over WireGuard
 * Change notification pop-ups to show as they happen, not up to 3 s later
+* Change desktop notifications to ask for permission at the first click; Firefox refuses an ask at page load
 * Change the Emby, Kodi and Plex library updates to one call for a show, not one for each episode renamed or processed
 * Change Check for Updates and the Emby, Kodi and Plex library updates to stay on the page they were used on
 * Change an update after a force push of the same code to reset the branch, not stop as ahead of the remote
