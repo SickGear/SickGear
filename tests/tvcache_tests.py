@@ -196,17 +196,17 @@ class FeedTopTest(test.SickbeardTestDBCase):
 
     def test_new_top_only(self):
         cache = tvcache.TVCache(types.SimpleNamespace(get_id=lambda: 'tp'))
-        with mock.patch.object(tvcache.SGDatetime, 'timestamp_near', return_value=1000):
+        with mock.patch.object(tvcache.SGDatetime, 'timestamp_near', return_value=1700001000):
             cache.note_feed_top('Show.S01E01.720p-GRP')
-        self.assertEqual(1000, int(tvcache.TVCache.feed_times()['tp'].timestamp()))
+        self.assertEqual(1700001000, int(tvcache.TVCache.feed_times()['tp'].timestamp()))
         # the same release at the top, a feed down or stuck, keeps the time and so grows its age
-        with mock.patch.object(tvcache.SGDatetime, 'timestamp_near', return_value=2000):
+        with mock.patch.object(tvcache.SGDatetime, 'timestamp_near', return_value=1700002000):
             cache.note_feed_top('Show.S01E01.720p-GRP')
-        self.assertEqual(1000, int(tvcache.TVCache.feed_times()['tp'].timestamp()))
+        self.assertEqual(1700001000, int(tvcache.TVCache.feed_times()['tp'].timestamp()))
         # a new release at the top, read back by a new cache object as after a restart
-        with mock.patch.object(tvcache.SGDatetime, 'timestamp_near', return_value=3000):
+        with mock.patch.object(tvcache.SGDatetime, 'timestamp_near', return_value=1700003000):
             tvcache.TVCache(types.SimpleNamespace(get_id=lambda: 'tp')).note_feed_top('Show.S01E02.720p-GRP')
-        self.assertEqual(3000, int(tvcache.TVCache.feed_times()['tp'].timestamp()))
+        self.assertEqual(1700003000, int(tvcache.TVCache.feed_times()['tp'].timestamp()))
         # the fingerprint row is not a provider
         self.assertEqual(['tp'], list(tvcache.TVCache.feed_times()))
 
