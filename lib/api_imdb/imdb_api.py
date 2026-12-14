@@ -16,7 +16,6 @@ import traceback
 import imdbgql
 import imdbpie
 import requests
-from dateutil.parser import parser
 from six.moves import http_client as httplib
 from six.moves.urllib.parse import urlencode, urljoin, quote, unquote
 
@@ -25,7 +24,7 @@ from .imdb_exceptions import *
 from exceptions_helper import ex
 # from tvinfo_base.exceptions import BaseTVinfoShownotfound
 from tvinfo_base import (
-    TVInfoCharacter, TVInfoPerson, PersonGenders, TVINFO_IMDB,
+    TVInfoCharacter, TVInfoPerson, TVINFO_IMDB,
     # TVINFO_FACEBOOK, TVINFO_INSTAGRAM, TVINFO_TMDB, TVINFO_TRAKT,
     # TVINFO_TVDB, TVINFO_TVRAGE, TVINFO_X, TVINFO_WIKIPEDIA,
     TVInfoBase, TVInfoIDs, TVInfoShow, TVInfoSeason, TVInfoEpisode, TVInfoImage, TVInfoImageType, TVInfoImageSize,
@@ -40,7 +39,6 @@ if False:
     u_date = Union[int, str, datetime.date, datetime.date]
     from six import integer_types
 
-tz_p = parser()
 log = logging.getLogger('imdb.api')
 log.addHandler(logging.NullHandler())
 id_regex = re.compile(r'(?:tt|nm)(\d{7,10})', flags=re.I)
@@ -67,8 +65,13 @@ def _get_response_imdb(payload):
     while 3 >= try_count:
         try:
             return get_url(imdbgql.graphql.BASE_URL, headers=imdbgql.graphql.HEADERS, post_json=payload, json=True,
-                           raise_exceptions=True, raise_skip_exception=True)
+                           raise_status_code=True, raise_exceptions=True, raise_skip_exception=True)
         except ConnectionSkipException:
+            return
+        except requests.exceptions.HTTPError as e:
+            # a refused request is raised, so a caller can stop asking, other errors are no answer
+            if 403 == getattr(e.response, 'status_code', None):
+                raise
             return
         except requests.exceptions.ConnectionError:
             pass
@@ -135,8 +138,10 @@ class IMDbIndexer(TVInfoBase):
         if not self.config.get('cache_search') or (None is shows and not is_none):
             try:
                 result = imdbpie.Imdb(cachedir=self._imdb_pie_cache_dir).search_for_title(series)
-            except (BaseException, Exception):
-                pass
+            except (BaseException, Exception) as e:
+                # a failed search is logged and not kept, so the next search asks again
+                log.warning(f'IMDb title search for {series} failed: {ex(e)}')
+                return result
             self._set_cache_entry(cache_name_key, result, expire=self.search_cache_expire)
         else:
             result = shows
@@ -164,10 +169,20 @@ class IMDbIndexer(TVInfoBase):
                         cache_id_key = 's-id-%s-%s' % (TVINFO_IMDB, p)
                         is_none, shows = self._get_cache_entry(cache_id_key)
                         if not self.config.get('cache_search') or (None is shows and not is_none):
+                            # the IMDb app API of imdbpie refuses requests, the GraphQL API gives the show
                             try:
-                                show = imdbpie.Imdb(cachedir=self._imdb_pie_cache_dir).get_title_auxiliary('tt%07d' % p)
+                                t = ((imdbgql.graphql.fetch_title('tt%07d' % p) or {}).get('data') or {}
+                                     ).get('title') or {}
                             except (BaseException, Exception):
                                 continue
+                            if not (t.get('titleText') or {}).get('text'):
+                                continue
+                            show = {'id': t['id'], 'title': t['titleText']['text'],
+                                    'year': (t.get('releaseYear') or {}).get('year'),
+                                    'genres': [_g['text'] for _g in (t.get('genres') or {}).get('genres') or []],
+                                    'plot': {'outline': {'text': ((t.get('plot') or {}).get('plotText') or {})
+                                                         .get('plainText')}},
+                                    'image': t.get('primaryImage')}
                             self._set_cache_entry(cache_id_key, show, expire=self.search_cache_expire)
                         else:
                             show = shows
@@ -177,7 +192,8 @@ class IMDbIndexer(TVInfoBase):
             for n in ([name], name)[isinstance(name, list)]:
                 try:
                     shows = self.search(n)
-                    results.extend([_make_result_dict(s) for s in shows])
+                    # a name search also finds films, shorts and videos, a show is a TV series or TV mini-series
+                    results.extend([_make_result_dict(s) for s in shows if 'series' in (s.get('type') or '').lower()])
                 except (BaseException, Exception) as e:
                     log.debug('Error searching for show: %s' % ex(e))
         seen = set()
@@ -185,44 +201,10 @@ class IMDbIndexer(TVInfoBase):
         return results
 
     @staticmethod
-    def _convert_person(person_obj, filmography=None, bio=None):
-        if isinstance(person_obj, dict) and 'imdb_id' in person_obj:
-            imdb_id = try_int(re.search(r'(\d+)', person_obj['imdb_id']).group(1))
-            return TVInfoPerson(p_id=imdb_id, name=person_obj['name'], ids=TVInfoIDs(ids={TVINFO_IMDB: imdb_id}))
-        characters = []
-        for known_for in (filmography and filmography['filmography']) or []:
-            if known_for['titleType'] not in ('tvSeries', 'tvMiniSeries'):
-                continue
-            for character in known_for.get('characters') or ['unknown name']:
-                ti_show = TVInfoShow()
-                ti_show.id = try_int(re.search(r'(\d+)', known_for.get('id')).group(1))
-                ti_show.ids.imdb = ti_show.id
-                ti_show.seriesname = known_for.get('title')
-                ti_show.firstaired = known_for.get('year')
-                characters.append(
-                    TVInfoCharacter(name=character, ti_show=ti_show, start_year=known_for.get('startYear'),
-                                    end_year=known_for.get('endYear'))
-                )
-        try:
-            birthdate = person_obj['base']['birthDate'] and tz_p.parse(person_obj['base']['birthDate']).date()
-        except (BaseException, Exception):
-            birthdate = None
-        try:
-            deathdate = person_obj['base']['deathDate'] and tz_p.parse(person_obj['base']['deathDate']).date()
-        except (BaseException, Exception):
-            deathdate = None
-        imdb_id = try_int(re.search(r'(\d+)', person_obj['id']).group(1))
-        return TVInfoPerson(
-            p_id=imdb_id, ids=TVInfoIDs(ids={TVINFO_IMDB: imdb_id}), characters=characters,
-            name=person_obj['base'].get('name'), real_name=person_obj['base'].get('realName'),
-            nicknames=set((person_obj['base'].get('nicknames') and person_obj['base'].get('nicknames')) or []),
-            akas=set((person_obj['base'].get('akas') and person_obj['base'].get('akas')) or []),
-            bio=bio, gender=PersonGenders.imdb_map.get(person_obj['base'].get('gender'), PersonGenders.unknown),
-            image=person_obj['base'].get('image', {}).get('url'),
-            birthdate=birthdate, birthplace=person_obj['base'].get('birthPlace'),
-            deathdate=deathdate, deathplace=person_obj['base'].get('deathPlace'),
-            height=person_obj['base'].get('heightCentimeters')
-        )
+    def _convert_person(person_obj):
+        # a person of a name search
+        imdb_id = try_int(re.search(r'(\d+)', person_obj['imdb_id']).group(1))
+        return TVInfoPerson(p_id=imdb_id, name=person_obj['name'], ids=TVInfoIDs(ids={TVINFO_IMDB: imdb_id}))
 
     def _search_person(self, name=None, ids=None):
         # type: (AnyStr, Dict[integer_types, integer_types]) -> List[TVInfoPerson]
@@ -248,75 +230,26 @@ class IMDbIndexer(TVInfoBase):
             if None is ps and not is_none:
                 try:
                     ps = imdbpie.Imdb(cachedir=self._imdb_pie_cache_dir).search_for_name(name)
-                except (BaseException, Exception):
+                    self._set_cache_entry(cache_name_key, ps)
+                except (BaseException, Exception) as e:
+                    # a failed search is logged and not kept, so the next search asks again
+                    log.warning(f'IMDb person search for {name} failed: {ex(e)}')
                     ps = None
-                self._set_cache_entry(cache_name_key, ps)
             if ps:
                 for cp in ps:
                     if not any(1 for c in results if cp['imdb_id'] == 'nm%07d' % c.id):
                         results.append(self._convert_person(cp))
         return results
 
-    @staticmethod
-    def _get_bio(p_id):
-        try:
-            return imdbpie.Imdb(cachedir=self._imdb_pie_cache_dir).get_name_biography(f'nm{p_id:07d}')
-            # bio = get_url('https://www.imdb.com/name/nm%07d/bio' % p_id, headers={'Accept-Language': 'en'})
-            # bio = get_url(f'https://realimdb.netlify.app/api/',
-            #               post_json={"query":"query GetPersonDetails($id: ID!) {\nname(id: $id) {\nid\nnameText "
-            #                                  "{\ntext\n}\nprimaryImage {\nurl\nwidth\nheight\n}\nprimaryProfessions "
-            #                                  "{\ncategory {\ntext\nid\n}\n}\nknownFor(first: 10) {\nedges {\nnode "
-            #                                  "{\ntitle {\nid\ntitleText {\ntext\n}\nreleaseYear {\nyear\n}\ntitleType "
-            #                                  "{\ntext\n}\nratingsSummary {\naggregateRating\nvoteCount\n}\nprimaryImage"
-            #                                  " {\nurl\n}\n}\n}\n}\n}\nbirthDate {\ndateComponents "
-            #                                  "{\nday\nmonth\nyear\n}\n}\ndeathDate {\ndateComponents "
-            #                                  "{\nday\nmonth\nyear\n}\n}\nbirthLocation {\ntext\n}\nmeterRanking "
-            #                                  "{\ncurrentRank\nrankChange {\nchangeDirection\ndifference\n}\n}\nheight "
-            #                                  "{\ndisplayableProperty {\nvalue {\nplainText\n}\n}\n}\nbio "
-            #                                  "{\ntext {\nplainText\n}\n}\nakas(first: 5) {\nedges {\nnode "
-            #                                  "{\ntext\n}\n}\n}\n}\n}","operationName":"GetPersonDetails",
-            #                          "variables":{"id": f"nm{p_id:07d}"}},
-            #               headers={'Accept-Language': 'en'}, json=True)
-            # if not bio:
-            #     return
-            # return bio['data']['name']['bio']['text']['plainText']
-            # with BS4Parser(bio) as bio_item:
-            #     bv = bio_item.find('div', attrs={'data-testid': re.compile('mini_bio$')}, recursive=True)
-            #     for a in bv.findAll('a'):
-            #         a.replaceWithChildren()
-            #     for b in bv.findAll('br'):
-            #         b.replaceWith('\n')
-            #     return bv.get_text().strip()
-        except (BaseException, Exception):
-            return
-
     def get_person(self, p_id, get_show_credits=False, get_images=False, **kwargs):
         # type: (integer_types, bool, bool, Any) -> Optional[TVInfoPerson]
         if not p_id:
             return
-        cache_main_key, cache_bio_key, cache_credits_key = 'p-main-%s' % p_id, 'p-bio-%s' % p_id, 'p-credits-%s' % p_id
-        is_none, p = self._get_cache_entry(cache_main_key)
-        if None is p and not is_none:
-            try:
-                p = imdbpie.Imdb(cachedir=self._imdb_pie_cache_dir).get_name(imdb_id='nm%07d' % p_id)
-            except (BaseException, Exception):
-                p = None
-            self._set_cache_entry(cache_main_key, p)
-        is_none, bio = self._get_cache_entry(cache_bio_key)
-        if None is bio and not is_none:
-            bio = self._get_bio(p_id)
-            self._set_cache_entry(cache_bio_key, bio)
-        fg = None
-        if get_show_credits:
-            is_none, fg = self._get_cache_entry(cache_credits_key)
-            if None is fg and not is_none:
-                try:
-                    fg = imdbpie.Imdb(cachedir=self._imdb_pie_cache_dir).get_name_filmography(imdb_id='nm%07d' % p_id)
-                except (BaseException, Exception):
-                    fg = None
-                self._set_cache_entry(cache_credits_key, fg)
-        if p:
-            return self._convert_person(p, filmography=fg, bio=bio)
+        # the IMDb app API of imdbpie refuses requests, the GraphQL person has the details and the tv show credits
+        try:
+            return self.get_person_tvshow_filmography(p_id)
+        except IMDbPersonNotFound:
+            return
 
     def imdb_image_resize(self, img_uri, height, width, target_height=450):
         # type: (str, int, int, int) -> str
@@ -523,15 +456,10 @@ class IMDbIndexer(TVInfoBase):
         else:
             birthplace = None
         ids = TVInfoIDs(imdb=p_id)
-        if p_data.get('height'):
-            value = p_data['height']['measurement']['value']
-            unit = p_data['height']['measurement']['unit']
-            if 'centimeter' == (unit or '').lower():
-                height = f'{value / 100:.2f} m'
-            else:
-                height = p_data['height']['displayableProperty']['value']['plainText']
-        else:
-            height = None
+        # a person height is a number of centimeters, as other sources give it
+        height = None
+        if (_m := (p_data.get('height') or {}).get('measurement')) and 'centimeter' == (_m.get('unit') or '').lower():
+            height = _m.get('value')
         akas = set()
         if p_data.get('akas'):
             akas = {_a['node']['text'] for _a in p_data['akas']['edges']}
