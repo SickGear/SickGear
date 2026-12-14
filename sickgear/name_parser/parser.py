@@ -621,8 +621,20 @@ class NameParser(object):
         dir_name_result = self._parse_string(dir_name)
 
         # try parsing the file name
-        file_name_result = self._parse_string(
-            base_file_name, is_season_pack='season_only' in getattr(dir_name_result, 'which_regex', []))
+        is_season_pack = 'season_only' in getattr(dir_name_result, 'which_regex', [])
+        file_name_result = self._parse_string(base_file_name, is_season_pack=is_season_pack)
+
+        # a file in a season pack can be named by episode only, e.g. "6. Episode Name", so it names no show;
+        # parse it again as an episode of the show that the season pack folder names
+        pack_show_obj = getattr(dir_name_result, 'show_obj', None)
+        if is_season_pack and pack_show_obj and not self.show_obj \
+                and not getattr(file_name_result, 'show_obj', None):
+            force_show_obj = self.force_show_obj
+            self.show_obj, self.force_show_obj = pack_show_obj, True
+            try:
+                file_name_result = self._parse_string(base_file_name, is_season_pack=True)
+            finally:
+                self.show_obj, self.force_show_obj = None, force_show_obj
 
         # build the ParseResult object
         final_result.air_date = self._combine_results(file_name_result, dir_name_result, 'air_date')

@@ -48,6 +48,7 @@
 * Change a private provider search to wait 90 seconds, not 30, for a slow site to answer
 * Change usenet retention to 5000 days, not 500, for a new install and a config still on the old 500 default
 * Fix a release name that ends in a bracketed quality, e.g. Show.S01E01.(1080p.WEB-DL.-.GRP), parsed as Unknown quality
+* Fix a season pack file named "6. Episode Name Part 2" processed as S01E02, not as episode 6 of the pack's season
 * Change the view-log page to a scrolling log pane that new lines stream into as they are written
 * Add find, source filter, error and warning jumps, and level and snatch colours to the view-log page
 * Change view-log find to mark and step through matches, and add download lines, a snatch jump, and Unwrap

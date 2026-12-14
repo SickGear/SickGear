@@ -549,6 +549,27 @@ class EpisodeNameCases(unittest.TestCase):
             self.assertEqual(res, e_t['parse_result'])
 
 
+class SeasonPackFileCases(unittest.TestCase):
+    def test_file_named_by_episode(self):
+        # files in a season pack named "<episode number>. <episode name>" are episodes of the season the folder names,
+        # also when the episode name holds "Part N"
+        sickgear.showList = []
+        sickgear.showDict = {}
+        name_cache.nameCache = {}
+        s = TVShowTest(name='Show Name', prodid=78804, tvid=1)
+        sickgear.showList.append(s)
+        sickgear.showDict[s.sid_int] = s
+        name_cache.add_name_to_cache('Show Name', tvid=1, prodid=78804)
+        folder = normpath('/dl/Show.Name.S02.DVDRip.x264-GRP')
+        for file_name, season, episodes in [
+                ('5. Episode Name Part 1.avi', 2, [5]),
+                ('6. Other Name Part 2.avi', 2, [6]),
+                ('7. Plain Name.avi', 2, [7])]:
+            res = parser.NameParser(True, convert=True).parse(join(folder, file_name), cache_result=False)
+            self.assertEqual((res.show_obj, res.season_number, res.episode_numbers), (s, season, episodes),
+                             msg=file_name)
+
+
 class InvalidCases(unittest.TestCase):
 
     def _test_invalid(self, rls_name, show_name, prodid, tvid, is_anime):
