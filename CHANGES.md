@@ -125,6 +125,12 @@
 * Fix the last release age of an NZBHydra 2 provider not updating
 
 
+### 3.37.15 (2026-12-14 12:30:00 UTC)
+
+* Fix The Pirate Bay search stopping with KeyError 'api' after its home page check fails
+* Fix The Pirate Bay recent search missing TV releases when over 100 torrents were added since the last one
+
+
 ### 3.37.14 (2026-12-13 22:45:00 UTC)
 
 * Change The Pirate Bay and TokyoToshokan to fetch direct, FlareSolverr only for a detected block
