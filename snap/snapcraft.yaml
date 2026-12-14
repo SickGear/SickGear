@@ -102,8 +102,8 @@ parts:
 
   unrar:
     plugin: make
-    source: https://raw.githubusercontent.com/wiki/SickGear/SickGear/packages/www.rarlab.com/rar/unrarsrc-7.2.7.tar.gz
+    source: https://raw.githubusercontent.com/wiki/SickGear/SickGear/packages/www.rarlab.com/rar/unrarsrc-7.3.3.tar.gz
     source-type: tar
-    source-checksum: sha256/01d903a7dcf413cb2925696d7796e48e38d471f79bfe7ef3ad2aebf6c12dbefd
+    source-checksum: sha256/d4221a218c58be33154e0aba4249b6f5eb022e9f72fa7ba3d61906f63be8c970
     # make install with DESTDIR set by the plugin puts the binary at $SNAP/bin/unrar, on the snap's PATH
     build-packages: [g++, make]
