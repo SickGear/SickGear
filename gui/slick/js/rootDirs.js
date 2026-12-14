@@ -82,8 +82,6 @@ $(document).ready(function() {
 
             if (newDefault) {
 
-                console.log('new default when deleting');
-
                 // we deleted the default so this isn't valid anymore
                 $("#whichDefaultRootDir").val('');
 
@@ -165,21 +163,16 @@ $(document).ready(function() {
         $('#defaultRootDir').prop('disabled', do_disable);
         $('#editRootDir').prop('disabled', do_disable);
 
-        var log_str = '';
         var dir_text = '';
         if ($('#whichDefaultRootDir').val().length >= 4)
             var dir_text = $('#whichDefaultRootDir').val().substr(3);
         $('#rootDirs option').each(function() {
-            log_str += $(this).val()+'='+$(this).text()+'->'+$(this).attr('id')+'\n';
             if (dir_text.length)
                 dir_text += '|' + $(this).val()
         });
-        log_str += 'def: '+ $('#whichDefaultRootDir').val();
-        console.log(log_str);
-        
+
         $('#rootDirText').val(dir_text);
         $('#rootDirText').change();
-        console.log('rootDirText: '+$('#rootDirText').val());
     }
 
     $('#rootDirs').click(refreshRootDirs);
