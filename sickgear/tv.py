@@ -1336,6 +1336,8 @@ class TVShow(TVShowBase):
         'path',
         'unique_name',
     )
+    # the IMDb API refused a request (403), no IMDb info is fetched until a restart
+    imdb_refused = False
 
     def __init__(self, tvid, prodid, lang='', show_result=None, imdb_info_result=None):
         # type: (int, int, Text, Optional[Row], Optional[Union[Row, Dict]]) -> None
@@ -3321,7 +3323,7 @@ class TVShow(TVShowBase):
 
     def load_imdb_info(self):
 
-        if not sickgear.USE_IMDB_INFO:
+        if not sickgear.USE_IMDB_INFO or TVShow.imdb_refused:
             return
 
         logger.debug(f'Retrieving show info [{self._name}] from IMDb')
@@ -3411,7 +3413,12 @@ class TVShow(TVShowBase):
             logger.warning(f'imdbid: {imdb_id} not found. Error: {ex(e)}')
             return
         except ImdbAPIError as e:
-            logger.warning(f'Imdb API Error: {ex(e)}')
+            if not ex(e).startswith('403'):
+                logger.warning(f'Imdb API Error: {ex(e)}')
+            elif not TVShow.imdb_refused:
+                TVShow.imdb_refused = True
+                logger.warning(f'IMDb info is not available, its API refuses requests ({ex(e)}),'
+                               f' no show IMDb info updates until a restart')
             return
         except (BaseException, Exception) as e:
             logger.warning(f'Error: {ex(e)} retrieving imdb id: {imdb_id}')

@@ -569,6 +569,29 @@ class DailyUpdateEndTests(test.SickbeardTestDBCase):
             show_queue.logger.log = org_log
 
 
+class ImdbRefusedTests(test.SickbeardTestDBCase):
+
+    def test_refused_logs_once_and_stops_asking(self):
+        # an IMDb API that refuses requests is one warning a run, the shows after it do not ask
+        from sickgear import tv
+        show_obj = TVShow(1, 1, 'en')
+        show_obj._imdbid = 'tt0903747'
+        imdb = mock.MagicMock()
+        refused = tv.ImdbAPIError('403 {"message":"Missing Authentication Token"}')
+        imdb.return_value.get_title_ratings.side_effect = refused
+        try:
+            with mock.patch.object(sickgear, 'USE_IMDB_INFO', True), mock.patch.object(tv.imdbpie, 'Imdb', imdb), \
+                    mock.patch.object(TVShow, 'check_imdb_redirect', return_value=None), \
+                    mock.patch.object(tv.logger, 'warning') as warning:
+                show_obj.load_imdb_info()
+                show_obj.load_imdb_info()
+            self.assertEqual(1, warning.call_count)
+            self.assertTrue(warning.call_args[0][0].startswith('IMDb info is not available'))
+            self.assertEqual(1, imdb.return_value.get_title_ratings.call_count)
+        finally:
+            TVShow.imdb_refused = False
+
+
 class StopwatchTests(unittest.TestCase):
 
     def test_text(self):
