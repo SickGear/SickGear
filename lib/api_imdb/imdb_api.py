@@ -190,7 +190,8 @@ class IMDbIndexer(TVInfoBase):
             for n in ([name], name)[isinstance(name, list)]:
                 try:
                     shows = self.search(n)
-                    results.extend([_make_result_dict(s) for s in shows])
+                    # a name search also finds films, shorts and videos, a show is a TV series or TV mini-series
+                    results.extend([_make_result_dict(s) for s in shows if 'series' in (s.get('type') or '').lower()])
                 except (BaseException, Exception) as e:
                     log.debug('Error searching for show: %s' % ex(e))
         seen = set()

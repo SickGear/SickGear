@@ -643,6 +643,18 @@ class ImdbIdLookupTests(unittest.TestCase):
                                return_value={'data': {'title': {'titleText': None}}}):
             self.assertEqual([], indexer._search_show(ids={TVINFO_IMDB: 1}))
 
+    def test_name_search_finds_shows_only(self):
+        # a film, short or video of a name search is no show
+        import tempfile
+        from api_imdb import imdb_api
+        indexer = imdb_api.IMDbIndexer(diskcache_dir=tempfile.mkdtemp())
+        found = [{'title': 'Show', 'year': '2008', 'imdb_id': 'tt0903747', 'type': 'TV series'},
+                 {'title': 'Mini', 'year': '2010', 'imdb_id': 'tt0000002', 'type': 'TV mini-series'},
+                 {'title': 'Film', 'year': '2019', 'imdb_id': 'tt0000003', 'type': 'feature'},
+                 {'title': 'Short', 'year': '2020', 'imdb_id': 'tt0000004', 'type': 'short'}]
+        with mock.patch.object(indexer, 'search', return_value=found):
+            self.assertEqual(['Show', 'Mini'], [_s.seriesname for _s in indexer._search_show(name='Show')])
+
 
 class ImdbPersonTests(unittest.TestCase):
 
