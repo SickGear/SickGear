@@ -30,7 +30,7 @@ class LimeTorrentsProvider(generic.TorrentProvider):
     def __init__(self):
         generic.TorrentProvider.__init__(self, 'LimeTorrents')
 
-        self.url_home = ['https://www.limetorrents.cc/']
+        self.url_home = ['https://www.limetorrents.fun/']
 
         self.url_vars = {'search': 'search/tv/%s/', 'browse': 'browse-torrents/TV-shows/'}
         self.url_tmpl = {'config_provider_home_uri': '%(home)s', 'search': '%(home)s%(vars)s',
@@ -56,7 +56,7 @@ class LimeTorrentsProvider(generic.TorrentProvider):
                 search_url = self.urls['browse'] if 'Cache' == mode \
                     else self.urls['search'] % (quote_plus(search_string))
 
-                html = self.get_url(search_url, provider=self, proxy_browser=True)
+                html = self.get_url(search_url, provider=self)
                 if self.should_skip():
                     return results
 
@@ -116,7 +116,7 @@ class LimeTorrentsProvider(generic.TorrentProvider):
 
     def get_data(self, url):
         result = None
-        html = self.get_url(url, proxy_browser=True)
+        html = self.get_url(url)
         if self.should_skip():
             return result
 

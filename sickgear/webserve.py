@@ -962,6 +962,10 @@ class NoXSRFHandler(RouteHandler):
     @gen.coroutine
     def post(self, route, *args, **kwargs):
 
+        # refuse a browser on another site, this endpoint has no login or token
+        if self.request.headers.get('Sec-Fetch-Site', 'none') not in ('same-origin', 'none'):
+            self.set_status(403)
+            return self.finish()
         yield self.route_method(route, limit_route=False, xsrf_filter=False)
 
     def update_watched_state_kodi(self, payload=None, as_json=True, **kwargs):
@@ -1121,6 +1125,9 @@ class WebHandler(BaseHandler):
     @authenticated
     @gen.coroutine
     def get(self, route, *args, **kwargs):
+        # GET actions skip xsrf, so another site gets a refresh to home, a redirect stays cross-site and loops
+        if self.request.headers.get('Sec-Fetch-Site', 'none') not in ('same-origin', 'none'):
+            return self.finish(f'<meta http-equiv="refresh" content="0;url={sickgear.WEB_ROOT}/home/">')
         yield self.route_method(route, use_404=True)
 
     def send_message(self, message):
@@ -2275,11 +2282,17 @@ class Home(MainHandler):
                                      ' Check your log for more information.')
 
     def branch_checkout(self, branch):
+        # a listed name only, git reads a leading "-" as an option
+        if branch not in sickgear.update_software_scheduler.action.list_remote_branches():
+            return self.redirect('/home/')
         sickgear.BRANCH = branch
         ui.notifications.message('Checking out branch: ', branch)
         return self.update(sickgear.PID)
 
     def pull_request_checkout(self, branch):
+        # a listed name only, git reads a leading "-" as an option
+        if branch not in [_x[1] for _x in sickgear.update_software_scheduler.action.list_remote_pulls()]:
+            return self.redirect('/home/')
         pull_request = branch
         branch = branch.split(':')[1]
         fetched = sickgear.update_software_scheduler.action.fetch(pull_request)
@@ -3267,6 +3280,13 @@ class Home(MainHandler):
 
     def delete_show(self, tvid_prodid=None, full=0):
 
+        # POST only, tornado skips the xsrf check on GET
+        if 'POST' != self.request.method:
+            return self.redirect('/home/')
+
+        # full=0 must not delete media
+        full = '1' == full
+
         if None is tvid_prodid:
             return self._generic_message('Error', 'Invalid show ID')
 
@@ -3279,10 +3299,10 @@ class Home(MainHandler):
                 show_obj) or sickgear.show_queue_scheduler.action.is_being_updated(show_obj):
             return self._generic_message("Error", "Shows can't be deleted while they're being added or updated.")
 
-        show_obj.delete_show(bool(full))
+        show_obj.delete_show(full)
 
         ui.notifications.message(f'{("Deleting", "Trashing")[sickgear.TRASH_REMOVE_SHOW]} with'
-                                 f' {("media left untouched", "all related media")[bool(full)]}',
+                                 f' {("media left untouched", "all related media")[full]}',
                                  f'<b>{show_obj.unique_name}</b>')
         self.redirect('/home/')
 
@@ -8826,6 +8846,10 @@ class History(MainHandler):
 
     def clear_history(self):
 
+        # POST only, tornado skips the xsrf check on GET
+        if 'POST' != self.request.method:
+            return self.redirect('/history/')
+
         with db.DBConnection() as sg_db:
             # noinspection SqlConstantCondition
             sg_db.action('UPDATE history SET hide = ? WHERE hide = 0', [1])
@@ -8834,6 +8858,10 @@ class History(MainHandler):
         self.redirect('/history/')
 
     def trim_history(self):
+
+        # POST only, tornado skips the xsrf check on GET
+        if 'POST' != self.request.method:
+            return self.redirect('/history/')
 
         with db.DBConnection() as sg_db:
             sg_db.action('UPDATE history SET hide = ? WHERE date < ' + str(
@@ -10655,6 +10683,10 @@ class EventLogs(MainHandler):
         return t.respond()
 
     def clear_log(self):
+        # POST only, tornado skips the xsrf check on GET
+        if 'POST' != self.request.method:
+            return self.redirect('/events/')
+
         classes.ErrorViewer.clear()
         self.redirect('/events/')
 

@@ -42,7 +42,17 @@ function confirmDialog(options){
 	return modal$;
 }
 
-function bindConfirm(selector, title, text, funcParams){
+// the server refuses a change by GET, so post the link with the xsrf token
+function postHref(href){
+	const url = new URL(href, location.href), form$ = $('<form method="post">').attr('action', url.pathname);
+	url.searchParams.set('_xsrf', Cookies.get('_xsrf'));
+	url.searchParams.forEach(function(value, name){
+		form$.append($('<input type="hidden">').attr({name: name, value: value}));
+	});
+	form$.appendTo('body').trigger('submit');
+}
+
+function bindConfirm(selector, title, text, funcParams, post){
 
 	selector.on('click', function(e){
 		e.preventDefault();
@@ -56,7 +66,10 @@ function bindConfirm(selector, title, text, funcParams){
 				(/Logout/.test(title) ? ' gold' :
 					/Restart/.test(title) ? ' green' :
 						/(Shutdown|Remove\sShow)/.test(title) ? ' red' : ''),
-			confirm: function(){location.href = href + (/undefined/i.test(funcParams) ? '' : funcParams())}
+			confirm: function(){
+				const to = href + (/undefined/i.test(funcParams) ? '' : funcParams());
+				post ? postHref(to) : location.href = to;
+			}
 		});
 	});
 }
@@ -68,9 +81,9 @@ $(document).ready(function () {
 	bindConfirm(nav$.find('a.restart'), 'Restart', sure + 'restart SickGear ?');
 	bindConfirm(nav$.find('a.shutdown'), 'Shutdown', sure + 'shutdown SickGear ?');
 
-	bindConfirm(menu$.find('a[href$="/clear-history/"]'), 'Clear History', sure + 'clear all download history ?');
-	bindConfirm(menu$.find('a[href$="/trim-history/"]'), 'Trim History', sure + 'trim all download history<br>older than 30 days ?');
-	bindConfirm(menu$.find('a[href$="/clear-log/"]'), 'Clear Errors', sure + 'clear all errors ?');
+	bindConfirm(menu$.find('a[href*="/clear-history"]'), 'Clear History', sure + 'clear all download history ?', undefined, true);
+	bindConfirm(menu$.find('a[href*="/trim-history"]'), 'Trim History', sure + 'trim all download history<br>older than 30 days ?', undefined, true);
+	bindConfirm(menu$.find('a[href*="/clear-log"]'), 'Clear Errors', sure + 'clear all errors ?', undefined, true);
 
 	bindConfirm(menu$.find('a[href*="home/delete-show"]'), 'Remove Show',
 		`Remove <span class="footerhighlight">${$('#showtitle').data('showname')}</span><br>`
@@ -78,7 +91,7 @@ $(document).ready(function () {
 		+ '<input type="checkbox" id="delete-files">&nbsp;<span class="red-text">Delete media and meta files as well ?</span></input>',
 		function(){ // If checkbox is ticked, remove show and delete files. Else just remove show.
 			return $('#delete-files')[0].checked ? '&full=1' : '';
-		});
+		}, true);
 
 	$('#del-watched').bind('click', function(e) {
 		e.preventDefault();

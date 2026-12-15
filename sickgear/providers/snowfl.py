@@ -23,6 +23,7 @@ import traceback
 from . import generic
 from .. import logger
 from ..helpers import try_int
+from browser_ua import get_ua
 from json_helper import json_loads
 from _23 import b64encodestring, quote
 
@@ -39,9 +40,14 @@ class SnowflProvider(generic.TorrentProvider):
         self.url_base = 'https://snowfl.com/'
 
         self.urls = {'config_provider_home_uri': self.url_base,
-                     'browse': f'{self.url_base}%(token)s/Q/%(ent)s/0/DATE/24/0?_=%(ts)s',
+                     'browse': f'{self.url_base}%(token)s/Q/%(ent)s/0/DATE/24/1?_=%(ts)s',
                      'search': f'{self.url_base}%(token)s/%(ss)s/%(ent)s/0/DATE/NONE/1?_=%(ts)s',
                      'get': f'{self.url_base}%(token)s/%(src)s/%(url)s?_=%(ts)s'}
+
+        # send as the site page does, it searches with jQuery
+        self.headers['User-Agent'] = get_ua()
+        self.xhr_headers = {'Accept': 'application/json, text/javascript, */*; q=0.01',
+                            'X-Requested-With': 'XMLHttpRequest', 'Referer': self.url_base}
 
         self.minseed, self.minleech = 2 * [None]
         self.confirmed = False
@@ -59,18 +65,22 @@ class SnowflProvider(generic.TorrentProvider):
         items = {'Cache': [], 'Season': [], 'Episode': [], 'Propers': []}
 
         quote_fx = (lambda t: quote(t, safe='~()*!.\''))
+        tokens = None
         for mode in search_params:
             for search_string in search_params[mode]:
                 search_url = self.url
                 cnt = len(items[mode])
                 try:
-                    for token in self._get_tokens():
+                    # read the page and its script once per run, as a browser does
+                    tokens = tokens or list(self._get_tokens())
+                    for token in tokens:
                         if self.should_skip():
                             return results
                         if not token:
                             continue
 
-                        params = dict(token=token[0], ent=token[1])
+                        params = dict(token=token[0], ent=''.join(
+                            [random.SystemRandom().choice(token[1]) for _ in range(0, 8)]))
                         if 'Cache' != mode:
                             params.update({'ss': quote_fx(search_string)})
 
@@ -82,7 +92,7 @@ class SnowflProvider(generic.TorrentProvider):
                             params.update(dict(ts=self.ts()))
                             search_url = self.urls[('search', 'browse')['Cache' == mode]] % params
                             # decode json below as get resp will false -ve to 'nodata' when no search results
-                            html_json = self.get_url(search_url)
+                            html_json = self.get_url(search_url, headers=dict(self.headers, **self.xhr_headers))
                             if None is not html_json:
                                 data_json = json_loads(html_json)
                                 if data_json or 'Cache' != mode:
@@ -132,7 +142,7 @@ class SnowflProvider(generic.TorrentProvider):
 
             rc = dict([(k, re.compile(f'(?i){v}')) for (k, v) in {
                 'js': r'<script[^>]+?src="([^"]+?js\?v=[\w]{8,})"',
-                'token': r'\w\s*=\s*"(\w{30,40})"',
+                'token': r'(\w+)\s*=\s*"(\w{30,60})"',
                 # the characters of the random string, in "function random..." or, since 2026, "randomString:function"
                 'seed': r'(?:function\s+random\w*|random\w*\s*:\s*function)[^"]+"([^"]+)"'}.items()])
 
@@ -143,18 +153,20 @@ class SnowflProvider(generic.TorrentProvider):
                     break
                 if js:
                     try:
-                        token, seed = rc['token'].findall(js)[0], rc['seed'].findall(js)[0]
-                        yield token, ''.join([y for _ in range(0, 8) for y in random.SystemRandom().choice(seed)])
+                        # the key starts the script request paths, "/"+key
+                        token = [v for n, v in rc['token'].findall(js) if re.search(rf'"/"\s*\+\s*{n}\b', js)][0]
+                        yield token, rc['seed'].findall(js)[0]
                     except IndexError:
                         pass
 
     @staticmethod
     def ts():
-        return str(time.time()).replace('.', '').ljust(13, str(random.SystemRandom().choice(range(1, 10))))
+        return str(int(time.time() * 1000))  # milliseconds, as jQuery sends
 
     def get_data(self, url):
         result = None
-        data_json = self.get_url(url % dict(ts=self.ts()), parse_json=True)
+        data_json = self.get_url(url % dict(ts=self.ts()), parse_json=True,
+                                 headers=dict(self.headers, **self.xhr_headers))
         if self.should_skip():
             return result
         url = data_json.get('url', '')

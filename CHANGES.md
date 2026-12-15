@@ -1,4 +1,16 @@
-﻿### 3.37.16 (2026-12-14 17:10:00 UTC)
+﻿### 3.37.17 (2026-12-15 11:05:00 UTC)
+
+* Change LimeTorrents to its new address and to fetch direct
+* Fix Snowfl finding no results since its site changed the script that a search key is read from
+* Change TokyoToshokan to its new address
+* Fix a link on another site removing a show or clearing history or errors
+* Fix Clear History and Trim History not asking for confirmation
+* Change a link on another site to open the home page only, so it cannot run an action
+* Fix branch and pull request checkout taking a name that is not on the list
+* Fix a page on another site sending Kodi watched states to SickGear
+
+
+### 3.37.16 (2026-12-14 17:10:00 UTC)
 
 * Update UnRar x64 for Windows 7.23 to 7.30
 
