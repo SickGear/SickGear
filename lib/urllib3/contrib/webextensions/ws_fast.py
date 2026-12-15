@@ -11,19 +11,21 @@ from contextlib import nullcontext
 from typing import cast
 
 from websockets.client import ClientProtocol
-from websockets.exceptions import WebSocketException
+from websockets.exceptions import PayloadTooBig, WebSocketException
 from websockets.extensions.permessage_deflate import ClientPerMessageDeflateFactory
 from websockets.frames import Frame, Opcode, CloseCode
 from websockets.http11 import Response
 from websockets.protocol import CLOSED, OPEN
 from websockets.uri import parse_uri
 
+from ... import _constant
 from ..._collections import HTTPHeaderDict
 from ...backend import HttpVersion
 from ...exceptions import ProtocolError, ReadTimeoutError
 from ...util.traffic_police import UnavailableTraffic
 from ...util.ssltransport import SSLTransport
 from ...util.wait import wait_for_read
+from ..bulkio import met_ahead
 from .protocol import ExtensionFromHTTP
 
 if typing.TYPE_CHECKING:
@@ -41,7 +43,7 @@ class _WebsocketsEngine:
         self._protocol = ClientProtocol(
             parse_uri("ws://example.com/"),
             extensions=[ClientPerMessageDeflateFactory()],
-            max_size=None,
+            max_size=_constant.WEBSOCKET_MAX_MESSAGE_SIZE,
         )
         self._request_headers: dict[str, str] | None = None
         self._events: deque[Frame] = deque()
@@ -130,6 +132,10 @@ class _WebsocketsEngine:
             self._protocol.fail(CloseCode.INVALID_DATA, "invalid UTF-8")
             self._remote_shutdown = True
             return None
+        if isinstance(self._protocol.parser_exc, PayloadTooBig):
+            self._text_parts.clear()
+            self._bytes_parts.clear()
+            raise self._protocol.parser_exc
         if self._protocol.parser_exc is not None or self._protocol.state is CLOSED:
             self._remote_shutdown = True
             return None
@@ -293,6 +299,12 @@ class FastWebSocketExtensionFromHTTP(_WebsocketsEngine, ExtensionFromHTTP):
                         if cooperative:
                             break
                 before_pick = self._before_read_pick
+        except PayloadTooBig:
+            self.close()
+            raise ProtocolError(
+                "Incoming WebSocket message exceeds the limit of "
+                f"{_constant.WEBSOCKET_MAX_MESSAGE_SIZE:,} bytes (close code 1009)."
+            ) from None
         except (socket.timeout, TimeoutError) as e:
             # Queue and socket timeouts are distinct before Python 3.10.
             pool = self._response._pool if self._response is not None else None
@@ -317,6 +329,9 @@ class FastWebSocketExtensionFromHTTP(_WebsocketsEngine, ExtensionFromHTTP):
         sock = conn.sock
         if sock is self._ready_socket:
             return None
+        # QUIC datagrams a previous burst read ahead never show up as readable.
+        if conn._dgram_read_ahead:
+            return None
         pending_sock = sock
         while isinstance(pending_sock, SSLTransport):
             if pending_sock.sslobj.pending() or pending_sock.incoming.pending:
@@ -324,6 +339,9 @@ class FastWebSocketExtensionFromHTTP(_WebsocketsEngine, ExtensionFromHTTP):
             pending_sock = pending_sock.socket
         pending = getattr(pending_sock, "pending", None)
         if pending is not None and pending():
+            return None
+        # a read ahead may have taken the end of the stream already.
+        if met_ahead(sock):
             return None
         if self._read_deadline is None:
             self._read_timeout = sock.gettimeout()

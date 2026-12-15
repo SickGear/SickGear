@@ -6,8 +6,9 @@ import json as _json
 import sys
 import typing
 import warnings
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AsyncExitStack
 from socket import timeout as SocketTimeout
+from types import TracebackType
 
 from .._collections import HTTPHeaderDict
 from .._typing import _TYPE_BODY
@@ -47,6 +48,71 @@ if typing.TYPE_CHECKING:
     from .._async.connectionpool import AsyncHTTPConnectionPool
     from ..contrib.webextensions._async import AsyncExtensionFromHTTP
     from ..util._async.traffic_police import AsyncTrafficPolice
+
+
+class _AsyncErrorCatcher:
+    """What surrounds every read of a response, see :meth:`AsyncHTTPResponse._error_catcher`.
+
+    A plain object rather than a generator: it is entered once per read."""
+
+    __slots__ = ("_response",)
+
+    def __init__(self, response: AsyncHTTPResponse) -> None:
+        self._response = response
+
+    async def __aenter__(self) -> None:
+        return None
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> typing.Literal[False]:
+        response = self._response
+
+        try:
+            if exc is not None:
+                if isinstance(exc, SocketTimeout):
+                    # FIXME: Ideally we'd like to include the url in the ReadTimeoutError but
+                    # there is yet no clean way to get at it from this context.
+                    pool = response._pool
+                    raise ReadTimeoutError(pool, None, "Read timed out.") from exc  # type: ignore[arg-type]
+
+                if isinstance(exc, BaseSSLError):
+                    # FIXME: Is there a better way to differentiate between SSLErrors?
+                    if "read operation timed out" not in str(exc):
+                        # SSL errors related to framing/MAC get wrapped and reraised here
+                        raise SSLError(exc) from exc
+
+                    pool = response._pool
+                    raise ReadTimeoutError(pool, None, "Read timed out.") from exc  # type: ignore[arg-type]
+
+                if isinstance(exc, (OSError, MustRedialError)):
+                    # This includes IncompleteRead.
+                    raise ProtocolError(f"Connection broken: {exc!r}", exc) from exc
+        finally:
+            # If we didn't terminate cleanly, we need to throw away our
+            # connection.
+            if exc is not None:
+                # The response may not be closed but we're not going to use it
+                # anymore so close it now to ensure that the connection is
+                # released back to the pool.
+                if response._original_response:
+                    response._original_response.close()
+
+                # Closing the response may not actually be sufficient to close
+                # everything, so if we have a hold of the connection close that
+                # too.
+                if response._connection:
+                    await response._connection.close()
+
+            # If we hold the original response but it's closed now, we should
+            # return the connection back to the pool.
+            if response._original_response and response._original_response.isclosed():
+                response.release_conn()
+
+        return False
 
 
 class AsyncHTTPResponse(HTTPResponse):
@@ -167,8 +233,7 @@ class AsyncHTTPResponse(HTTPResponse):
             b[: len(temp)] = temp
             return len(temp)
 
-    @asynccontextmanager
-    async def _error_catcher(self) -> typing.AsyncGenerator[None, None]:  # type: ignore[override]
+    def _error_catcher(self) -> _AsyncErrorCatcher:  # type: ignore[override]
         """
         Catch low-level python exceptions, instead re-raising urllib3
         variants, so that low-level exceptions are not leaked in the
@@ -176,52 +241,7 @@ class AsyncHTTPResponse(HTTPResponse):
 
         On exit, release the connection back to the pool.
         """
-        clean_exit = False
-
-        try:
-            try:
-                yield
-
-            except SocketTimeout as e:
-                # FIXME: Ideally we'd like to include the url in the ReadTimeoutError but
-                # there is yet no clean way to get at it from this context.
-                raise ReadTimeoutError(self._pool, None, "Read timed out.") from e  # type: ignore[arg-type]
-
-            except BaseSSLError as e:
-                # FIXME: Is there a better way to differentiate between SSLErrors?
-                if "read operation timed out" not in str(e):
-                    # SSL errors related to framing/MAC get wrapped and reraised here
-                    raise SSLError(e) from e
-
-                raise ReadTimeoutError(self._pool, None, "Read timed out.") from e  # type: ignore[arg-type]
-
-            except (OSError, MustRedialError) as e:
-                # This includes IncompleteRead.
-                raise ProtocolError(f"Connection broken: {e!r}", e) from e
-
-            # If no exception is thrown, we should avoid cleaning up
-            # unnecessarily.
-            clean_exit = True
-        finally:
-            # If we didn't terminate cleanly, we need to throw away our
-            # connection.
-            if not clean_exit:
-                # The response may not be closed but we're not going to use it
-                # anymore so close it now to ensure that the connection is
-                # released back to the pool.
-                if self._original_response:
-                    self._original_response.close()
-
-                # Closing the response may not actually be sufficient to close
-                # everything, so if we have a hold of the connection close that
-                # too.
-                if self._connection:
-                    await self._connection.close()
-
-            # If we hold the original response but it's closed now, we should
-            # return the connection back to the pool.
-            if self._original_response and self._original_response.isclosed():
-                self.release_conn()
+        return _AsyncErrorCatcher(self)
 
     async def drain_conn(self) -> None:  # type: ignore[override]
         """

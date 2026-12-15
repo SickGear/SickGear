@@ -603,8 +603,8 @@ class QUICResolver(PlainResolver):
                     if sub.timer_fired:
                         continue
 
-                    if not data_in:
-                        break
+                    if not data_in:  # An empty UDP datagram is not EOF.
+                        continue
 
                     now = monotonic()
 

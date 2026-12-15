@@ -133,6 +133,10 @@ class PoolKey(typing.NamedTuple):
     key_keepalive_idle_window: float | int | None
 
 
+#: Where each context key goes in a :class:`PoolKey`. Never written after import.
+_POOL_KEY_INDEX: dict[str, int] = {k[4:]: i for i, k in enumerate(PoolKey._fields)}
+
+
 @functools.lru_cache(maxsize=8)
 def _empty_context(key_class: type[PoolKey]) -> dict[str, typing.Any]:
     return {k: None for k in key_class._fields}
@@ -186,6 +190,19 @@ def _default_key_normalizer(
     # Default key_blocksize to DEFAULT_BLOCKSIZE if missing from the context
     if "blocksize" not in context:
         context["blocksize"] = DEFAULT_BLOCKSIZE
+
+    if key_class is PoolKey:
+        # our own key class: a context names a handful of its fields, those
+        # are the only ones we have to visit. The others remain ``None``.
+        values: list[typing.Any] = [None] * len(_POOL_KEY_INDEX)
+
+        try:
+            for key, value in context.items():
+                values[_POOL_KEY_INDEX[key]] = value
+        except KeyError:
+            pass  # unknown key: the key class complains about it by name, below.
+        else:
+            return PoolKey._make(values)
 
     empty_default_ctx = _empty_context(key_class).copy()  # type: ignore[arg-type]
     # Map the kwargs to the names in the namedtuple - this is necessary since

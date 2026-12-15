@@ -9,6 +9,7 @@ import warnings
 
 from ._timeout import timeout
 from ._gro import open_dgram_connection, DatagramReader, DatagramWriter
+from ..bulkio._async import AsyncBufferedReader, open_connection
 
 StandardTimeoutError = socket.timeout
 
@@ -323,7 +324,8 @@ class AsyncSocket:
                 )
 
         if self.type == socket.SOCK_STREAM or self.type == -1:  # type: ignore[comparison-overlap]
-            self._reader, self._writer = await asyncio.open_connection(sock=self._sock)
+            # the transport fills this reader in place. see urllib3.contrib.bulkio._async
+            self._reader, self._writer = await open_connection(self._sock)
         elif self.type == socket.SOCK_DGRAM:
             self._reader, self._writer = await open_dgram_connection(sock=self._sock)
 
@@ -382,9 +384,15 @@ class AsyncSocket:
             protocol = self._writer._protocol  # type: ignore[attr-defined]
             await self._writer.drain()
 
+            # the reader is the protocol of this connection, and stays so: the
+            # TLS layer decrypts straight into it, and a read that is already
+            # waiting sees what comes next.
+            reader = self._reader
+            assert isinstance(reader, AsyncBufferedReader)
+
             new_transport = await self._writer._loop.start_tls(  # type: ignore[attr-defined]
                 self._writer._transport,  # type: ignore[attr-defined]
-                protocol,
+                reader,
                 ctx,
                 server_side=False,
                 server_hostname=server_hostname,
@@ -408,6 +416,8 @@ class AsyncSocket:
             protocol._stream_writer = self._writer
             protocol._transport = transport
             protocol._over_ssl = transport.get_extra_info("sslcontext") is not None
+
+            reader.rebind(transport)
 
             self._tls_ctx = ctx
         else:
@@ -473,10 +483,10 @@ class AsyncSocket:
                         self._read_ready_hint = False
                         # Only readiness users opt into this path. Recheck after
                         # acquiring the semaphore; an earlier reader may have
-                        # consumed the bytes. A positive read on the standard
-                        # StreamReader cannot suspend when it has bytes or EOF.
+                        # consumed the bytes. A positive read on our reader
+                        # cannot suspend when it has bytes or EOF.
                         if (
-                            type(self._reader) is asyncio.StreamReader
+                            type(self._reader) is AsyncBufferedReader
                             and size > 0
                             and (
                                 getattr(self._reader, "_buffer")
