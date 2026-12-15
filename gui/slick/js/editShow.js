@@ -2,7 +2,9 @@
 /** @namespace config.showLang */
 /** @namespace config.showIsAnime */
 /** @namespace config.expandIds */
-/*globals $, config, sbRoot, generateAniGroupList*/
+/*globals $, config, generateAniGroupList*/
+
+var sgRoot = $.SickGear.Root;
 
 $(document).ready(function () {
 
@@ -13,14 +15,14 @@ $(document).ready(function () {
 	};
 
 	function htmlFlag(lang) {
-		return ' class="flag" style="background-image:url(' + $.SickGear.Root + '/images/flags/svg/lang/' + lang + '.png)"'
+		return ' class="flag" style="background-image:url(' + sgRoot + '/images/flags/svg/lang/' + lang + '.png)"'
 	}
 
 	function uriFlag(lang) {
-		return $.SickGear.Root + '/images/flags/svg/lang/' + lang + '.png'
+		return sgRoot + '/images/flags/svg/lang/' + lang + '.png'
 	}
 
-	var lang_request = $.getJSON($.SickGear.Root + '/add-shows/get-infosrc-languages', {}, function (data) {
+	var lang_request = $.getJSON(sgRoot + '/add-shows/get-infosrc-languages', {}, function (data) {
 		var htmlText = '', currentLangAdded = '',
 			selected = ' selected="selected"', htmlSelected = '',
 			elInfosrcLang = $('#infosrc-lang-select'),
@@ -145,7 +147,7 @@ $(document).ready(function () {
 
 		var that$ = $(this);
 		that$.attr('disabled', 'disabled');
-		$.getJSON(sbRoot + '/config/general/export-alt', {'tvid_prodid': $('#tvid_prodid').val()},
+		$.getJSON(sgRoot + '/config/general/export-alt', {'tvid_prodid': $('#tvid_prodid').val()},
 			function (data) {
 				if (data.text) {
 					confirmDialog({
@@ -231,7 +233,7 @@ $(document).ready(function () {
 					linkOnly = !0
 				}
 			}
-			$.each(['href', 'title', 'onclick'], function(i, attr) {
+			$.each(['href', 'title'], function(i, attr) {
 				if ('n' === elService.attr(search)) {
 					elService.attr(On + attr, elService.attr(Off + attr)).removeAttr(Off + attr);
 				}
@@ -297,7 +299,7 @@ $(document).ready(function () {
 			saveWait.removeClass('hide').addClass('show');
 		}
 
-		$.getJSON(sbRoot + '/home/save-mapping', param)
+		$.getJSON(sgRoot + '/home/save-mapping', param)
 		 	.done(function (data) {
 				allf.prop('disabled', !1);
 				sbutton.prop('disabled', !1);
@@ -311,8 +313,8 @@ $(document).ready(function () {
 					/** @namespace data.switch */
 					/** @namespace data.switch.mtvid_prodid */
 					if (!isMain && data.hasOwnProperty('switch') && data.switch.hasOwnProperty('Success')) {
-						window.location.replace(sbRoot + '/home/view-show?tvid_prodid=' + $('#tvid_prodid').val());
-						// window.location.replace(sbRoot + '/home/view-show?tvid_prodid=' + data.mtvid_prodid);
+						window.location.replace(sgRoot + '/home/view-show?tvid_prodid=' + $('#tvid_prodid').val());
+						// window.location.replace(sgRoot + '/home/view-show?tvid_prodid=' + data.mtvid_prodid);
 					} else if ((0 <  $('*[data-maybe-main=1]').length)
 						&& (((0 === $('[name^=set-main]').length) && (0 < $('*[data-maybe-main=1]').val()))
 						|| ((0 < $('[name^=set-main]').length) && (0 === $('*[data-maybe-main=1]').val())))) {
@@ -341,7 +343,7 @@ $(document).ready(function () {
 			param[$(selected).attr('id')] = $(selected).prop('checked');
 		});
 
-		$.getJSON(sbRoot + '/home/force-mapping', param)
+		$.getJSON(sgRoot + '/home/force-mapping', param)
 			.done(function (data) {
 				allf.prop('disabled', !1);
 				fbutton.prop('disabled', !1);

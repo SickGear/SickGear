@@ -19,6 +19,7 @@ class ConfigFile(ConfigBase):
         """
     def url(self, privacy: bool = False, *args, **kwargs):
         """Returns the URL built dynamically based on specified arguments."""
+    default_config_format: Incomplete
     def read(self, **kwargs):
         """Perform retrieval of the configuration based on the specified
         request."""

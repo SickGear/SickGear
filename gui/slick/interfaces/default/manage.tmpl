@@ -1,11 +1,9 @@
 #import sickgear
 #import re
-#from sickgear.common import qualityPresets, qualityPresetStrings
 #from sickgear.helpers import human
 ##
 #set global $title = 'Bulk Change'
 #set global $header = 'Bulk Change'
-#set global $sbPath = '../..'
 #set global $topmenu = 'manage'
 <% def sg_var(varname, default=False): return getattr(sickgear, varname, default) %>#slurp#
 <% def sg_str(varname, default=''): return getattr(sickgear, varname, default) %>#slurp#
@@ -13,104 +11,42 @@
 #import os.path
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
 ##
-<script charset="utf-8">
-<!--
 ## an arbitrary high number greater than a media file size
 #set $high = 1000000000000
-\$.SickGear.high = $high;
-
-\$.tablesorter.addParser({
-	id: 'showNames',
-	is: function(s) { return !1; },
-	format: function(s) {
-	    ## the article is after the 0_ or 1_ that sorts shows with no folder last
-	    return (s || '')#if not $sickgear.SORT_ARTICLE#.replace(/^(\d_)?(?:(?:A(?!\s+to)n?)|The)\s(\w)/i, '$1$2')#end if#;
-	},
-	type: 'text'
-});
-
-\$.tablesorter.addParser({
-	id: 'quality',
-	is: function(s) { return !1; },
-	format: function(s) {
-		return s.replace('hd1080p', 5).replace('hd720p', 4).replace('hd', 3).replace('sd', 2).replace('any', 1).replace('best', 0).replace('custom', 7);
-	},
-	type: 'numeric'
-});
-##
 #set $enable_tvinfo = True
 ## an empty column starts and one ends the block of action columns, the last holds the end of the Remove label, so the
 ## five action columns are of one width, the first balances the block
 #set $column_headers = [
-    ("'digit'", '!1', 'action'),
-    ("'showNames'", '!0', False),
-    ("'size'", '!1', False),
-    ((None, "'tvinfo'")[$enable_tvinfo], '!1', False),
-    ("'quality'", '!0', False),
-    ((None, "'sports'")[$has_any_sports], '!0', True),
-    ("'scene'", '!0', True),
-    ((None, "'anime'")[$has_any_anime], '!0', True),
-    ((None, "'flatfold'")[$has_any_flat_folders], '!0', True),
-    ("'paused'", '!0', True), ("'status'", '!0', False),
-    ('!1', '!1', False),
-    ("'digit'", '!1', 'action'), ("'digit'", '!1', 'action'), ("'digit'", '!1', 'action'),
-    ((None, "'digit'")[$sickgear.USE_SUBTITLES], '!1', 'action'), ("'digit'", '!1', 'action'),
-    ('!1', '!1', False)
+    ('digit', False, 'action'),
+    ('showNames', True, False),
+    ('size', False, False),
+    ('digit', False, False),
+    ((None, 'tvinfo')[$enable_tvinfo], False, False),
+    ((None, 'sports')[$has_any_sports], True, True),
+    ('scene', True, True),
+    ((None, 'anime')[$has_any_anime], True, True),
+    ((None, 'flatfold')[$has_any_flat_folders], True, True),
+    ('paused', True, True), ('status', True, False),
+    (False, False, False),
+    ('digit', False, 'action'), ('digit', False, 'action'), ('digit', False, 'action'),
+    ((None, 'digit')[$sickgear.USE_SUBTITLES], False, 'action'), ('digit', False, 'action'),
+    (False, False, False)
 ]
 #set $columns_total = $len($column_headers) - ((1, 0)[$has_any_sports] + (1, 0)[$has_any_anime] + (1, 0)[$has_any_flat_folders] + (1, 0)[$sickgear.USE_SUBTITLES])
-#set $headers = []
-#set $text_extract = []
+## each column for the table sort: its sorter, filter, and an action box sorts its ticked first in desc order
+#set $col_specs = []
 #set $column = -1
 #for $sort, $filter, $img_extract in $column_headers
     #if None is $sort
         #continue
     #end if
     #set $column += 1
-    #set void = $headers.append('\t\t\t%s: {sorter:%s, filter:%s%s}' % ($column, $sort, $filter, ('', ", sortInitialOrder:'desc'")['action' == $img_extract]))
-    #if 'action' == $img_extract
-        ## an action box sorts ticked first, then one that can be ticked, then a dash or a box of an action in progress
-        #set void = $text_extract.append('			%s%s' % ($column, ": function(node) {var c = $(node).find('input'); return !c.length || c.prop('disabled') ? 0 : (c.prop('checked') ? 2 : 1)}"))
-    #elif $img_extract
-        #set void = $text_extract.append('\t\t\t%s%s' % ($column, ": function(node) {return $(node).find('.yes-no').attr('title')}"))
-    #end if
+    #silent $col_specs.append({'col': $column, 'sorter': $sort, 'filter': $filter, 'action': 'action' == $img_extract, 'yesNo': bool($img_extract) and 'action' != $img_extract})
 #end for
-
-\$(function()
-{
-	## the Size column is named by the menu choice, not by the text of all its options
-	var setAriaLabel = \$.tablesorter.setColumnAriaLabel;
-	\$.tablesorter.setColumnAriaLabel = function(config, header){
-		setAriaLabel.apply(this, arguments);
-		if (header.hasClass('sort-size'))
-			header.attr('aria-label', header.attr('aria-label').replace(/^[^:]*/, header.find('option:selected').text()));
-	};
-
-	\$('#bulk-change-table:has(tbody tr)').tablesorter({
-		widgets: ['zebra','stickyHeaders', 'filter'],
-		// a yes or no filter offers All, Yes and No
-		widgetOptions: {filter_placeholder: {select: 'All'}},
-		sortList: [[1,0]],
-		headers: {
-#echo ',\n'.join($headers)#
-		},
-		textExtraction: {
-#raw
-			1: function(node) {return ((!!$(node).find('i.img-warning-16').length ? '1_' : '0_') + $(node).text().toLowerCase())},
-			// no size, i.e. no media files, a failed folder read or no folder, is empty, the sort keeps it at the bottom
-			2: function(node) {var size = parseInt($(node).closest('[data-tvid_prodid]').attr('data-size'), 10); return 0 < size && size < $.SickGear.high ? size : ''},
-#end raw
-#if $enable_tvinfo
-			3: function(node) {return \$(node).find('i').attr('data-tvid')},
-#end if
-			#echo ('4','3')[not $enable_tvinfo]#: function(node) {return \$(node).find('span').text().toLowerCase()},
-#echo ',\n'.join($text_extract)#
-		}
-	});
-
-});
-//-->
-</script>
-<script src="$sbRoot/js/bulkChange.js?v=$sbPID"></script>
+<script type="application/json">$sg_json({'config': {'sortArticle': bool($sickgear.SORT_ARTICLE)}, 'sg': {'high': $high, 'bulkColumns': $col_specs, 'bulkTvinfo': $enable_tvinfo}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/manageBulk.js?v=$sg_pid"></script>
+<script src="$sg_root/js/bulkChange.js?v=$sg_pid"></script>
 ## the title line has, on its right, where the sizes are from and the button that reads them from the show folders, a
 ## slow read of the whole page, set apart from Edit and Submit, which act on ticked shows
 #set $from_folders = 'folder' == $sizes_from
@@ -142,9 +78,8 @@
 #bulk-change-table:not(.hasFilters) thead th.sort-size{padding:4px 4px 17px}
 #bulk-change-table:not(.hasFilters) thead th.col-checkbox{padding:4px 4px 17px}
 #bulk-change-table:not(.hasFilters) thead th.sort-action{padding:4px 11px 17px}
-## the Status and Quality widths come from their filter boxes and cells, kept when a filter leaves few or no rows
+## the Status width comes from its filter box and cells, kept when a filter leaves few or no rows
 #bulk-change-table thead th.sort-icon-status{min-width:96px}
-#bulk-change-table thead th.sort-icon-quality{width:62px}
 #bulk-change-table thead th.filter-select{min-width:55px}
 ## the labels, tick all boxes and size menu stand on a common line over the sort arrows, Show Name on that line too
 #bulk-change-table thead th, #bulk-change-table-sticky thead th{vertical-align:bottom; padding-bottom:17px}
@@ -155,7 +90,7 @@
 .tablesorter.rotate th.tablesorter-header.sort-icon-bottom{background-position:center bottom 7px}
 .tablesorter.rotate th.tablesorter-header.sort-icon-status{background-position:center bottom 7px}
 .tablesorter.rotate th.tablesorter-header.sort-size{background-position:center bottom 5px}
-.tablesorter.rotate th.tablesorter-header.sort-icon-quality{background-position:center bottom 7px}
+.tablesorter.rotate th.tablesorter-header.sort-icon-downloads{background-position:center bottom 7px}
 .tablesorter.rotate th.tablesorter-header.sort-action{background-position:center bottom 5px; padding:4px 11px; text-align:left}
 ## a tick all box stands upright under its slanted label, over the boxes of its column, as the Edit box does
 .tablesorter.rotate th.sort-action input.bulk-check{display:block; margin:0 0 0 2px}
@@ -195,33 +130,43 @@ th.col-legend .rotate-body, th.col-legend .rotate-body2{left:calc(50% + 7px)}
 #bulk-change-table th.sort-size, #bulk-change-table-sticky th.sort-size{width:1%; padding:4px 4px 17px; vertical-align:bottom; text-align:center}
 #bulk-change-table th.sort-size select.size-type, #bulk-change-table-sticky th.sort-size select.size-type{margin-bottom:0}
 
-#set $theme_suffix = ('', '-dark')['dark' == $sg_str('THEME_NAME', 'dark')]
+#set $theme_suffix = ('', '-dark')[($sg_str('THEME_NAME', 'dark') or '').startswith('dark')]
 .tip,.tip-average{margin:0 2px}
 .tip-average{border-top:1px solid #echo ('#999', '#666')[not $theme_suffix]#}
 .tip-average,.tip-average i{display:inline-block; line-height:8px}
-.bfr{position:absolute;left:-999px;top:-999px}.bfr img,.spinner{display:inline-block;width:16px;height:16px}.spinner{background:url(${sbRoot}/images/loading16${theme_suffix}.gif) no-repeat 0 0}
+.bfr{position:absolute;left:-999px;top:-999px}.bfr img,.spinner{display:inline-block;width:16px;height:16px}.spinner{background:url(${sg_root}/images/loading16${theme_suffix}.gif) no-repeat 0 0}
 ## the skip link shows over the table header when it has the keyboard focus, and does not move the table
 #skip-to-filters:focus, #skip-to-actions:focus{position:absolute; z-index:4; margin-top:4px; padding:4px 8px; background:#fff; color:#000; border-radius:2px}
 ## a keyboard focus scrolls clear of the sticky header and its filter row at the top and of the action bar at the foot
 html{scroll-padding-top:175px; scroll-padding-bottom:50px}
 </style>
-<div class="bfr"><img src="$sbRoot/images/loading16${theme_suffix}.gif"></div>
+<div class="bfr"><img src="$sg_root/images/loading16${theme_suffix}.gif"></div>
 
 <form name="bulkChangeForm" method="post" action="bulk_change">
 $xsrf_form_html
 
 <a href="#" id="skip-to-filters" class="sr-only sr-only-focusable">Skip to the filters, or press /</a>
 <a href="#" id="skip-to-actions" class="sr-only sr-only-focusable">Skip to Submit, past the rows of shows</a>
+## the Downloads column as wide as its longest figure from the start, 8 px a digit, 13 px for " / ", 9 px of cell padding and
+## 50 px for the share, as (100%),
+## else it widens as the rows or the page font arrive and the columns after it move
+#set $dl_digits = 1
+#for $cur_dl_stat in $show_stat.values()
+    #if $cur_dl_stat['ep_total']
+        #set $cur_dl_digits = len('%s%s' % ($cur_dl_stat['ep_downloaded'] or 0, $cur_dl_stat['ep_total']))
+        #set $dl_digits = ($dl_digits, $cur_dl_digits)[$cur_dl_digits > $dl_digits]
+    #end if
+#end for
 <table id="bulk-change-table" class="sickbeardTable tablesorter rotate hover-highlight" cellspacing="1" border="0" cellpadding="0" aria-label="Shows">
 	<thead>
 		<tr>
 			<th class="col-checkbox"><div>Edit</div><input type="checkbox" class="bulk-check" id="edit-check" data-action="edit-check" title="Tick all for Edit" aria-label="Tick all for Edit"></th>
 			<th class="text-nowrap narrow sort-icon-left" style="text-align:left">Show Name</th>
 			<th class="sort-size narrow dir-none" title="#echo ('Total size: all media files of a show; average, largest and smallest file: one of its media files', 'Total size: all files in a show folder; average, largest and smallest file: one of its media files')['folder' == $sizes_from]#"><select class="size-type form-control form-control-inline input-sm" aria-label="Size measure" title="Choose the size to show and sort by"><option value="Size" title="All the media files of a show, or all the files in its folder after Read folder sizes">Total size</option><option value="AverageSize" title="The average size of one media file of a show">Average file</option><option value="Largest" title="The largest media file of a show">Largest file</option><option value="Smallest" title="The smallest media file of a show">Smallest file</option></select></th>
+			<th class="col-legend narrow sort-icon-downloads" style="width:#echo 8 * $dl_digits + 72#px" title="Downloaded of all aired episodes, as the show list Downloads"><div class="rotate-holder"><div class="rotate-body">Downloads</div></div></th>
 #if $enable_tvinfo
 			<th class="col-legend narrow sort-icon-bottom"><div class="rotate-holder"><div class="rotate-body">TV Info</div></div></th>
 #end if
-			<th class="col-legend narrow sort-icon-quality"><div class="rotate-holder"><div class="rotate-body">Quality</div></div></th>
 #if $has_any_sports
 			<th class="col-legend narrow sort-icon-bottom filter-select filter-exact"><div class="rotate-holder"><div class="rotate-body">Sports</div></div></th>
 #end if
@@ -297,16 +242,22 @@ $xsrf_form_html
 		<tr class="#echo ('odd', 'even')[$row % 2]#" data-tvid_prodid="$cur_show_obj.tvid_prodid" data-size="$show_size" data-total="#echo (-10, $show_size)[0 < $show_size < $max]#" data-stats="#echo ','.join(str(_n) for _n in $stats.get($cur_show_obj.tvid_prodid, (0, 0, 0, 0)))#">
 			<td><input type="checkbox" class="edit-check" aria-label="Edit $aria_show"></td>
     #set $display_name = (re.sub(r'^((?:A(?!\s+to)n?)|The)\s(\w)', r'<span class="article">\1</span> \2', getattr($cur_show_obj, 'unique_name', $cur_show_obj.name)), getattr($cur_show_obj, 'unique_name', $cur_show_obj.name))[$sickgear.SORT_ARTICLE]
-			<td class="tvShow">#if not $show_loc#<i class="img-warning-16" role="img" title="Location no longer exists" aria-label="Location no longer exists"></i>#end if#<a href="$sbRoot/home/view-show?tvid_prodid=${cur_show_obj.tvid_prodid}">$display_name</a></td>
+			<td class="tvShow">#if not $show_loc#<i class="img-warning-16" role="img" title="Location no longer exists" aria-label="Location no longer exists"></i>#end if#<a href="$sg_root/home/view-show?tvid_prodid=${cur_show_obj.tvid_prodid}">$display_name</a></td>
 			<td>#if 0 < $show_size < $max#<span class="text-nowrap ui-size">$human($show_size)</span>#elif 0 == $show_size#<span class="text-nowrap ui-size grey-text" title="no media files">---</span>#end if#</td>
+    ## downloaded of total episodes, the figures of the Downloads column of the show list, the counts in a tip as the Size column has
+    #set $cur_stat = $show_stat.get($cur_show_obj.tvid_prodid)
+    #set $cur_downloaded = ($cur_stat and $cur_stat['ep_downloaded']) or 0
+    #set $cur_total = ($cur_stat and $cur_stat['ep_total']) or 0
+    #if $cur_total
+    ## the share the column sorts by, in whole percent rounded down, so 100% is only a complete show and under 1% reads <1%
+    #set $cur_pct = $cur_downloaded * 100 // $cur_total
+			<td class="text-nowrap ui-downloads" data-downloaded="$cur_downloaded" data-snatched="#echo $cur_stat['ep_snatched'] or 0#" data-total="$cur_total">$cur_downloaded / $cur_total <span class="grey-text">(#echo ('&lt;1', $cur_pct)[bool($cur_pct or not $cur_downloaded)]#%)</span></td>
+    #else
+			<td class="grey-text ui-downloads" data-downloaded="0" data-snatched="0" data-total="0">?</td>
+    #end if
     #if $enable_tvinfo
 			#set $tvinfo_config = $sickgear.TVInfoAPI($cur_show_obj.tvid).config
 			<td><i class="icon16 $tvinfo_config['slug']" data-tvid="$cur_show_obj.tvid" role="img" aria-label="$tvinfo_config['name']"></i></td>
-    #end if
-    #if $cur_show_obj.quality in $qualityPresets
-			<td><span class="quality $qualityPresetStrings[$cur_show_obj.quality]">$qualityPresetStrings[$cur_show_obj.quality]</span></td>
-    #else
-			<td><span class="quality Custom">Custom</span></td>
     #end if
     #if $has_any_sports
 			<td>#if 1 == int($cur_show_obj.is_sports) then $yes else $no#</td>
@@ -338,9 +289,9 @@ $xsrf_form_html
 	</tbody>
 </table>
 <div id="tfoot" tabindex="-1">
-	<span style="width:20%" class="pull-left"><input class="btn pull-left" type="button" value="Edit Selected" id="bulk-change-edit"></span>
+	<span style="width:20%" class="pull-left"><input class="btn pull-left" type="button" value="Edit" id="bulk-change-edit" disabled></span>
 	<span class="stats grey-text" aria-live="polite"></span> <button type="button" class="btn" id="footer-clear-filters" hidden>Clear filters</button> <span id="hidden-ticks" class="grey-text" hidden></span>
-	<span style="width:20%" class="pull-right"><input class="btn pull-right" type="button" value="Submit" id="bulk-change-submit"></span>
+	<span style="width:20%" class="pull-right"><input class="btn pull-right" type="button" value="Submit" id="bulk-change-submit" disabled></span>
 </div>
 </form>
 

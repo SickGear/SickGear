@@ -93,8 +93,9 @@ import re
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
-from ..utils.parse import is_hostname, is_ipaddr, validate_regex
+from ..utils.parse import is_hostname, is_ipaddr, parse_choice, validate_regex
 from .base import NotifyBase
 
 # A URL Parser to detect App ID
@@ -560,7 +561,7 @@ class NotifyLametric(NotifyBase):
         if self.mode not in LAMETRIC_MODES:
             msg = f"An invalid LaMetric Mode ({mode}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         if self.mode == LametricMode.CLOUD:
             try:
@@ -571,7 +572,7 @@ class NotifyLametric(NotifyBase):
                     f"({app_id}) was specified."
                 )
                 self.logger.warning(msg)
-                raise TypeError(msg) from None
+                raise AppriseImproperlyConfigured(msg) from None
 
             # Detect our Access Token
             self.lametric_app_access_token = validate_regex(
@@ -583,7 +584,7 @@ class NotifyLametric(NotifyBase):
                     f"({app_token}) was specified."
                 )
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
 
             # If app_ver is specified, it over-rides all
             if app_ver:
@@ -596,7 +597,7 @@ class NotifyLametric(NotifyBase):
                         f"({app_ver}) was specified."
                     )
                     self.logger.warning(msg)
-                    raise TypeError(msg)
+                    raise AppriseImproperlyConfigured(msg)
 
             else:
                 # If app_ver wasn't specified, we parse it from the
@@ -618,7 +619,7 @@ class NotifyLametric(NotifyBase):
                     f"({apikey}) was specified."
                 )
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
 
         if priority not in LAMETRIC_PRIORITIES:
             self.priority = self.template_args["priority"]["default"]
@@ -666,8 +667,7 @@ class NotifyLametric(NotifyBase):
         LametricSound object it was found in."""
 
         for x in LAMETRIC_SOUNDS:
-            match = next((f for f in x[1] if f.startswith(lookup)), None)
-            if match:
+            if parse_choice(lookup, x[1]):
                 # We're done
                 return x
 
@@ -680,7 +680,7 @@ class NotifyLametric(NotifyBase):
         # Update header entries
         headers.update(
             {
-                "X-Access-Token": self.lametric_apikey,
+                "X-Access-Token": self.lametric_app_access_token,
             }
         )
 
@@ -782,12 +782,8 @@ class NotifyLametric(NotifyBase):
                 "repeat": 1,
             }
 
-        if not self.user:
-            # Use default user if there wasn't one otherwise specified
-            self.user = self.default_device_user
-
-        # Prepare our authentication
-        auth = (self.user, self.password)
+        # Use the default device user without storing it in the URL fields.
+        auth = (self.user or self.default_device_user, self.lametric_apikey)
 
         # Prepare our Direct Access Notify URL
         notify_url = self.device_notify_url.format(
@@ -876,7 +872,7 @@ class NotifyLametric(NotifyBase):
         except requests.RequestException as e:
             self.logger.warning(
                 "A Connection error occurred sending LaMetric "
-                f"notification to {self.host}."
+                f"notification to {self.host or 'the LaMetric cloud'}."
             )
             self.logger.debug(f"Socket Exception: {e!s}")
 
@@ -895,7 +891,8 @@ class NotifyLametric(NotifyBase):
         if self.mode == LametricMode.DEVICE:
             return (
                 self.secure_protocol if self.secure else self.protocol,
-                self.user,
+                # No user means the device's default one, the same login
+                self.user or self.default_device_user,
                 self.lametric_apikey,
                 self.host,
                 (
@@ -960,8 +957,8 @@ class NotifyLametric(NotifyBase):
             # The first element of our tuple is always the id
             params["sound"] = self.sound[1][0]
 
-        auth = ""
-        if self.user and self.password:
+        if self.user:
+            # Write an explicit user before the API key.
             auth = "{user}:{apikey}@".format(
                 user=NotifyLametric.quote(self.user, safe=""),
                 apikey=self.pprint(self.lametric_apikey, privacy, safe=""),
@@ -1110,6 +1107,10 @@ class NotifyLametric(NotifyBase):
                     results["password"]
                 )
 
+            # The cloud has no host of our own; the host was the app id,
+            # and reporting both would read it twice
+            results["host"] = None
+
         # Set cycles
         with contextlib.suppress(TypeError, ValueError):
             results["cycles"] = abs(int(results["qsd"].get("cycles")))
@@ -1131,7 +1132,7 @@ class NotifyLametric(NotifyBase):
         # ?token={APP_ACCESS_TOKEN} to the parameters at the end or the
         # URL will fail to load in later stages.
         result = re.match(
-            r"^http(?P<secure>s)?://(?P<host>[^/]+)"
+            r"^http(?P<secure>s)?://developer\.lametric\.com"
             r"/api/(?P<api_ver>v[1-9]*[0-9]+)"
             r"/dev/widget/update/"
             r"com\.lametric\.(?P<app_id>[0-9a-z.-]{1,64})"

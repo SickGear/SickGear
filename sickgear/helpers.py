@@ -127,8 +127,16 @@ def remove_non_release_groups(name, is_anime=False):
                 result = regex.findall(name)
                 if result:
                     for cur_match in isinstance(result[0], tuple) and result[0] or result:
-                        if not is_parsable_date(cur_match.strip(' ()')):
+                        if is_parsable_date(cur_match.strip(' ()')):
+                            continue
+                        if Quality.UNKNOWN == Quality.scene_quality(cur_match):
                             name = regex.sub('', name)
+                        else:
+                            # a bracketed quality is the rest of the release name, it loses the brackets to parse,
+                            # e.g. Show.S01E01.(1080p.WEB-DL.-.GRP) is Show.S01E01.1080p.WEB-DL-GRP
+                            inner = re.sub(r'^[\s.\-_]*[\[{(][\s.\-_]*|[\s.\-_]*[\]})][\s.\-_]*$', '', cur_match)
+                            inner = re.sub(r'[\s.]*-[\s.]*([^\s.\-]+)$', r'-\1', inner)
+                            name = regex.sub(lambda _m: f'.{inner}', name)
             rename = (name, False)[name == rename]
 
     return name
@@ -621,7 +629,7 @@ def sanitize_scene_name(name):
     :rtype: AnyStr
     """
     if name:
-        bad_chars = ',:()£\'!?\u2019'
+        bad_chars = ',:()£\'"!?\u2019'
 
         # strip out any bad chars
         name = re.sub(rf'[{bad_chars}]', '', name, flags=re.U)
@@ -1385,12 +1393,28 @@ def check_port(host, port, timeout=1.0):
 
 
 def clear_unused_providers():
-    providers = [x.cache.providerID for x in sickgear.providers.sorted_sources() if x.is_active()]
+    """
+    the releases of a provider no longer in the list go; a provider turned off keeps its releases for the days of the
+    snatch cache, so turned on again, e.g. after a test of another provider, it has them, else they go
+    """
+    sources = sickgear.providers.sorted_sources()
+    known = [x.cache.providerID for x in sources]
+    active = [x.cache.providerID for x in sources if x.is_active()]
 
-    if providers:
-        with db.DBConnection('cache.db') as sg_db:
-            sg_db.action(f'DELETE FROM provider_cache WHERE provider NOT IN ({",".join(["?"] * len(providers))})',
-                         providers)
+    if known:
+        with db.DBConnection('snatch.db') as sg_db:
+            sg_db.action('DELETE FROM release_cache WHERE provider NOT IN (SELECT pid FROM release_provider'
+                         f' WHERE provider IN ({",".join(["?"] * len(known))}))', known)
+            # the releases of a provider turned off are not updated by a recent search, so its old ones go here
+            cutoff = sickgear.SNATCH_CACHE_DAYS and int(time.time()) - sickgear.SNATCH_CACHE_DAYS * 86400 or None
+            off = ('provider NOT IN (SELECT pid FROM release_provider'
+                   f' WHERE provider IN ({",".join(["?"] * len(active))}))') if active else '1 = 1'
+            if None is cutoff:
+                # with the snatch cache off, every release of a provider turned off goes; with no provider on, nothing
+                # goes
+                active and sg_db.action(f'DELETE FROM release_cache WHERE {off}', active)
+            else:
+                sg_db.action(f'DELETE FROM release_cache WHERE {off} AND time < ?', active + [cutoff])
 
 
 def make_search_segment_html_string(segment, max_eps=5):

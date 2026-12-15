@@ -2,6 +2,7 @@ import asyncio
 import slixmpp
 import ssl
 import threading
+from ...exception import AppriseException as AppriseException, AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from .common import SECURE_MODES as SECURE_MODES, SecureXMPPMode as SecureXMPPMode
 from _typeshed import Incomplete
 from typing import Any, Callable
@@ -9,13 +10,14 @@ from typing import Any, Callable
 SLIXMPP_SUPPORT_AVAILABLE: bool
 FuturesTimeoutError = Exception
 
-class XMPPChannelBindingError(Exception):
+class XMPPChannelBindingError(AppriseException):
     """SASL SCRAM-PLUS channel-binding authentication failure.
 
     Raised when the server rejects authentication because TLS
     channel-binding data (tls-unique or tls-exporter) was unavailable
     or mismatched.  Callers may retry with SCRAM-PLUS disabled.
     """
+    def __init__(self, message: str = 'SASL SCRAM-PLUS channel-binding authentication failed.') -> None: ...
 
 class XMPPConfig:
     """Connection configuration."""

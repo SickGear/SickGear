@@ -1,7 +1,9 @@
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..utils.parse import is_email as is_email, parse_list as parse_list, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
+from typing import Any
 
 VALIDATE_BOTNAME: Incomplete
 VALIDATE_ORG: Incomplete
@@ -30,7 +32,7 @@ class NotifyZulip(NotifyBase):
     targets: Incomplete
     def __init__(self, botname, organization, token, targets=None, **kwargs) -> None:
         """Initialize Zulip Object."""
-    def send(self, body, title: str = '', notify_type=..., **kwargs):
+    def send(self, body: str, title: str = '', notify_type: NotifyType = ..., **kwargs: Any) -> bool:
         """Perform Zulip Notification."""
     @property
     def url_identifier(self):

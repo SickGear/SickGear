@@ -5,7 +5,6 @@
 #set global $header = 'Process Media'
 #set global $title = $header
 #set global $topmenu = 'manage'
-#set global $sbPath = '../..'
 ##
 #import os.path
 #include $os.path.join($sg_var('PROG_DIR'), 'gui/slick/interfaces/default/inc_top.tmpl')
@@ -28,7 +27,7 @@
 				<label for="episodeDir">
 					<span class="component-title input">Folder to process</span>
 					<span class="component-desc">
-						<input id="episodeDir" name="dir_name" type="text" value="$sg_str('PROCESS_LAST_DIR')" class="form-control form-control-inline input-sm input350">
+						<input id="episodeDir" data-file-browser="Select Unprocessed Episode Folder" data-file-browser-key="postprocessPath" name="dir_name" type="text" value="$sg_str('PROCESS_LAST_DIR')" class="form-control form-control-inline input-sm input350">
 						<p class="clear-left">select a folder containing episode files</p>
 					</span>
 				</label>
@@ -94,15 +93,7 @@
 		</div><!-- /postProcess -->
 	</form>
 
-<script charset="utf-8">
-<!--
-#raw
-jQuery('#episodeDir').fileBrowser({title:'Select Unprocessed Episode Folder', key:'postprocessPath'});
-$('#process_method').change(function(){
-	$('#move-and-trash').css({'display':('move' == $(this).val() ? 'block' : 'none')})
-});
-#end raw
-//-->
-</script>
+<script src="$sg_root/js/page_init.js?v=$sg_pid"></script>
+<script src="$sg_root/js/homeProcessMedia.js?v=$sg_pid"></script>
 
 #include $os.path.join($sg_var('PROG_DIR'), 'gui/slick/interfaces/default/inc_bottom.tmpl')

@@ -1,6 +1,8 @@
 from ..attachment.base import AttachBase as AttachBase
 from ..common import NotifyFormat as NotifyFormat, NotifyImageSize as NotifyImageSize, NotifyType as NotifyType
-from ..utils.parse import is_hostname as is_hostname, is_ipaddr as is_ipaddr, parse_bool as parse_bool, parse_list as parse_list, validate_regex as validate_regex
+from ..conversion import commonmark_sections as commonmark_sections
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import URL_PATH_SAFE_CHARS as URL_PATH_SAFE_CHARS, is_hostname as is_hostname, is_ipaddr as is_ipaddr, parse_bool as parse_bool, parse_list as parse_list, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
 from typing import Any
@@ -29,8 +31,11 @@ class NotifyFluxer(NotifyBase):
     body_maxlen: int
     overflow_amalgamate_title: bool
     fluxer_max_fields: int
+    fluxer_field_name_maxlen: int
+    fluxer_field_value_maxlen: int
     __auto_cloud_host: Incomplete
     cloud_notify_host: str
+    default_private_notify_path: str
     notify_url: str
     templates: Incomplete
     template_tokens: Incomplete
@@ -38,6 +43,7 @@ class NotifyFluxer(NotifyBase):
     webhook_id: Incomplete
     webhook_token: Incomplete
     mode: Incomplete
+    fullpath: Incomplete
     tts: Incomplete
     avatar: Incomplete
     footer: Incomplete
@@ -52,7 +58,7 @@ class NotifyFluxer(NotifyBase):
     ping: list[str]
     ratelimit_reset: Incomplete
     ratelimit_remaining: Incomplete
-    def __init__(self, webhook_id: str, webhook_token: str, mode: str | None = None, tts: bool = False, avatar: bool = True, footer: bool = False, footer_logo: bool = True, include_image: bool = False, fields: bool = True, avatar_url: str | None = None, href: str | None = None, thread: str | None = None, thread_name: str | None = None, flags: int | None = None, ping: list[str] | None = None, **kwargs: Any) -> None:
+    def __init__(self, webhook_id: str, webhook_token: str, fullpath: str | None = None, mode: str | None = None, tts: bool = False, avatar: bool = True, footer: bool = False, footer_logo: bool = True, include_image: bool = False, fields: bool = True, avatar_url: str | None = None, href: str | None = None, thread: str | None = None, thread_name: str | None = None, flags: int | None = None, ping: list[str] | None = None, **kwargs: Any) -> None:
         """Initialize Fluxer Object."""
     def send(self, body: str, title: str = '', notify_type: NotifyType = ..., attach=None, **kwargs: Any) -> bool:
         """Perform Fluxer Notification."""
@@ -79,7 +85,7 @@ class NotifyFluxer(NotifyBase):
         """
     def ping_payload(self, *args: str) -> dict[str, Any]:
         """Build allow_mentions + mention content."""
-    @staticmethod
-    def extract_markdown_sections(markdown: str) -> tuple[str, list[dict[str, str]]]:
+    @classmethod
+    def extract_markdown_sections(cls, markdown: str) -> tuple[str, list[dict[str, str]]]:
         """Extract headers and their corresponding sections into embed
         fields."""

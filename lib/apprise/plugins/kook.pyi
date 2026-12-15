@@ -1,7 +1,10 @@
 from ..common import NotifyFormat as NotifyFormat, NotifyType as NotifyType
-from ..utils.parse import parse_list as parse_list
+from ..conversion import commonmark_headings_to_bold as commonmark_headings_to_bold
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import parse_choice as parse_choice, parse_list as parse_list
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
+from typing import Any
 
 KOOK_HTTP_ERROR_MAP: Incomplete
 KOOK_API_URL: str
@@ -43,6 +46,12 @@ class NotifyKook(NotifyBase):
     _invalid_targets: Incomplete
     def __init__(self, token, targets=None, mode=None, **kwargs) -> None:
         """Initialize Kook Object."""
+    def dialect_convert(self, body: str, body_format: NotifyFormat | None = None, *args: Any, **kwargs: Any) -> str:
+        """Adapt CommonMark to KMarkdown.
+
+        KMarkdown has no headings, so a ``# title`` line is shown in bold:
+          https://developer.kookapp.cn/doc/kmarkdown
+        """
     def send(self, body, title: str = '', notify_type=..., attach=None, **kwargs):
         """Perform Kook Notification."""
     def _send_webhook(self, body):
@@ -54,6 +63,8 @@ class NotifyKook(NotifyBase):
 
         Returns None on any failure.
         """
+    def __len__(self) -> int:
+        """Returns the number of targets associated with this notification."""
     @property
     def url_identifier(self):
         """Returns all of the identifiers that make this URL unique."""

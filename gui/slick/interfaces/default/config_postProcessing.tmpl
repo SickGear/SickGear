@@ -8,14 +8,13 @@
 ##
 #set global $title = 'Config - Media Process'
 #set global $header = 'Media Process'
-#set global $sbPath = '../..'
 #set global $topmenu = 'config'
 ##
 #import os.path
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
 
-<script src="$sbRoot/js/configPostProcessing.js?v=$sbPID"></script>
-<script src="$sbRoot/js/config.js?v=$sbPID"></script>
+<script src="$sg_root/js/configPostProcessing.js?v=$sg_pid"></script>
+<script src="$sg_root/js/config.js?v=$sg_pid"></script>
 
 #if $varExists('header')
 	<h1 class="header">$header</h1>
@@ -54,7 +53,7 @@
 									<p class="red-text" style="line-height:20px;margin:0"><em class="boldest">must not</em> be where files are downloading in progress</p>
 								</span>
 								<span class="component-desc">
-									<input type="text" name="tv_download_dir" id="tv_download_dir" value="$sickgear.TV_DOWNLOAD_DIR" class="form-control input-sm input350">
+									<input type="text" name="tv_download_dir" id="tv_download_dir" data-file-browser="Select completed TV downloads directory" value="$sickgear.TV_DOWNLOAD_DIR" class="form-control input-sm input350">
 									<div class="pull-left">
 										<p class="note">folder where download clients save <b><em class="boldest">completed</em></b> downloads.&nbsp;
 										<b>note:</b> only use if not using SABnzbd post processing <em>or</em> if SABnzbd is on a different PC to SickGear</p>
@@ -137,7 +136,7 @@
 									<input type="hidden" name="extra_scripts" value="">
 #end if
 									<input type="text" name="sg_extra_scripts" id="sg_extra_scripts" value="<%= '|'.join(sickgear.SG_EXTRA_SCRIPTS) %>" class="form-control input-sm input350">
-									<img src="$sbRoot/images/legend16.png" width="16" height="16" alt="[Toggle Key]" id="show_extra_params" title="Toggle info for script arguments">
+									<img src="$sg_root/images/legend16.png" width="16" height="16" alt="[Toggle Key]" id="show_extra_params" title="Toggle info for script arguments">
 									<div class="clear-left">
 										<p class="note">scripts are called after built-in post processing.
 										&nbsp;<b>note:</b> use <b class="grey-text boldest">|</b> to separate additional extra scripts
@@ -380,7 +379,7 @@
 									<span class="component-title"></span>
 									<span class="component-desc">
 										<input type="text" name="naming_pattern" id="naming_pattern" value="$sickgear.NAMING_PATTERN" class="form-control input-sm input350 custom-pattern">
-										<img src="$sbRoot/images/legend16.png" width="16" height="16" alt="[Toggle Key]" id="show_naming_key" title="Toggle Naming Legend">
+										<img src="$sg_root/images/legend16.png" width="16" height="16" alt="[Toggle Key]" id="show_naming_key" title="Toggle Naming Legend">
 									</span>
 								</label>
 							</div>
@@ -600,7 +599,7 @@
 											<span class="component-title"></span>
 											<span class="component-desc">
 												<input type="text" name="naming_abd_pattern" id="naming_abd_pattern" value="$sickgear.NAMING_ABD_PATTERN" class="form-control input-sm input350 custom-pattern">
-												<img src="$sbRoot/images/legend16.png" width="16" height="16" alt="[Toggle Key]" id="show_naming_abd_key" title="Toggle ABD Naming Legend">
+												<img src="$sg_root/images/legend16.png" width="16" height="16" alt="[Toggle Key]" id="show_naming_abd_key" title="Toggle ABD Naming Legend">
 											</span>
 										</label>
 									</div>
@@ -798,7 +797,7 @@
 											<span class="component-title"></span>
 											<span class="component-desc">
 												<input type="text" name="naming_sports_pattern" id="naming_sports_pattern" value="$sickgear.NAMING_SPORTS_PATTERN" class="form-control input-sm input350 custom-pattern">
-												<img src="$sbRoot/images/legend16.png" width="16" height="16" alt="[Toggle Key]" id="show_naming_sports_key" title="Toggle Sports Naming Legend">
+												<img src="$sg_root/images/legend16.png" width="16" height="16" alt="[Toggle Key]" id="show_naming_sports_key" title="Toggle Sports Naming Legend">
 											</span>
 										</label>
 									</div>
@@ -1001,7 +1000,7 @@
 											<span class="component-title"></span>
 											<span class="component-desc">
 												<input type="text" name="naming_anime_pattern" id="naming_anime_pattern" value="$sickgear.NAMING_ANIME_PATTERN" class="form-control input-sm input350 custom-pattern">
-												<img src="$sbRoot/images/legend16.png" width="16" height="16" alt="[Toggle Key]" id="show_naming_anime_key" title="Toggle Anime Naming Legend">
+												<img src="$sg_root/images/legend16.png" width="16" height="16" alt="[Toggle Key]" id="show_naming_anime_key" title="Toggle Anime Naming Legend">
 											</span>
 										</label>
 									</div>
@@ -1305,11 +1304,6 @@
 
 <div class="clearfix"></div>
 
-<script charset="utf-8">
-<!--
-	jQuery('#config-components').tabs();
-	jQuery('#tv_download_dir').fileBrowser({ title: 'Select completed TV downloads directory' });
-//-->
-</script>
+<script src="$sg_root/js/page_init.js?v=$sg_pid" data-tabs="#config-components"></script>
 
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_bottom.tmpl')

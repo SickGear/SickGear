@@ -9,7 +9,6 @@
 ##
 #set global $title = 'Edit ' + getattr($show_obj, 'unique_name', $show_obj.name)
 #set global $header = $show_obj.name
-#set global $sbPath = '..'
 #set global $topmenu = 'home'
 #set $css = $getVar('css', 'reg')
 #set $has_art = $getVar('has_art', None)
@@ -21,14 +20,13 @@
 #from _23 import quote_plus
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_top.tmpl')
 
-<script>
-	var config = {showLang: '$show_obj.lang', showIsAnime: #echo ('!1','!0')[$show_obj.is_anime]#, expandIds: #echo ('!1','!0')[$expand_ids]#}
-</script>
-<script src="$sbRoot/js/qualityChooser.js?v=$sbPID"></script>
-<script src="$sbRoot/js/editShow.js?v=$sbPID"></script>
-<script src="$sbRoot/js/livepanel.js?v=$sbPID"></script>
-<script src="$sbRoot/js/lib/select2.full.min.js"></script>
-<link href="$sbRoot/css/lib/select2.css" rel="stylesheet">
+<script type="application/json">$sg_json({'config': {'showLang': $show_obj.lang, 'showIsAnime': bool($show_obj.is_anime), 'expandIds': bool($expand_ids)}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/qualityChooser.js?v=$sg_pid"></script>
+<script src="$sg_root/js/editShow.js?v=$sg_pid"></script>
+<script src="$sg_root/js/livepanel.js?v=$sg_pid"></script>
+<script src="$sg_root/js/lib/select2.full.min.js"></script>
+<link href="$sg_root/css/lib/select2.css" rel="stylesheet">
 
 <style>
 .select2-container{height:32px; font-size:12px; margin-right:6px}
@@ -58,7 +56,7 @@
 #if $has_art
 	<ul>
     #for $k, ($image, $rating) in enumerate($fanart)
-		<li class="#echo ' '.join((x for x in ({10:'group', 20:'fave', 30:'avoid'}.get($rating, ''), ('', 'background first-load')[$start_image == $k]) if x)) #" style="background-image:url($sbRoot/show-poster/?tvid_prodid=$show_obj.tvid_prodid&which=fanart_$image)"></li>
+		<li class="#echo ' '.join((x for x in ({10:'group', 20:'fave', 30:'avoid'}.get($rating, ''), ('', 'background first-load')[$start_image == $k]) if x)) #" style="background-image:url($sg_root/show-poster/?tvid_prodid=$show_obj.tvid_prodid&which=fanart_$image)"></li>
     #end for
 	</ul>
 #end if
@@ -293,7 +291,7 @@
 #if $show_obj.is_anime
     #import sickgear.anime
     #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_anigrouplists.tmpl')
-					<script src="$sbRoot/js/anigrouplists.js?v=$sbPID"></script>
+					<script src="$sg_root/js/anigrouplists.js?v=$sg_pid"></script>
 #end if
 				</div><!-- /component-group2 //-->
 
@@ -334,7 +332,7 @@
 							<span class="component-title">Subtitles</span>
 							<span class="component-desc">
 								<input type="checkbox" name="subs" id="subtitles"#echo ('', $html_checked)[$show_obj.subtitles and $sg_var('USE_SUBTITLES')]##echo ($html_disabled, '')[$sg_var('USE_SUBTITLES')]#>
-								<p#if not $sg_var('USE_SUBTITLES')# class="grey-text"><del#end if#>download episode subtitles for this show#if not $sg_var('USE_SUBTITLES')#</del> ... (<span class="red-text">note: first <a href="$sbRoot/config/subtitles/">enable the subtitle system here</a></span>)#end if#</p>
+								<p#if not $sg_var('USE_SUBTITLES')# class="grey-text"><del#end if#>download episode subtitles for this show#if not $sg_var('USE_SUBTITLES')#</del> ... (<span class="red-text">note: first <a href="$sg_root/config/subtitles/">enable the subtitle system here</a></span>)#end if#</p>
 							</span>
 						</label>
 					</div>
@@ -350,7 +348,7 @@
 								<p>no fanart ratings to delete for "<span class="grey-text">$show_obj.name</span>"</p>
 #end if
 								<p>
-								<span class="grey-text">fanart usage:&nbsp;</span>maximum $sg_var('FANART_LIMIT', 3) fanart images downloaded per show, <a href="$sbRoot/config/general/#core-component-group2">change limit</a><br>
+								<span class="grey-text">fanart usage:&nbsp;</span>maximum $sg_var('FANART_LIMIT', 3) fanart images downloaded per show, <a href="$sg_root/config/general/#core-component-group2">change limit</a><br>
 								<span class="grey-text">fanart keys:&nbsp;</span>hold down Ctrl+Alt (mac: Command+Option) and then press any of... left or right to change image, and<br>
 								's' to change and save ratings where 'a'/down = avoid, 'f' = fave, 'g'/up = group (repeat keypress to toggle rating)
 								with the livepanel not in 's'ave mode; up = change view mode, down = toggle translucency
@@ -400,7 +398,7 @@
             #set $data_link = ''
             #set $use_search_url = False
         #end if
-									<a id="src-mid-$tvid" class="service" style="margin-right:6px" data-search="#if $use_search_url#y#else#n#end if#" #if $src_search_url#data-search-href="$anon_url($src_search_url % $search_name)" data-search-onclick="window.open(this.href, '_blank'); return !1;" data-search-title="Search for show at $src_name" #end if##if $use_search_url#href="$anon_url($src_search_url % $search_name)" onclick="window.open(this.href, '_blank'); return !1;" title="Search for show at $src_name" #end if#$(data_link)href="$anon_url(sickgear.TVInfoAPI($tvid).config['show_url'] % ($show_obj.ids[$tvid]['id'], $srcid)[$expand_ids and ($tvid == $tvsrc)])" $(data_link)onclick="window.open(this.href, '_blank'); return !1;" $(data_link)title="View $src_name info in new tab"><img alt="$src_name" height="16" width="16" src="$sbRoot/images/$sickgear.TVInfoAPI($tvid).config['icon']"></a>
+									<a id="src-mid-$tvid" class="service ext-open" style="margin-right:6px" data-search="#if $use_search_url#y#else#n#end if#" #if $src_search_url#data-search-href="$anon_url($src_search_url % $search_name)" data-search-title="Search for show at $src_name" #end if##if $use_search_url#href="$anon_url($src_search_url % $search_name)" title="Search for show at $src_name" #end if#$(data_link)href="$anon_url(sickgear.TVInfoAPI($tvid).config['show_url'] % ($show_obj.ids[$tvid]['id'], $srcid)[$expand_ids and ($tvid == $tvsrc)])" $(data_link)title="View $src_name info in new tab"><img alt="$src_name" height="16" width="16" src="$sg_root/images/$sickgear.TVInfoAPI($tvid).config['icon']"></a>
     #end if
 									$src_name
 								</span>
@@ -414,7 +412,7 @@
         #if $is_main_settable
 										<input type="radio" name="set-main" id="the-main" checked data-tvid="$tvid" data-prodid="$show_obj.ids[$tvid].get('id', 0)">
         #end if
-										<p#if $is_main_settable# style="padding-left:19px"#end if#>#if $unlock_main_id#main id may have changed, <a href="$sbRoot/add-shows/find/?show_to_add=$show_obj.tvid|||$showname_enc&use_show_name=True&action=Find&return_to=$sbRoot%2Fhome%2Fedit-show%3Ftvid_prodid%3D${TVidProdid({$tvid: $current_showid})}%26tvsrc%3D%25s%26srcid%3D%25s%23core-component-group3">search replacement here</a>#else#locked main, can't be edited#end if#</p>
+										<p#if $is_main_settable# style="padding-left:19px"#end if#>#if $unlock_main_id#main id may have changed, <a href="$sg_root/add-shows/find/?show_to_add=$show_obj.tvid|||$showname_enc&use_show_name=True&action=Find&return_to=$sg_root%2Fhome%2Fedit-show%3Ftvid_prodid%3D${TVidProdid({$tvid: $current_showid})}%26tvsrc%3D%25s%26srcid%3D%25s%23core-component-group3">search replacement here</a>#else#locked main, can't be edited#end if#</p>
 									</label>
     #else
 									<label for="lockid-$tvid">
@@ -439,7 +437,7 @@
 								<p>for unlocked IDs</p>
 							</span>
 							<span id="save-wait" class="component-desc hide">
-								<span><img src="$sbRoot/images/loading16#echo ('', '-dark')['dark' == $sg_str('THEME_NAME', 'dark')]#.gif" style="margin-right:6px">Saving...</span>
+								<span><img src="$sg_root/images/loading16#echo ('', '-dark')[($sg_str('THEME_NAME', 'dark') or '').startswith('dark')]#.gif" style="margin-right:6px">Saving...</span>
 							</span>
 						</div>
 					</div>
@@ -450,7 +448,7 @@
 
 			<div style="margin-top:15px">
 				<input type="submit" id="submit" value="Update Show" class="btn btn-primary">
-				<a href="$sbRoot/home/view-show?tvid_prodid=$show_obj.tvid_prodid" class="btn btn-primary" style="margin-left:10px">Cancel Edit</a>
+				<a href="$sg_root/home/view-show?tvid_prodid=$show_obj.tvid_prodid" class="btn btn-primary" style="margin-left:10px">Cancel Edit</a>
 			</div>
 		</form>
 	</div>

@@ -1,5 +1,6 @@
 from ..common import NotifyImageSize as NotifyImageSize, NotifyType as NotifyType, PersistentStoreMode as PersistentStoreMode
-from ..utils.parse import URL_PATH_SAFE_CHARS as URL_PATH_SAFE_CHARS, parse_bool as parse_bool, parse_list as parse_list, validate_regex as validate_regex
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import URL_PATH_SAFE_CHARS as URL_PATH_SAFE_CHARS, parse_bool as parse_bool, parse_choice as parse_choice, parse_list as parse_list, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
 from typing import Any
@@ -64,10 +65,3 @@ class NotifyMattermost(NotifyBase):
     def parse_url(url: str):
         """Parses the URL and returns enough arguments that can allow us to
         re-instantiate this object."""
-    @staticmethod
-    def parse_native_url(url: str) -> dict[str, Any] | None:
-        """
-        Support parsing the webhook straight from URL
-            https://HOST:443/workflows/WORKFLOWID/triggers/manual/paths/invoke
-            https://mattermost.HOST/hooks/TOKEN
-        """

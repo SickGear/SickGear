@@ -1,10 +1,12 @@
 import types
 from .. import exception as exception
 from ..common import ContentLocation as ContentLocation
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import URLBase as URLBase
 from ..utils.parse import parse_bool as parse_bool
 from _typeshed import Incomplete
 from collections.abc import Generator
+from typing import Any, IO
 
 class AttachBase(URLBase):
     """This is the base class for all supported attachment types."""
@@ -90,7 +92,7 @@ class AttachBase(URLBase):
 
         If a download fails, you should ensure these values are set to None.
         """
-    def open(self, mode: str = 'rb'):
+    def open(self, mode: str = 'rb') -> IO[Any]:
         """Return our file pointer and track it (we'll auto close later)"""
     def chunk(self, size: int = 5242880) -> Generator[Incomplete]:
         """A Generator that yield chunks of a file with the specified size.

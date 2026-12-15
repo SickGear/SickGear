@@ -35,6 +35,7 @@ import requests
 
 from .. import __version__ as VERSION
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..url import PrivacyMode
 from ..utils.parse import parse_bool
@@ -118,6 +119,13 @@ class NotifyEmby(NotifyBase):
 
     def __init__(self, modal=False, **kwargs):
         """Initialize Emby Object."""
+        # Our access token does not get created until we first
+        # authenticate with our Emby server. The same goes for the
+        # user id below. Both are set first so the logout in __del__()
+        # still works when the setup below is refused.
+        self.access_token = None
+        self.user_id = None
+
         super().__init__(**kwargs)
 
         if self.secure:
@@ -125,12 +133,6 @@ class NotifyEmby(NotifyBase):
 
         else:
             self.schema = "http"
-
-        # Our access token does not get created until we first
-        # authenticate with our Emby server. The same goes for the
-        # user id below.
-        self.access_token = None
-        self.user_id = None
 
         # Whether or not our popup dialog is a timed notification
         # or a modal type box (requires an Okay acknowledgement)
@@ -144,7 +146,7 @@ class NotifyEmby(NotifyBase):
             # User was not specified
             msg = "No Emby username was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         return
 
@@ -544,6 +546,11 @@ class NotifyEmby(NotifyBase):
         has_error = False
 
         for session in sessions:
+            # Skip a session that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(session):
+                continue
+
             # Update our session
             session_url = url % session
 
@@ -602,6 +609,9 @@ class NotifyEmby(NotifyBase):
                 # Mark our failure
                 has_error = True
                 continue
+
+            # Delivered; a retry can safely skip this session.
+            self.mark_delivered(session)
 
         return not has_error
 

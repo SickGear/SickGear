@@ -19,6 +19,7 @@
 import datetime
 import itertools
 import os
+import socket
 import unittest
 import warnings
 import sys
@@ -124,8 +125,11 @@ class WebAPICase(test.SickbeardTestDBCase):
     @classmethod
     def setUpClass(cls):
         super(WebAPICase, cls).setUpClass()
-        # web server options
-        sickgear.WEB_PORT = 8080
+        # web server options, on a port that is free now, as a fixed port fails each test when another program or
+        # test run has it
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            sickgear.WEB_PORT = sock.getsockname()[1]
         cls.web_options = dict(
             host='127.0.0.1',
             port=sickgear.WEB_PORT,

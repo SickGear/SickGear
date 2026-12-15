@@ -1,4 +1,5 @@
 from ..common import NotifyImageSize as NotifyImageSize, NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..utils.parse import parse_bool as parse_bool, parse_list as parse_list, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from .discord import USER_ROLE_DETECTION_RE as USER_ROLE_DETECTION_RE
@@ -14,6 +15,7 @@ class NotifyNotifiarr(NotifyBase):
     secure_protocol: str
     setup_url: str
     notify_url: str
+    body_maxlen: int
     request_rate_per_sec: float
     image_size: Incomplete
     templates: Incomplete

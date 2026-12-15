@@ -5,40 +5,22 @@
 ##
 #set global $title = 'Config - Subtitles'
 #set global $header = 'Subtitles'
-#set global $sbPath = '../..'
 #set global $topmenu = 'config'
 ##
 #import os.path
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
 
-<script src="$sbRoot/js/configSubtitles.js?v=$sbPID"></script>
-<script src="$sbRoot/js/config.js"></script>
-<script src="$sbRoot/js/lib/jquery.tokeninput.min.js"></script>
+<script src="$sg_root/js/configSubtitles.js?v=$sg_pid"></script>
+<script src="$sg_root/js/config.js"></script>
+<script src="$sg_root/js/lib/jquery.tokeninput.min.js"></script>
 
-<script>
-	\$(document).ready(function() {
-		\$('#subtitles_languages').tokenInput(
-			[
-				<%=',\r\n'.join('{id: "' + lang[2] + '", name: "' + lang[3] + '"}' for lang in subtitles.subtitle_language_filter()) %>
-			],
-			{
-				method: 'POST',
-				hintText: 'Write to search a language and select it',
-				preventDuplicates: true,
-				prePopulate:
-					[
-						<%=
-							',\r\n'.join('{id: "' + lang + '", name: "' + subtitles.get_language_name(lang) + '"}' for lang in sickgear.SUBTITLES_LANGUAGES) if sickgear.SUBTITLES_LANGUAGES != '' else ''
-						%>
-					],
-					resultsFormatter: function(item){ return '<li><img src="$sbRoot/images/flags/svg/lang/' + item['id'] + '.svg"> ' + item[this.propertyToSearch] + '</li>' },
-					tokenFormatter: function(item) { return '<li><img src="$sbRoot/images/flags/svg/lang/' + item['id'] + '.svg"> <p>' + item[this.propertyToSearch] + '</p></li>' },
-					flag: 'flag',
-
-				}
-			);
-	});
-</script>
+<%
+sub_langs = [{'id': lang[2], 'name': lang[3]} for lang in subtitles.subtitle_language_filter()]
+sub_chosen = [{'id': lang, 'name': subtitles.get_language_name(lang)} for lang in sickgear.SUBTITLES_LANGUAGES] if sickgear.SUBTITLES_LANGUAGES != '' else []
+%>#slurp
+<script type="application/json">$sg_json({'sg': {'subtitleLanguages': $sub_langs, 'subtitleLanguagesChosen': $sub_chosen}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/configSubtitlesLanguages.js?v=$sg_pid"></script>
 
 #if $varExists('header')
 	<h1 class="header">$header</h1>
@@ -84,7 +66,7 @@
 								<div class="field-pair">
 									<label class="nocheck">
 										<span class="component-title">Subtitle Directory</span>
-										<input type="text" value="$sickgear.SUBTITLES_DIR" id="subtitles_dir" name="subtitles_dir" class="form-control input-sm input350">
+										<input type="text" value="$sickgear.SUBTITLES_DIR" id="subtitles_dir" data-file-browser="Select Subtitles Download Directory" name="subtitles_dir" class="form-control input-sm input350">
 									</label>
 									<label class="nocheck">
 										<span class="component-title">&nbsp;</span>
@@ -135,7 +117,7 @@
 									<input type="checkbox" id="enable_$curName" class="service_enabler"#if $curService.enabled# checked="checked"#end if#>
     #set $provider_url = $curService.url
 									<a href="<%= anon_url(provider_url) %>" class="imgLink" target="_new">
-										<img src="$sbRoot/images/subtitles/$curService.image" alt="$curService.name" title="$curService.name" width="16" height="16" style="vertical-align:middle">
+										<img src="$sg_root/images/subtitles/$curService.image" alt="$curService.name" title="$curService.name" width="16" height="16" style="vertical-align:middle">
 									</a>
 								</span>
 								<span style="display:inline-block;margin-left:6px">
@@ -175,11 +157,6 @@
 </div>
 
 <div class="clearfix"></div>
-<script charset="utf-8">
-<!--
-jQuery('#config-components').tabs();
-jQuery('#subtitles_dir').fileBrowser({title:'Select Subtitles Download Directory'});
-//-->
-</script>
+<script src="$sg_root/js/page_init.js?v=$sg_pid" data-tabs="#config-components"></script>
 
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_bottom.tmpl')

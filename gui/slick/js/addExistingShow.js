@@ -1,3 +1,5 @@
+var sgRoot = $.SickGear.Root;
+
 $(document).ready(function(){
 
 	var tableDiv = $('#tableDiv');
@@ -28,7 +30,7 @@ $(document).ready(function(){
 		if (0 == dirArr.length)
 			return false;
 
-		window.location.href = sbRoot + '/add-shows/add-existing-shows'
+		window.location.href = sgRoot + '/add-shows/add-existing-shows'
 			+ '?prompt_for_settings=' + ($('#prompt-for-settings').prop('checked') ? 'on' : 'off')
 			+ (undefined !== $.sgSid && 0 < $.sgSid.length ? '&tvid_prodid=' + $.sgSid : '')
 			+ '&shows_to_add=' + dirArr.join('&shows_to_add=');
@@ -50,11 +52,11 @@ $(document).ready(function(){
 
 		$('#tableDiv').html('<img id="searchingAnim"'
 			+ ' style="margin-right:10px"'
-			+ ' src="' + sbRoot + '/images/loading32' + themeSpinner + '.gif"'
+			+ ' src="' + sgRoot + '/images/loading32' + $.SickGear.themeSpinner + '.gif"'
 			+ ' height="32" width="32">'
 			+ ' scanning parent folders...');
 
-		$.get(sbRoot + '/add-shows/mass-add-table', params,
+		$.get(sgRoot + '/add-shows/mass-add-table', params,
 			function(data){
 				$('#tableDiv').html(data);
 				$.tablesorter.addParser({
@@ -106,4 +108,10 @@ $(document).ready(function(){
 		$('html,body').animate({scrollTop: 0}, 1000);
 	});
 
+});
+
+// the suggest button of the table this page loads, the name with the suggested year
+$(document).on('click', '#suggest', function(){
+	var el$ = $('#suggest').closest('td').find('input[type="text"]');
+	el$.val(el$.attr('data-name') + $('#suggest').attr('data-suggest'));
 });

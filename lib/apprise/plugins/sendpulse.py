@@ -39,6 +39,7 @@ import requests
 from .. import exception
 from ..common import NotifyFormat, NotifyType, PersistentStoreMode
 from ..conversion import convert_between
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..utils.parse import is_email, parse_emails, validate_regex
 from ..utils.sanitize import sanitize_payload
@@ -62,8 +63,9 @@ class NotifySendPulse(NotifyBase):
     # A URL that takes you to the setup/help of the specific protocol
     setup_url = "https://appriseit.com/services/sendpulse/"
 
-    # Default to markdown
-    notify_format = NotifyFormat.HTML
+    # SendPulse can send either HTML or plain text. HTML remains the
+    # default.
+    notify_format = (NotifyFormat.HTML, NotifyFormat.TEXT)
 
     # The default Email API URL to use
     notify_email_url = "https://api.sendpulse.com/smtp/emails"
@@ -132,7 +134,7 @@ class NotifySendPulse(NotifyBase):
             },
             "target_email": {
                 "name": _("Target Email"),
-                "type": "string",
+                "type": "email",
                 "map_to": "targets",
             },
             "targets": {
@@ -248,7 +250,7 @@ class NotifySendPulse(NotifyBase):
                 else "{}".format(from_addr_[1])
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Store our lookup
         self.from_addr = from_addr_[1]
@@ -263,7 +265,7 @@ class NotifySendPulse(NotifyBase):
                 client_id
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Client Secret
         self.client_secret = validate_regex(
@@ -275,10 +277,13 @@ class NotifySendPulse(NotifyBase):
                 "({}) was specified.".format(client_secret)
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Acquire Targets (To Emails)
         self.targets = []
+
+        # Recipients that are not valid email addresses, kept for url()
+        self.invalid_targets = []
 
         # Acquire Carbon Copies
         self.cc = set()
@@ -300,16 +305,19 @@ class NotifySendPulse(NotifyBase):
                     f" ({template}) is invalid."
                 )
                 self.logger.warning(err)
-                raise TypeError(err) from None
+                raise AppriseImproperlyConfigured(err) from None
 
         # Now our dynamic template data (if defined)
         self.template_data = (
             template_data if isinstance(template_data, dict) else {}
         )
 
-        if targets:
+        # Text holding only separators (such as ;) names nobody, and counts
+        # the same as giving no recipients at all
+        recipients = parse_emails(targets)
+        if recipients:
             # Validate recipients (to:) and drop bad ones:
-            for recipient in parse_emails(targets):
+            for recipient in recipients:
                 result = is_email(recipient)
                 if result:
                     self.targets.append(result["full_email"])
@@ -318,10 +326,9 @@ class NotifySendPulse(NotifyBase):
                     continue
 
                 self.logger.warning(
-                    "Dropped invalid To email ({}) specified.".format(
-                        recipient
-                    ),
+                    "Dropped invalid To email (%s) specified.", recipient
                 )
+                self.invalid_targets.append(recipient)
 
         else:
             # If our target email list is empty we want to add ourselves to it
@@ -355,10 +362,6 @@ class NotifySendPulse(NotifyBase):
                 "Dropped invalid Blind Carbon Copy email "
                 "({}) specified.".format(recipient),
             )
-
-        if len(self.targets) == 0:
-            # Notify ourselves
-            self.targets.append(self.from_addr)
 
         return
 
@@ -422,7 +425,7 @@ class NotifySendPulse(NotifyBase):
 
         # a simple boolean check as to whether we display our target emails
         # or not
-        has_targets = not (
+        has_targets = self.invalid_targets or not (
             len(self.targets) == 1 and self.targets[0] == self.from_addr
         )
 
@@ -435,6 +438,13 @@ class NotifySendPulse(NotifyBase):
             if not has_targets
             else "/".join(
                 [NotifySendPulse.quote(x, safe="") for x in self.targets]
+                # Recipients that were dropped are written back too, so
+                # the URL still reads as having recipients rather than
+                # falling back to the sender's own address
+                + [
+                    NotifySendPulse.quote(x, safe="")
+                    for x in self.invalid_targets
+                ]
             ),
             params=NotifySendPulse.urlencode(params),
         )
@@ -443,7 +453,7 @@ class NotifySendPulse(NotifyBase):
         """
         Returns the number of targets associated with this notification
         """
-        return len(self.targets)
+        return len(self.targets) if self.targets else 1
 
     def login(self):
         """
@@ -498,11 +508,17 @@ class NotifySendPulse(NotifyBase):
         title="",
         notify_type=NotifyType.INFO,
         attach=None,
+        body_format=None,
         **kwargs,
     ):
         """
         Perform SendPulse Notification
         """
+
+        if not self.targets:
+            # Every recipient given was invalid, so there is no one to email
+            self.logger.warning("There are no SendPulse recipients to notify")
+            return False
 
         access_token = self.store.get("access_token") or self.login()
         if not access_token:
@@ -527,9 +543,12 @@ class NotifySendPulse(NotifyBase):
             }
         }
 
-        # Prepare Email Message
-        if self.notify_format == NotifyFormat.HTML:
-            # HTML
+        # Resolve the requested delivery representation for this send.
+        # HTML mode includes a derived plain-text alternative; TEXT mode
+        # sends the plain body only.
+        if self.resolve_format(body_format) == NotifyFormat.HTML:
+            # HTML is the caller-selected representation; derive the
+            # plain-text companion field for mail clients that need it.
             payload_["email"].update(
                 {
                     "text": convert_between(
@@ -602,8 +621,15 @@ class NotifySendPulse(NotifyBase):
         while len(targets) > 0:
             target = targets.pop(0)
 
-            # Create a copy of our template
-            payload = payload_.copy()
+            # Skip a target that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(target):
+                continue
+
+            # Create a copy of our template.  The email section is copied
+            # too so one target's cc and bcc lists never carry over to the
+            # next target.
+            payload = {**payload_, "email": dict(payload_["email"])}
 
             # the cc, bcc, to field must be unique or SendMail will fail, the
             # below code prepares this by ensuring the target isn't in the cc
@@ -628,10 +654,10 @@ class NotifySendPulse(NotifyBase):
                     item = {
                         "email": email,
                     }
-                if email in self.names:
-                    item["name"] = self.names[email]
+                    if email in self.names:
+                        item["name"] = self.names[email]
 
-                payload["email"]["cc"].append(item)
+                    payload["email"]["cc"].append(item)
 
             if len(bcc):
                 payload["email"]["bcc"] = []
@@ -639,10 +665,10 @@ class NotifySendPulse(NotifyBase):
                     item = {
                         "email": email,
                     }
-                if email in self.names:
-                    item["name"] = self.names[email]
+                    if email in self.names:
+                        item["name"] = self.names[email]
 
-                payload["email"]["bcc"].append(item)
+                    payload["email"]["bcc"].append(item)
 
             # Perform our post
             success, _response = self._fetch(
@@ -651,6 +677,9 @@ class NotifySendPulse(NotifyBase):
             if not success:
                 has_error = True
                 continue
+
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
 
         return not has_error
 

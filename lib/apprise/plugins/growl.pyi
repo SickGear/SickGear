@@ -3,6 +3,7 @@ from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import parse_bool as parse_bool
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
+from typing import Any
 
 NOTIFY_GROWL_SUPPORT_ENABLED: bool
 
@@ -40,9 +41,9 @@ class NotifyGrowl(NotifyBase):
     include_image: Incomplete
     def __init__(self, priority=None, version: int = 2, include_image: bool = True, sticky: bool = False, **kwargs) -> None:
         """Initialize Growl Object."""
-    def register(self):
+    def register(self) -> bool:
         """Registers with the Growl server."""
-    def send(self, body, title: str = '', notify_type=..., **kwargs):
+    def send(self, body: str, title: str = '', notify_type: NotifyType = ..., **kwargs: Any) -> bool:
         """Perform Growl Notification."""
     @property
     def url_identifier(self):

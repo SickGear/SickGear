@@ -28,6 +28,12 @@ DEFAULT_USER_AGENTS = [
 ]
 
 
+# FlareSolverr browser user agent per host it solved, for all sessions of the run
+SOLVER_UA = {}
+# a host that challenges that user agent twice in a row from here (it does not match our TLS) gets our own again,
+# once is not enough, a pass can just expire
+NO_SOLVER_UA, SOLVER_UA_CHALLENGED = set(), set()
+
 # Chromium renders a plain text document, such as a JSON API response, inside this viewer markup
 CHROMIUM_TEXT_DOC = re.compile(r'(?is)^\s*<html><head>(?:<meta[^>]*>)*</head><body><pre[^>]*>(.*)</pre>'
                                r'(?:<div class="json-formatter-container"></div>)?</body></html>\s*$')
@@ -61,11 +67,17 @@ class CloudflareScraper(Session):
     def request(self, method, url, *args, **kwargs):
         url_solver = kwargs.pop('url_solver', None)
 
+        host = urlparse(url).hostname
+        solver_ua = host not in NO_SOLVER_UA and SOLVER_UA.get(host)
+        if solver_ua:
+            # Cloudflare accepts its cf_clearance cookie only with the user agent of the browser that got it
+            kwargs['headers'] = CaseInsensitiveDict(kwargs.get('headers') or {})
+            kwargs['headers']['User-Agent'] = solver_ua
+
         if not kwargs.pop('proxy_browser', None):
             resp = super(CloudflareScraper, self).request(method, url, *args, **kwargs)
         else:
-            resp = self.get_content(method, url, url_solver,
-                                    user_agent=self.headers.get('User-Agent'), proxy_browser=True, **kwargs)
+            resp = self.get_content(method, url, url_solver, proxy_browser=True, **kwargs)
 
         if (isinstance(resp, type(Response()))
                 and resp.status_code in (503, 429, 403,
@@ -75,11 +87,17 @@ class CloudflareScraper(Session):
             if (re.search('(?i)cloudflare', resp.headers.get('Server', ''))
                     and b'_cf_chl_' in resp.content
                     or (b'jschl_vc' in resp.content and b'jschl_answer' in resp.content)):
+                if solver_ua:
+                    if host in SOLVER_UA_CHALLENGED:
+                        NO_SOLVER_UA.add(host)
+                    SOLVER_UA_CHALLENGED.add(host)
                 resp = self.solve_cf_challenge(resp, url_solver, **kwargs)
             elif b'AwsWafIntegration' in resp.content:
                 resp = self.solve_cf_challenge(resp, url_solver, **kwargs)
             elif b'ddgu' in resp.content:
                 resp = self.solve_ddg_challenge(resp, **kwargs)
+        elif solver_ua:
+            SOLVER_UA_CHALLENGED.discard(host)
 
         return resp
 
@@ -105,20 +123,23 @@ class CloudflareScraper(Session):
 
     def test_flaresolverr(self, url_solver):
         # test if FlareSolverr software is running
-        fs_ver = None
+        fs_ver = why = None
         try:
             response_test = super(CloudflareScraper, self).request('GET', url_solver)
+            why = 'HTTP %s' % response_test.status_code
             if 200 == response_test.status_code and response_test.ok:
                 json_data = response_test.json()
                 if any([json_data.get('version')]):
                     fs_ver = json_data.get('version')
-        except (RequestException, ValueError, AttributeError):
-            pass
+                else:
+                    why = 'no version in reply'
+        except (RequestException, ValueError, AttributeError) as e:
+            why = type(e).__name__  # no detail, it holds object addresses that defeat the same-line log check
         if None is fs_ver:
-            raise FlareSolverrError('FlareSolverr software not found at %s (is it running?)' % url_solver)
+            raise FlareSolverrError('FlareSolverr software not found at %s (is it running?), %s' % (url_solver, why))
         return fs_ver
 
-    def get_content(self, method, url, url_solver, user_agent, proxy_browser=False, **kwargs):
+    def get_content(self, method, url, url_solver, proxy_browser=False, **kwargs):
 
         url_solver = url_solver and re.sub(r'(/|v1)*$', '', url_solver) or 'http://localhost:8191'
         if not self.test_flaresolverr(url_solver):
@@ -128,12 +149,11 @@ class CloudflareScraper(Session):
         # page it is on, so only send cookies for the requested host; e.g. a solved page can leave the jar holding
         # cookies of a domain the site redirected to
         host = urlparse(url).hostname or ''
-        params = {} if 'v1' not in self.test_flaresolverr(url_solver) else dict(userAgent=user_agent)
-        params.update(dict(
+        params = dict(
             cmd='request.%s' % method.lower(), url=url, maxTimeout=120000,
             cookies=[{'name': cur_ckee.name, 'value': cur_ckee.value,
                       'domain': cur_ckee.domain, 'path': cur_ckee.path} for cur_ckee in self.cookies
-                     if host.endswith((cur_ckee.domain or '').lstrip('.'))]))
+                     if host.endswith((cur_ckee.domain or '').lstrip('.'))])
         response = self._flaresolverr_post(url_solver, params, proxy_browser)
         if None is not response and params['cookies'] and not response.ok \
                 and 'invalid cookie domain' in str(self._fs_json(response).get('message')):
@@ -145,8 +165,12 @@ class CloudflareScraper(Session):
             result = self._fs_json(response)
             if response.ok:
                 if 'ok' == result.get('status'):
+                    solution = result.get('solution', {})
+                    if solution.get('userAgent'):
+                        for cur_host in {host, urlparse(solution.get('url') or '').hostname} - {None, ''}:
+                            SOLVER_UA[cur_host] = solution['userAgent']
                     self.cookies.clear()
-                    for cur_ckee in result.get('solution', {}).get('cookies', []):
+                    for cur_ckee in solution.get('cookies', []):
                         if cur_ckee.get('value') and cur_ckee.get('name') not in ('', None, '_gid', '_ga', '_gat'):
                             self.cookies.set(
                                 cur_ckee['name'], cur_ckee['value'],
@@ -184,7 +208,7 @@ class CloudflareScraper(Session):
 
         final_response = self.get_content(
                 'GET', (resp.request.url, '%s://%s/' % (parsed_url.scheme, domain))['POST' == resp.request.method],
-                url_solver, user_agent=resp.request.headers.get('User-Agent'))
+                url_solver)
         if None is final_response:
             raise ValueError('Failed to validate Cloudflare anti-bot IUAM challenge')
 

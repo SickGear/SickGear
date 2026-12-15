@@ -1,8 +1,10 @@
 from ..common import NotifyImageSize as NotifyImageSize, NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..utils.base64 import decode_b64_dict as decode_b64_dict, encode_b64_dict as encode_b64_dict
 from ..utils.parse import is_email as is_email, parse_bool as parse_bool, parse_list as parse_list, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
+from typing import Any
 
 class OneSignalCategory:
     """We define the different category types that we can notify via
@@ -41,7 +43,7 @@ class NotifyOneSignal(NotifyBase):
     postback_data: Incomplete
     def __init__(self, app, apikey, targets=None, include_image: bool = True, template=None, subtitle=None, language=None, batch=None, use_contents=None, decode_tpl_args=None, custom=None, postback=None, **kwargs) -> None:
         """Initialize OneSignal."""
-    def send(self, body, title: str = '', notify_type=..., **kwargs):
+    def send(self, body: str, title: str = '', notify_type: NotifyType = ..., **kwargs: Any) -> bool:
         """Perform OneSignal Notification."""
     @property
     def url_identifier(self):

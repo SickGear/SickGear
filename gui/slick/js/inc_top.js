@@ -6,6 +6,8 @@
 /** @namespace content.hSmallest */
 /** @namespace content.hAverageSize */
 
+var sgRoot = $.SickGear.Root;
+
 function updateMenus(){
 	const items = ['home', 'manage', 'config', 'tools'];
 	for (let i = 0; i < items.length; i++) {
@@ -51,20 +53,32 @@ function updateMenu(menuHeader) {
 	});
 }
 
+// the theme menu item goes from light to dark, to NoGlare, the dark style sheet with an overlay after it,
+// and back to light
 function setStyle(){
-	let style$, fromTheme='light', toTheme = 'dark';
+	let style$ = $('link[rel*="stylesheet"][href*="/css/light.css"], link[rel*="stylesheet"][href*="/css/dark.css"]').first(),
+		overlay$ = $('#noglare-css'), toTheme;
 
-	if (!(style$ = $('link[rel*="stylesheet"][href*="light"]')).length){
-		style$ = $('link[rel*="stylesheet"][href*="dark"]');
-		fromTheme='dark';
+	if (/\/light\.css/.test(style$.attr('href'))){
+		toTheme = 'dark';
+		style$.attr('href', style$.attr('href').replace('/light.css', '/dark.css'));
+	} else if (!overlay$.length){
+		toTheme = 'dark-noglare';
+		$('<link rel="stylesheet" id="noglare-css">')
+			.attr('href', style$.attr('href').replace('/dark.css', '/noglare.css')).insertAfter(style$);
+	} else {
 		toTheme = 'light';
+		overlay$.remove();
+		style$.attr('href', style$.attr('href').replace('/dark.css', '/light.css'));
 	}
-	style$.disabled = !0;
-	style$.attr('href', style$.attr('href').replace(fromTheme, toTheme));
-	$.get($.SickGear.Root + '/add-shows/toggle-theme',
-		{'theme': toTheme});
-	style$.disabled = !1;
-	return !0;
+	$.get(sgRoot + '/add-shows/toggle-theme', {'theme': toTheme});
+	// the item names the theme in use, in its tip too, and the theme the next click moves to
+	let names = {'light': 'Light', 'dark': 'Dark', 'dark-noglare': 'NoGlare'},
+		next = {'light': 'dark', 'dark': 'dark-noglare', 'dark-noglare': 'light'};
+	$('#theme').attr('title', 'Theme in use: ' + names[toTheme]);
+	$('.theme-name-now').text(names[toTheme]);
+	$('.theme-name-next').text(names[next[toTheme]]);
+	return !1;
 }
 
 $(function(){
@@ -73,18 +87,23 @@ $(function(){
 
 	// handle menus heights on init and when window is resized
 	let activemenu$ = $('.dropdown.active .dropdown-menu li');
-	let tailloc = location.href.replace(/.*\/([^\/]+)\/?$/, '/$1');
+	// the page is marked by its path, the query of a history layout is not a page of its own, so History is marked and
+	// not the layout icon beside it; a show page is marked by its query, the show
+	let tailloc = location.pathname.replace(/.*\/([^\/]+)\/?$/, '/$1');
 	if (-1 !== tailloc.indexOf('view-show')){
 		tailloc = location.href.replace(/.*\/([^\/]+)\/?$/, '$1');
 	}
-	if (!activemenu$.find('a[href$="' + tailloc + '/"]').addClass('active').length)
+	// the add shows page and its find page mark the find row, it has no href, and every add shows link holds /add-shows
+	if (/\/add-shows(\/find)?\/?$/.test(location.pathname))
+		$('#add-show-name').addClass('active');
+	else if (!activemenu$.find('a[href$="' + tailloc + '/"]').addClass('active').length)
 		activemenu$.find('a[href*="' + tailloc + '"]').addClass('active');
 
 	// use library to enable dropdown menus on the jquery selected elements
 	$('.dropdown-toggle').dropdownHover();
 
 	// add event to change theme on click of the selected element
-	$('#theme').click(function(){setStyle();});
+	$('#theme').click(function(){return setStyle();});
 
 	(/undefined/i.test(document.createElement('input').placeholder)) && $('body').addClass('no-placeholders');
 
@@ -154,7 +173,7 @@ $(function(){
 					if (/undefined/i.test(tvidProdid)){
 						tvidProdid = $(event.currentTarget).closest('[data-tvid_prodid]').attr('data-tvid_prodid');
 					}
-					$.getJSON($.SickGear.Root + '/home/media_stats', {tvid_prodid: tvidProdid})
+					$.getJSON(sgRoot + '/home/media_stats', {tvid_prodid: tvidProdid})
 						.then(function(content){
 							// on success...
 							if (/undefined/.test(content[tvidProdid].message)){
@@ -191,7 +210,7 @@ $(function(){
 // the blocked provider notice, turn the fallback on for a provider that uses it by default
 $(document).on('click', '#provider-tunnel-notice .tunnel-notice-use', function() {
 	const btn$ = $(this).prop('disabled', true), name = btn$.data('name');
-	$.post($.SickGear.Root + '/config/search/tunnel-use', {_xsrf: Cookies.get('_xsrf'), pid: btn$.data('pid')}, null, 'json')
+	$.post(sgRoot + '/config/search/tunnel-use', {_xsrf: Cookies.get('_xsrf'), pid: btn$.data('pid')}, null, 'json')
 		.done(function(data) {
 			btn$.replaceWith($('<span>').text(data.used
 				? name + ' uses the tunnel now, Blocked provider fallback is on'
@@ -200,4 +219,20 @@ $(document).on('click', '#provider-tunnel-notice .tunnel-notice-use', function()
 		.fail(function() {
 			btn$.prop('disabled', false);
 		});
+});
+
+// the close of the tunnel notice, and a link marked ext-open that opens in a new window, without inline script
+$(document).on('click', '#provider-tunnel-notice .tunnel-notice-close', function() {
+	$(this).closest('.alert').remove();
+	fetch($(this).data('close-url'));
+});
+
+$(document).on('click', 'a.ext-open', function() {
+	// a link turned off has its address kept in data-href, it opens nothing
+	this.getAttribute('href') && window.open(this.href, '_blank', 'noopener,noreferrer');
+	return !1;
+});
+
+$(document).on('change', 'select.go-select', function() {
+	location = this.options[this.selectedIndex].value;
 });

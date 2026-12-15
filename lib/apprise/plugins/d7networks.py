@@ -39,6 +39,7 @@ from json import dumps, loads
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..utils.parse import (
     is_phone_no,
@@ -178,7 +179,7 @@ class NotifyD7Networks(NotifyBase):
         if not self.token:
             msg = f"The D7 Networks token specified ({token}) is invalid."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Parse our targets
         self.targets = []
@@ -254,6 +255,11 @@ class NotifyD7Networks(NotifyBase):
                 # Get our target(s) to notify
                 target = targets.pop(0)
 
+                # Skip a target that already accepted this message so
+                # a retry does not deliver it twice.
+                if self.is_delivered(target):
+                    continue
+
                 # Prepare our payload
                 payload["messages"][0]["recipients"] = [target]
 
@@ -305,13 +311,12 @@ class NotifyD7Networks(NotifyBase):
                         pass
 
                     self.logger.warning(
-                        "Failed to send D7 Networks SMS notification to {}: "
-                        "{}{}error={}.".format(
-                            ", ".join(target) if self.batch else target,
-                            status_str,
-                            ", " if status_str else "",
-                            r.status_code,
-                        )
+                        "Failed to send D7 Networks SMS notification to %s: "
+                        "%s%serror=%s.",
+                        ", ".join(self.targets) if self.batch else target,
+                        status_str,
+                        ", " if status_str else "",
+                        r.status_code,
                     )
 
                     self.logger.debug(
@@ -339,14 +344,16 @@ class NotifyD7Networks(NotifyBase):
             except requests.RequestException as e:
                 self.logger.warning(
                     "A Connection error occurred sending"
-                    " D7 Networks:{} notification.".format(
-                        ", ".join(self.targets)
-                    )
+                    " D7 Networks: %s notification.",
+                    ", ".join(self.targets) if self.batch else target,
                 )
                 self.logger.debug(f"Socket Exception: {e!s}")
                 # Mark our failure
                 has_error = True
                 continue
+
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
 
         return not has_error
 
@@ -360,7 +367,7 @@ class NotifyD7Networks(NotifyBase):
         }
 
         if self.source:
-            params["from"] = self.source
+            params["source"] = self.source
 
         # Extend our parameters
         params.update(self.url_parameters(privacy=privacy, *args, **kwargs))

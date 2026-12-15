@@ -1,5 +1,6 @@
 from ..common import NotifyFormat as NotifyFormat, NotifyType as NotifyType
-from ..utils.parse import parse_list as parse_list, validate_regex as validate_regex
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import parse_choice as parse_choice, parse_list as parse_list, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
 
@@ -53,6 +54,8 @@ class NotifyWebexTeams(NotifyBase):
         """
     def url(self, privacy: bool = False, *args, **kwargs):
         """Returns the URL built dynamically based on specified arguments."""
+    def __len__(self) -> int:
+        """Returns the number of targets associated with this notification."""
     @staticmethod
     def parse_url(url):
         """Parses the URL and returns enough arguments that can allow us

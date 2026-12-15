@@ -458,24 +458,56 @@ class ShowAddTests(test.SickbeardTestDBCase):
                                       statusStrings[expected]))
 
 
-class ShowRefreshTests(unittest.TestCase):
+class ShowRefreshTests(test.SickbeardTestDBCase):
 
     def test_metadata_is_forced_by_a_user_only(self):
         org_xem = sickgear.scene_exceptions.MEMCACHE.get('release_map_xem')
         sickgear.scene_exceptions.MEMCACHE['release_map_xem'] = {1: []}
+        # a folder that can not be listed gets the full refresh
         try:
-            for cur_force, cur_scheduled, cur_expect in [
-                # the daily update forces the refresh of each show that it does not update
-                (True, True, False),
-                # a refresh that a user forces writes the metadata files again
-                (True, False, True),
-                (False, True, False),
-                (False, False, False),
-            ]:
-                show_obj = mock.Mock(tvid=1, prodid=123, unique_name='Show')
-                QueueItemRefresh(show_obj, force=cur_force, scheduled_update=cur_scheduled).run()
-                show_obj.write_metadata.assert_called_once_with(force=cur_expect)
-                show_obj.refresh_dir.assert_called_once()
+            with mock.patch('sickgear.show_queue.dir_signature', return_value=None), \
+                    mock.patch.object(sickgear, 'show_queue_scheduler', create=True):
+                for cur_force, cur_scheduled, cur_expect in [
+                    # the daily update forces the refresh of each show that it does not update
+                    (True, True, False),
+                    # a refresh that a user forces writes the metadata files again
+                    (True, False, True),
+                    (False, True, False),
+                    (False, False, False),
+                ]:
+                    show_obj = mock.Mock(tvid=1, prodid=123, unique_name='Show')
+                    QueueItemRefresh(show_obj, force=cur_force, scheduled_update=cur_scheduled).run()
+                    show_obj.write_metadata.assert_called_once_with(force=cur_expect)
+                    show_obj.refresh_dir.assert_called_once()
+        finally:
+            if None is org_xem:
+                sickgear.scene_exceptions.MEMCACHE.pop('release_map_xem')
+            else:
+                sickgear.scene_exceptions.MEMCACHE['release_map_xem'] = org_xem
+
+    def test_daily_update_skips_an_unchanged_folder(self):
+        org_xem = sickgear.scene_exceptions.MEMCACHE.get('release_map_xem')
+        sickgear.scene_exceptions.MEMCACHE['release_map_xem'] = {1: []}
+        with db.DBConnection('cache.db') as sg_db:
+            sg_db.upsert('lastUpdate', {'time': 7}, {'provider': 'refresh_sig_1:123'})
+        try:
+            with mock.patch('sickgear.show_queue.dir_signature', return_value=7), \
+                    mock.patch('sickgear.show_queue.full_refresh_due', return_value=False), \
+                    mock.patch.object(sickgear, 'show_queue_scheduler', create=True) as scheduler:
+                for cur_scheduled, cur_kwargs, cur_scan in [
+                    (True, {}, False),
+                    # an update that changed the episodes of the show
+                    (True, {'full_refresh': True}, True),
+                    # a refresh by a user
+                    (False, {}, True),
+                ]:
+                    show_obj = mock.Mock(tvid=1, prodid=123, tvid_prodid='1:123', unique_name='Show')
+                    QueueItemRefresh(show_obj, force=True, scheduled_update=cur_scheduled, **cur_kwargs).run()
+                    self.assertEqual(cur_scan, show_obj.refresh_dir.called)
+                    self.assertEqual(cur_scan, show_obj.write_metadata.called)
+                    show_obj.populate_cache.assert_called_once()
+            self.assertEqual([mock.call('light'), mock.call('full')],
+                             scheduler.action.count_daily_update.call_args_list)
         finally:
             if None is org_xem:
                 sickgear.scene_exceptions.MEMCACHE.pop('release_map_xem')
@@ -506,7 +538,8 @@ class DailyUpdateEndTests(test.SickbeardTestDBCase):
                 queue.check_events()
             self.assertEqual([], lines)
             queue.check_events()
-            self.assertEqual(['Daily show update finished in 41 minutes: 2 shows updated, 3 refreshed'], lines)
+            self.assertEqual(['Daily show update finished in 41 minutes: 2 shows updated, 3 refreshed'
+                              ' (0 full, 0 with an unchanged folder skipped, 0 weekly full)'], lines)
             self.assertFalse(queue.daily_update_running)
         finally:
             sickgear.update_show_scheduler, show_queue.logger.log = org_scheduler, org_log
@@ -534,6 +567,136 @@ class DailyUpdateEndTests(test.SickbeardTestDBCase):
                 self.assertEqual([cur_line] if cur_line else [], lines, msg=f'{cur_action}')
         finally:
             show_queue.logger.log = org_log
+
+
+class ImdbRefusedTests(test.SickbeardTestDBCase):
+
+    def test_refused_logs_once_and_stops_asking(self):
+        # an IMDb API that refuses requests is one warning a run, the shows after it do not ask
+        from sickgear import tv
+        from api_imdb import imdb_api
+        show_obj = TVShow(1, 1, 'en')
+        show_obj._imdbid = 'tt0903747'
+        refused = tv.requests.exceptions.HTTPError('403 Client Error: Forbidden for url',
+                                                   response=mock.Mock(status_code=403))
+        try:
+            with mock.patch.object(sickgear, 'USE_IMDB_INFO', True), \
+                    mock.patch.object(imdb_api, 'get_url', side_effect=refused) as get_url, \
+                    mock.patch.object(tv.logger, 'warning') as warning:
+                show_obj.load_imdb_info()
+                show_obj.load_imdb_info()
+            self.assertEqual(1, warning.call_count)
+            self.assertTrue(warning.call_args[0][0].startswith('IMDb info is not available'))
+            self.assertEqual(1, get_url.call_count)
+        finally:
+            TVShow.imdb_refused = False
+
+    def test_graphql_answer(self):
+        # one GraphQL answer gives the ratings, akas, show and certificates in the form the old API calls gave
+        from sickgear import tv
+        # an old id answers with the id it now points to
+        title = {'id': 'tt0775431', 'titleText': {'text': 'Show'}, 'titleType': {'id': 'tvMiniSeries'},
+                 'releaseYear': {'year': 2008},
+                 'runtime': {'seconds': 2880}, 'episodes': {'episodes': {'total': 6}},
+                 'genres': {'genres': [{'text': 'Crime'}, {'text': 'Drama'}]},
+                 'countriesOfOrigin': {'countries': [{'id': 'US'}]},
+                 'ratingsSummary': {'aggregateRating': 9.5, 'voteCount': 100},
+                 'akas': {'edges': [{'node': {'text': 'Show AU', 'country': {'id': 'AU'}}}]},
+                 'certificates': {'edges': [{'node': {'rating': 'TV-MA', 'country': {'id': 'US'}, 'attributes': []}},
+                                            {'node': {'rating': '15', 'country': {'id': 'GB'},
+                                                      'attributes': [{'text': 'video'}]}}]}}
+        with mock.patch.object(tv.imdbgql.graphql, '_get_response', return_value={'data': {'title': title}}):
+            actual_id, ratings, akas, show, certs = TVShow._imdb_graphql('tt1044014')
+        self.assertEqual('tt0775431', actual_id)
+        self.assertEqual({'rating': 9.5, 'ratingCount': 100}, ratings)
+        self.assertEqual({'alternateTitles': [{'title': 'Show AU', 'region': 'AU'}]}, akas)
+        self.assertEqual({'title': 'Show', 'year': 2008, 'runningTimes': [{'timeMinutes': 48}],
+                          'titleType': 'tvMiniSeries', 'numberOfEpisodes': 6, 'genres': ['Crime', 'Drama'],
+                          'origins': ['US']}, show)
+        self.assertEqual({'certificates': {'US': [{'certificate': 'TV-MA', 'attributes': None}],
+                                           'GB': [{'certificate': '15', 'attributes': ['video']}]}}, certs)
+        for cur_title, cur_error in (({'titleText': None}, 'Title not found'),
+                                     ({'titleText': {'text': 'Ep'}, 'titleType': {'id': 'tvEpisode'}},
+                                      'Title was an episode')):
+            with mock.patch.object(tv.imdbgql.graphql, '_get_response', return_value={'data': {'title': cur_title}}), \
+                    self.assertRaisesRegex(LookupError, cur_error):
+                TVShow._imdb_graphql('tt1')
+
+
+class ImdbIdLookupTests(unittest.TestCase):
+
+    def test_id_lookup_reads_graphql(self):
+        # a show looked up by its IMDb id comes from the GraphQL API, a title IMDb does not have is no result
+        import tempfile
+        from api_imdb import imdb_api
+        from sickgear.indexers.indexer_config import TVINFO_IMDB
+        indexer = imdb_api.IMDbIndexer(diskcache_dir=tempfile.mkdtemp())
+        indexer.config['cache_search'] = False
+        title = {'id': 'tt0903747', 'titleText': {'text': 'Show'}, 'releaseYear': {'year': 2008},
+                 'genres': {'genres': [{'text': 'Crime'}]}, 'plot': {'plotText': {'plainText': 'Plot'}},
+                 'primaryImage': {'url': 'https://x/p.jpg'}}
+        with mock.patch.object(imdb_api.imdbgql.graphql, '_get_response', return_value={'data': {'title': title}}):
+            show = indexer._search_show(ids={TVINFO_IMDB: 903747})[0]
+        self.assertEqual(('Show', 903747, 2008, ['Crime'], 'Plot', 'https://x/p.jpg'),
+                         (show.seriesname, show.id, show.firstaired, show.genre_list, show.overview, show.poster))
+        with mock.patch.object(imdb_api.imdbgql.graphql, '_get_response',
+                               return_value={'data': {'title': {'titleText': None}}}):
+            self.assertEqual([], indexer._search_show(ids={TVINFO_IMDB: 1}))
+
+    def test_name_search_finds_shows_only(self):
+        # a film, short or video of a name search is no show
+        import tempfile
+        from api_imdb import imdb_api
+        indexer = imdb_api.IMDbIndexer(diskcache_dir=tempfile.mkdtemp())
+        found = [{'title': 'Show', 'year': '2008', 'imdb_id': 'tt0903747', 'type': 'TV series'},
+                 {'title': 'Mini', 'year': '2010', 'imdb_id': 'tt0000002', 'type': 'TV mini-series'},
+                 {'title': 'Film', 'year': '2019', 'imdb_id': 'tt0000003', 'type': 'feature'},
+                 {'title': 'Short', 'year': '2020', 'imdb_id': 'tt0000004', 'type': 'short'}]
+        with mock.patch.object(indexer, 'search', return_value=found):
+            self.assertEqual(['Show', 'Mini'], [_s.seriesname for _s in indexer._search_show(name='Show')])
+
+    def test_failed_title_search_logged_not_kept(self):
+        # a failed search is a warning, and the next search asks again
+        import tempfile
+        from api_imdb import imdb_api
+        indexer = imdb_api.IMDbIndexer(diskcache_dir=tempfile.mkdtemp())
+        indexer.config['cache_search'] = True
+        imdb = mock.MagicMock()
+        imdb.return_value.search_for_title.side_effect = [ValueError('no answer'), [{'title': 'Show'}]]
+        with mock.patch.object(imdb_api.imdbpie, 'Imdb', imdb), mock.patch.object(imdb_api.log, 'warning') as warning:
+            self.assertEqual([], indexer.search('Show'))
+            self.assertEqual([{'title': 'Show'}], indexer.search('Show'))
+        self.assertEqual(1, warning.call_count)
+        self.assertIn('IMDb title search for Show failed', warning.call_args[0][0])
+
+    def test_failed_person_search_logged_not_kept(self):
+        # a failed person search is a warning, and the next search asks again
+        import tempfile
+        from api_imdb import imdb_api
+        indexer = imdb_api.IMDbIndexer(diskcache_dir=tempfile.mkdtemp())
+        imdb = mock.MagicMock()
+        imdb.return_value.search_for_name.side_effect = [ValueError('no answer'), [{'imdb_id': 'nm0186505',
+                                                                                    'name': 'Person'}]]
+        with mock.patch.object(imdb_api.imdbpie, 'Imdb', imdb), mock.patch.object(imdb_api.log, 'warning') as warning:
+            self.assertEqual([], indexer._search_person(name='Person'))
+            self.assertEqual(['Person'], [_p.name for _p in indexer._search_person(name='Person')])
+        self.assertEqual(1, warning.call_count)
+        self.assertIn('IMDb person search for Person failed', warning.call_args[0][0])
+
+
+class ImdbPersonTests(unittest.TestCase):
+
+    def test_person_reads_graphql(self):
+        # a person comes from the GraphQL person with its tv show credits, a person IMDb does not have is none
+        import tempfile
+        from api_imdb import imdb_api
+        indexer = imdb_api.IMDbIndexer(diskcache_dir=tempfile.mkdtemp())
+        with mock.patch.object(indexer, 'get_person_tvshow_filmography', return_value='person') as person:
+            self.assertEqual('person', indexer.get_person(186505))
+        person.assert_called_once_with(186505)
+        with mock.patch.object(indexer, 'get_person_tvshow_filmography',
+                               side_effect=imdb_api.IMDbPersonNotFound('not found')):
+            self.assertIsNone(indexer.get_person(1))
 
 
 class StopwatchTests(unittest.TestCase):

@@ -373,15 +373,21 @@ class AsyncHTTPConnection(AsyncHfaceBackend):
 
     def putheader(self, header: str, *values: str) -> None:
         """"""
-        if not any(isinstance(v, str) and v == SKIP_HEADER for v in values):
+        for value in values:
+            if isinstance(value, str) and value == SKIP_HEADER:
+                if to_str(header.lower()) not in SKIPPABLE_HEADERS:
+                    skippable_headers = "', '".join(
+                        [str.title(header) for header in sorted(SKIPPABLE_HEADERS)]
+                    )
+                    raise ValueError(
+                        f"urllib3.util.SKIP_HEADER only supports '{skippable_headers}'"
+                    )
+                return
+
+        if len(values) == 1:
+            super().putheader(header, values[0])
+        else:
             super().putheader(header, *values)
-        elif to_str(header.lower()) not in SKIPPABLE_HEADERS:
-            skippable_headers = "', '".join(
-                [str.title(header) for header in sorted(SKIPPABLE_HEADERS)]
-            )
-            raise ValueError(
-                f"urllib3.util.SKIP_HEADER only supports '{skippable_headers}'"
-            )
 
     async def request(
         self,
@@ -422,7 +428,7 @@ class AsyncHTTPConnection(AsyncHfaceBackend):
 
         if headers is None:
             headers = {}
-        header_keys = frozenset(to_str(k.lower()) for k in headers)
+        header_keys = {to_str(k.lower()) for k in headers}
         skip_accept_encoding = "accept-encoding" in header_keys
         skip_host = "host" in header_keys
         self.putrequest(
@@ -434,7 +440,7 @@ class AsyncHTTPConnection(AsyncHfaceBackend):
         chunks_and_cl = body_to_chunks(
             body,
             method=method,
-            blocksize=self.max_frame_size,
+            blocksize=self.max_frame_size if body is not None else self.blocksize,
             force=self._svn != HttpVersion.h11,
         )
         chunks = chunks_and_cl.chunks

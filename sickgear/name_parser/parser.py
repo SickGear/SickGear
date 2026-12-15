@@ -39,6 +39,8 @@ from ..classes import OrderedDefaultdict
 from .._legacy_classes import LegacyParseResult
 from _23 import decode_str, list_range
 
+show_parts_regex = re.compile(r'(?i)\bpart.?\d{1,2}\b')
+
 # noinspection PyUnreachableCode
 if False:
     # noinspection PyUnresolvedReferences
@@ -136,12 +138,12 @@ class NameParser(object):
         series_name = re.sub(r'^\[.*\]', '', series_name)
         return series_name.strip()
 
-    def _parse_string(self, name):
-        # type: (AnyStr) -> Optional[ParseResult]
+    def _parse_string(self, name, is_season_pack=False):
+        # type: (AnyStr, bool) -> Optional[ParseResult]
         """
 
         :param name: name to parse
-        :type name: AnyStr
+        :param is_season_pack: is season pack, ignore special handling for parts
         :return:
         :rtype: ParseResult or None
         """
@@ -160,6 +162,11 @@ class NameParser(object):
 
                 if 'garbage_name' == cur_regex_name:
                     return
+
+                # ignore part x parsing for no_season_general in case of season packs
+                if (is_season_pack and 'no_season_general' == cur_regex_name
+                        and show_parts_regex.search(new_name)):
+                    continue
 
                 result = ParseResult(new_name)
                 result.which_regex = [cur_regex_name]
@@ -283,9 +290,10 @@ class NameParser(object):
                 else:
                     result.version = -1
 
-                if None is result.season_number and result.episode_numbers and not result.air_date and \
-                        cur_regex_name in ['no_season', 'no_season_general', 'no_season_multi_ep'] and \
-                        re.search(r'(?i)\bpart.?\d{1,2}\b', result.original_name):
+                if (not is_season_pack and
+                        None is result.season_number and result.episode_numbers and not result.air_date and
+                        cur_regex_name in ['no_season', 'no_season_general', 'no_season_multi_ep'] and
+                        show_parts_regex.search(result.original_name)):
                     result.season_number = 1
 
                 matches.append(result)
@@ -606,14 +614,27 @@ class NameParser(object):
         # set if parsed with given show_obj set
         final_result = ParseResult(name, show_obj_match=show_obj_given)
 
-        # try parsing the file name
-        file_name_result = self._parse_string(base_file_name)
-
         # use only the direct parent dir
         dir_name = os.path.basename(dir_name)
 
         # parse the dirname for extra info if needed
         dir_name_result = self._parse_string(dir_name)
+
+        # try parsing the file name
+        is_season_pack = 'season_only' in getattr(dir_name_result, 'which_regex', [])
+        file_name_result = self._parse_string(base_file_name, is_season_pack=is_season_pack)
+
+        # a file in a season pack can be named by episode only, e.g. "6. Episode Name", so it names no show;
+        # parse it again as an episode of the show that the season pack folder names
+        pack_show_obj = getattr(dir_name_result, 'show_obj', None)
+        if is_season_pack and pack_show_obj and not self.show_obj \
+                and not getattr(file_name_result, 'show_obj', None):
+            force_show_obj = self.force_show_obj
+            self.show_obj, self.force_show_obj = pack_show_obj, True
+            try:
+                file_name_result = self._parse_string(base_file_name, is_season_pack=True)
+            finally:
+                self.show_obj, self.force_show_obj = None, force_show_obj
 
         # build the ParseResult object
         final_result.air_date = self._combine_results(file_name_result, dir_name_result, 'air_date')
@@ -896,7 +917,6 @@ class NameParserCache(object):
         """
         with self.lock:
             if name in self._previous_parsed:
-                logger.debug(f'Using cached parse result for: {name}')
                 self._previous_parsed.move_to_end(name)
                 return self._previous_parsed[name]
 

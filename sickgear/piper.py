@@ -215,10 +215,11 @@ def _check_pip_env(pip_outdated=False, reset_fails=False):
     from packaging.requirements import Requirement
     for cur_line in input_reco:
         try:
-            requirement = Requirement(cur_line)  # https://packaging.pypa.io/en/latest/requirements.html
+            # packaging 26.3+ rejects a line end, the line keeps it for the pip requirements file
+            requirement = Requirement(cur_line.strip())  # https://packaging.pypa.io/en/latest/requirements.html
         except (BaseException, Exception) as e:
             if not cur_line.startswith('--'):
-                logger.error(f'Error [{e}] with line: {cur_line}')  # name@url ; whitespace/LF must follow url
+                logger.error(f'Error [{e}] with line: {cur_line}')
             continue
         project_name = getattr(requirement, 'name', None)
         if cur_line in known_failed and project_name not in environment:

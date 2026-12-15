@@ -1,4 +1,5 @@
 from ..common import NotifyImageSize as NotifyImageSize, NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import parse_bool as parse_bool, parse_list as parse_list, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase

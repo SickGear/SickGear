@@ -8,6 +8,8 @@
 /** @namespace $.SickGear.config.fuzzyTrimZero */
 /** @namespace $.SickGear.config.glideStartAt */
 /** @namespace $.SickGear.config.glideSlideTime */
+var sgRoot = $.SickGear.Root;
+
 $(document).ready(function() {
 
 	// handle the show selection dropbox
@@ -15,7 +17,7 @@ $(document).ready(function() {
 	select$.change(function() {
 		var val = $(this).val();
 		if (0 !== val)
-			window.location.href = $.SickGear.Root + '/home/view-show?tvid_prodid=' + val;
+			window.location.href = sgRoot + '/home/view-show?tvid_prodid=' + val;
 	});
 	populateItem = function(data) {
 		if (!data.element || !$(data.element).hasClass('ended')) {
@@ -97,7 +99,7 @@ $(document).ready(function() {
 		return null;
 	}
 
-	select$.select2({templateResult: populateItem, templateSelection:populateItem, matcher: sel_matcher});
+	select$.select2({templateResult: populateItem, templateSelection:populateItem, matcher: sel_matcher, dropdownAutoWidth: !0});
 
 	$('#prevShow, #nextShow').on('click', function() {
 		var select$ = $('#pickShow'),
@@ -174,8 +176,8 @@ $(document).ready(function() {
 			try {
 				setupFancyBox();
 			} catch {
-				var fancy = $.SickGear.Root + '/js/fancybox/jquery.fancybox.min';
-				$.getScript(fancy + '.js', function() {
+				var fancy = sgRoot + '/js/fancybox/jquery.fancybox.min';
+				$.SickGear.loadScript(fancy + '.js', function() {
 					$('head').append('<link rel="stylesheet" href="' + fancy + '.css">');
 					setupFancyBox();
 				});
@@ -245,7 +247,7 @@ $(document).ready(function() {
 					params.slidetime = $.SickGear.config.glideSlideTime;
 				}
 				if (!$.isEmptyObject(params)){
-					$.get($.SickGear.Root + '/home/set-display-show-glide', params);
+					$.get(sgRoot + '/home/set-display-show-glide', params);
 				}
 			}
 		}
@@ -308,7 +310,7 @@ $(document).ready(function() {
 			this.checked && epArr.push($(this).attr('id'))
 		});
 		if (epArr.length)
-			window.location.href = $.SickGear.Root + '/home/set-show-status?tvid_prodid=' + $('#tvid-prodid').val() +
+			window.location.href = sgRoot + '/home/set-show-status?tvid_prodid=' + $('#tvid-prodid').val() +
 				'&eps=' + epArr.join('|') + '&status=' + $('#statusSelect').val();
 	});
 
@@ -367,7 +369,7 @@ $(document).ready(function() {
 		if ('' === sceneSeason) sceneSeason = null;
 		if ('' === sceneEpisode) sceneEpisode = null;
 
-		$.getJSON($.SickGear.Root + '/home/set-scene-numbering',
+		$.getJSON(sgRoot + '/home/set-scene-numbering',
 			{
 				'tvid_prodid': show,
 				'for_season': forSeason,
@@ -393,7 +395,7 @@ $(document).ready(function() {
 		if ('' === sceneAbsolute)
 			sceneAbsolute = null;
 
-		$.getJSON($.SickGear.Root + '/home/set-scene-numbering',
+		$.getJSON(sgRoot + '/home/set-scene-numbering',
 			{
 				'tvid_prodid': show,
 				'for_season': forSeason,
@@ -425,9 +427,8 @@ $(document).ready(function() {
 	$.SickGear.qTips = qTips;
 
 	function tableInit(table$) {
-		const sbroot$ = $('#sbRoot');
-		sbroot$.ajaxEpSearch();
-		sbroot$.ajaxEpSubtitlesSearch();
+		$(document).ajaxEpSearch();
+		$(document).ajaxEpSubtitlesSearch();
 
 		if ($.SickGear.config.useFuzzy) {
 			fuzzyMoment({
@@ -453,7 +454,8 @@ $(document).ready(function() {
 				headers: {
 					'.tablesorter-no-sort': {sorter: !1, parser: !1},
 					'.tablesorter-ep-num': {sorter: 'digit'},
-					'.tablesorter-airdate': {sorter: 'digit'}
+					'.tablesorter-airdate': {sorter: 'digit'},
+					'.col-name': {sorter: 'text'}
 				}
 			});
 
@@ -536,7 +538,7 @@ $(document).ready(function() {
 
 				var season = $.SickGear.season[0];
 				$.SickGear.season.shift();
-				$.getJSON($.SickGear.Root + '/home/season-render', {'tvid_prodid': $('#tvid-prodid').val(), 'season': season},
+				$.getJSON(sgRoot + '/home/season-render', {'tvid_prodid': $('#tvid-prodid').val(), 'season': season},
 					function(data) {
 						if (!data.success) {
 							alert('Season listing failed.');
@@ -569,7 +571,7 @@ $(document).ready(function() {
 
 		const liveStates = $('#display-show');
 		liveStates.toggleClass('min');
-		$.get($.SickGear.Root + '/live-panel/?allseasons='
+		$.get(sgRoot + '/live-panel/?allseasons='
 			+ String.prototype.toLowerCase.apply(+liveStates.hasClass('min')));
 		return !1;
 	});

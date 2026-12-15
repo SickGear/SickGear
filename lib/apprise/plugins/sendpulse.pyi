@@ -1,6 +1,7 @@
 from .. import exception as exception
 from ..common import NotifyFormat as NotifyFormat, NotifyType as NotifyType, PersistentStoreMode as PersistentStoreMode
 from ..conversion import convert_between as convert_between
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..utils.parse import is_email as is_email, parse_emails as parse_emails, validate_regex as validate_regex
 from ..utils.sanitize import sanitize_payload as sanitize_payload
 from .base import NotifyBase as NotifyBase
@@ -33,6 +34,7 @@ class NotifySendPulse(NotifyBase):
     client_id: Incomplete
     client_secret: Incomplete
     targets: Incomplete
+    invalid_targets: Incomplete
     cc: Incomplete
     bcc: Incomplete
     template: Incomplete
@@ -60,7 +62,7 @@ class NotifySendPulse(NotifyBase):
         """
         Authenticates with the server to get a access_token
         """
-    def send(self, body, title: str = '', notify_type=..., attach=None, **kwargs):
+    def send(self, body, title: str = '', notify_type=..., attach=None, body_format=None, **kwargs):
         """
         Perform SendPulse Notification
         """

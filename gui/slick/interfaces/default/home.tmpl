@@ -9,31 +9,17 @@
 ##
 #set global $title = 'Home'
 #set global $header = 'Show List'
-#set global $sbPath = '..'
 #set global $topmenu = 'home'
 #set global $page_body_attr = 'show-list'
 #set fuzzydate = 'airdate'
-#set sg_root = $getVar('sbRoot', WEB_ROOT)
 ##
 #import os.path
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_top.tmpl')
-	<script>
-		var config = {
-			isPoster: #echo ['!1','!0']['poster' == $sg_var('HOME_LAYOUT')]#,
-			sortArticle: #echo ['!1','!0'][$sg_var('SORT_ARTICLE')]#,
-			homeSearchFocus: #echo ['!1','!0'][$sg_var('HOME_SEARCH_FOCUS', True)]#,
-			fuzzyDating: #echo ['!1','!0'][$sg_var('FUZZY_DATING')]#,
-			timeZero: #echo ['!1','!0'][$sg_var('TRIM_ZERO')]#,
-			datePreset: "$sg_str('DATE_PRESET', '%x')",
-			timePreset: "$sg_str('TIME_PRESET', '%I:%M %p')",
-			posterSortby: "$sg_var('POSTER_SORTBY')",
-			posterSortdir: #echo ['!1','!0'][$sg_var('POSTER_SORTDIR', True)]#,
-			fuzzydate: ".$fuzzydate",
-			};
-	</script>
+	<script type="application/json">$sg_json({'config': {'isPoster': 'poster' == $sg_var('HOME_LAYOUT'), 'sortArticle': bool($sg_var('SORT_ARTICLE')), 'homeSearchFocus': bool($sg_var('HOME_SEARCH_FOCUS', True)), 'fuzzyDating': bool($sg_var('FUZZY_DATING')), 'timeZero': bool($sg_var('TRIM_ZERO')), 'datePreset': $sg_str('DATE_PRESET', '%x'), 'timePreset': $sg_str('TIME_PRESET', '%I:%M %p'), 'posterSortby': $sg_var('POSTER_SORTBY'), 'posterSortdir': bool($sg_var('POSTER_SORTDIR', True)), 'fuzzydate': '.' + $fuzzydate}})</script>
+	<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
 
 	<style>
-#set theme_suffix = ('', '-dark')['dark' == $getVar('sbThemeName', THEME_NAME)]
+#set theme_suffix = ('', '-dark')[($getVar('sg_theme_name', THEME_NAME) or '').startswith('dark')]
 		.bfr{position:absolute;left:-999px;top:-999px}.bfr img{width:16px;height:16px}.spinner{display:inline-block;width:16px;height:16px;background:url(${sg_root}/images/loading16${theme_suffix}.gif) no-repeat 0 0}
 	</style>
 	<div class="bfr"><img src="$sg_root/images/loading16${theme_suffix}.gif"></div>
@@ -67,7 +53,7 @@
 #else
 			<span id="top-row" class="pull-right no-marginr">Layout:
 #end if
-				<select style="margin-bottom:10px" name="layout" class="form-control form-control-inline input-sm" onchange="location = this.options[this.selectedIndex].value;" tabindex="$tab#set $tab += 1#">
+				<select style="margin-bottom:10px" name="layout" class="form-control form-control-inline input-sm go-select" tabindex="$tab#set $tab += 1#">
 					<option value="$sg_root/set_layout_view_shows/?layout=poster"#echo $selected if 'poster' == $sg_str('HOME_LAYOUT', 'poster') else ''#>Poster</option>
 					<option value="$sg_root/set_layout_view_shows/?layout=small"#echo $selected if 'small' == $sg_str('HOME_LAYOUT') else ''#>Small Poster</option>
 					<option value="$sg_root/set_layout_view_shows/?layout=banner"#echo $selected if 'banner' == $sg_str('HOME_LAYOUT') else ''#>Banner</option>
@@ -499,7 +485,7 @@
 #end for
 ##
 
-<script src="$sg_root/js/lazyload/lazyload.min.js?v=$sbPID"></script>
-<script src="$sg_root/js/inc_bottom.js?v=$sbPID"></script>
-<script src="$sg_root/js/home.js?v=$sbPID"></script>
+<script src="$sg_root/js/lazyload/lazyload.min.js?v=$sg_pid"></script>
+<script src="$sg_root/js/inc_bottom.js?v=$sg_pid"></script>
+<script src="$sg_root/js/home.js?v=$sg_pid"></script>
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_bottom.tmpl')

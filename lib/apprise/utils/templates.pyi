@@ -1,9 +1,11 @@
+from typing import Any
+
 class TemplateType:
     """Defines the different template types we can perform parsing on."""
     RAW: str
     JSON: str
 
-def apply_template(template, app_mode=..., **kwargs):
+def apply_template(template: str, app_mode: str = ..., **kwargs: Any) -> str:
     """Takes a template in a str format and applies all of the keywords and
     their values to it.
 

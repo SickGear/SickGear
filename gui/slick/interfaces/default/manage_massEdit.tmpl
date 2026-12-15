@@ -7,7 +7,6 @@
 ##
 #set global $title = 'Mass Edit'
 #set global $header = 'Mass Edit'
-#set global $sbPath = '..'
 #set global $topmenu = 'manage'
 ##
 #import os.path
@@ -19,8 +18,8 @@
     #set $initial_quality = $SD
 #end if
 #set $anyQualities, $bestQualities = $Quality.split_quality($sg_var('QUALITY_DEFAULT', $initial_quality))
-<script src="$sbRoot/js/qualityChooser.js?v=$sbPID"></script>
-<script src="$sbRoot/js/massEdit.js?v=$sbPID"></script>
+<script src="$sg_root/js/qualityChooser.js?v=$sg_pid"></script>
+<script src="$sg_root/js/massEdit.js?v=$sg_pid"></script>
 
 <form action="mass_edit_submit" method="post">
 	$xsrf_form_html
@@ -213,11 +212,4 @@
 	</div>
 </form>
 <br>
-
-<script charset="utf-8">
-<!--
-	jQuery('#location').fileBrowser({ title:'Select Show Location' });
-//-->
-</script>
-
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_bottom.tmpl')

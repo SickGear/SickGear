@@ -1,5 +1,7 @@
 // to show the hide view set to true
 // country alpha 3 ro 2
+var sgRoot = $.SickGear.Root;
+
 let cc_alpha3_to_alpha2 = {
 	"afg": "af", "ala": "ax", "alb": "al", "dza": "dz", "asm": "as", "and": "ad", "ago": "ao", "aia": "ai", "ata": "aq",
 	"atg": "ag", "arg": "ar", "arm": "am", "abw": "aw", "aus": "au", "aut": "at", "aze": "az", "bhs": "bs", "bhr": "bh",
@@ -167,7 +169,7 @@ function init_buttons(){
 	if (persistent_tag_button_states[browse_cat]['names'] === undefined) {
 		persistent_tag_button_states[browse_cat]['names'] = {}
 	}
-	$.get($.SickGear.Root + '/add-shows/get-btn-profile-states',
+	$.get(sgRoot + '/add-shows/get-btn-profile-states',
 	{'browse_cat': browse_cat}).done(
 		function (data) {
 			if (data) {
@@ -218,7 +220,7 @@ function init_buttons(){
 				lang_name = cc_alpha3_to_alpha2[tag_name.toLowerCase()] || tag_name.toLowerCase();
 				lang_name = regionNamesInEnglish.of(lang_name);
 			}} catch {}
-			let country_img = $('<img style="margin:0 0 2px 4px;width:' + width + 'px;height:11px;vertical-align:middle" title="' + (lang_name || tag_name.toLowerCase()) + '" src="' + sg_root + '/images/flags/' + extra_lang + tag_name.toLowerCase() + file_ext + '" width="' + width +'" height="11">');
+			let country_img = $('<img style="margin:0 0 2px 4px;width:' + width + 'px;height:11px;vertical-align:middle" title="' + (lang_name || tag_name.toLowerCase()) + '" src="' + sgRoot + '/images/flags/' + extra_lang + tag_name.toLowerCase() + file_ext + '" width="' + width +'" height="11">');
 			$(new_label).prepend(country_img);
 		}
 		$(parent_obj).append(new_checkbox).append(new_label);
@@ -375,7 +377,7 @@ function init_buttons(){
 	}
 	function save_profile (profile_nb, force_save, save_msg) {
 		if (set_tag_filters(profile_nb) || force_save) {
-			$.post($.SickGear.Root + '/add-shows/set-persistent-btn-status',
+			$.post(sgRoot + '/add-shows/set-persistent-btn-status',
 				{
 					_xsrf: Cookies.get('_xsrf'),
 					'browse_cat': browse_cat,

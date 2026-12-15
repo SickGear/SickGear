@@ -42,7 +42,7 @@ from . import classes, db, helpers, image_cache, indexermapper, logger, metadata
 from . import auto_media_process, properFinder  # must come after the above imports
 from .common import SD, SKIPPED, USER_AGENT
 from .config import check_section, check_setting_int, check_setting_str, ConfigMigrator, minimax
-from .databases import cache_db, failed_db, mainDB
+from .databases import cache_db, failed_db, mainDB, snatch_db
 from .event_queue import ConfigEvents
 from .indexers.indexer_api import TVInfoAPI
 from .indexers.indexer_config import TVINFO_IMDB, TVINFO_TVDB, TmdbIndexer
@@ -251,7 +251,7 @@ USE_TORRENTS = False
 
 NZB_METHOD = None
 NZB_DIR = None
-USENET_RETENTION = 500
+USENET_RETENTION = 5000
 TORRENT_METHOD = None
 TORRENT_DIR = None
 DOWNLOAD_PROPERS = False
@@ -268,6 +268,12 @@ DEFAULT_WATCHEDSTATE_INTERVAL = 10
 MEDIAPROCESS_INTERVAL = DEFAULT_MEDIAPROCESS_INTERVAL
 BACKLOG_PERIOD = DEFAULT_BACKLOG_PERIOD
 BACKLOG_LIMITED_PERIOD = 7
+# days a release of a library show stays in the provider cache, for recent search to find when it is wanted later; 0
+# keeps only the latest feed
+SNATCH_CACHE_DAYS = 7
+MAX_SNATCH_CACHE_DAYS = 90
+# when the snatch cache began gathering, as its oldest release falls off once it holds its days of releases
+SNATCH_CACHE_SINCE = 0
 RECENTSEARCH_INTERVAL = DEFAULT_RECENTSEARCH_INTERVAL
 
 RECENTSEARCH_STARTUP = False
@@ -295,6 +301,8 @@ ADD_SHOWS_WO_DIR = False
 ADD_SHOWS_METALANG = 'en'
 CREATE_MISSING_SHOW_DIRS = False
 SHOW_DIRS_WITH_DOTS = False
+# a show renamed at its tv info source with no aired episode and no file gets the folder of its new name at its update
+SHOW_FOLDER_RENAME_AUTO = False
 RENAME_EPISODES = False
 RENAME_TBA_EPISODES = True
 RENAME_NAME_CHANGED_EPISODES = False
@@ -386,7 +394,7 @@ XBMC_HOST = ''
 XBMC_USERNAME = None
 XBMC_PASSWORD = None
 
-QUEUE_UPDATE_LIBRARY = []
+QUEUE_UPDATE_LIBRARY = {}
 
 USE_NMJ = False
 NMJ_HOST = None
@@ -484,6 +492,14 @@ TELEGRAM_QUIET = False
 TELEGRAM_ACCESS_TOKEN = None
 TELEGRAM_CHATID = None
 
+USE_NTFY = False
+NTFY_NOTIFY_ONSNATCH = False
+NTFY_NOTIFY_ONDOWNLOAD = False
+NTFY_NOTIFY_ONSUBTITLEDOWNLOAD = False
+NTFY_TOPIC_URL = None
+NTFY_ACCESS_TOKEN = None
+NTFY_SEND_IMAGE = False
+
 USE_EMAIL = False
 EMAIL_OLD_SUBJECTS = False
 EMAIL_NOTIFY_ONSNATCH = False
@@ -508,6 +524,7 @@ ANIME_TREAT_AS_HDTV = False
 GUI_NAME = ''
 DEFAULT_HOME = None
 FANART_LIMIT = None
+FANART_REFRESH = None
 FANART_PANEL = None
 FANART_RATINGS = {}
 HOME_LAYOUT = None
@@ -559,6 +576,7 @@ BACKUP_DB_PATH = ''  # type: AnyStr
 BACKUP_DB_ONEDAY = False  # type: bool
 BACKUP_DB_MAX_COUNT = 14  # type: int
 BACKUP_DB_DEFAULT_COUNT = 14  # type: int
+BACKUP_DB_SNATCH = True  # type: bool
 
 UPDATES_TODO = {}
 
@@ -640,7 +658,7 @@ def init_stage_1(console_logging):
     # Misc
     global showList, showDict, switched_shows, provider_list, newznab_providers, torrent_rss_providers, \
         WEB_HOST, WEB_ROOT, ACTUAL_CACHE_DIR, CACHE_DIR, ZONEINFO_DIR, ADD_SHOWS_WO_DIR, ADD_SHOWS_METALANG, \
-        CREATE_MISSING_SHOW_DIRS, SHOW_DIRS_WITH_DOTS, \
+        CREATE_MISSING_SHOW_DIRS, SHOW_DIRS_WITH_DOTS, SHOW_FOLDER_RENAME_AUTO, \
         RECENTSEARCH_STARTUP, NAMING_FORCE_FOLDERS, SOCKET_TIMEOUT, DEBUG, TVINFO_DEFAULT, \
         CONFIG_FILE, CONFIG_VERSION, CONFIG_OLD, CONFIG_LOADED, \
         REMOVE_FILENAME_CHARS, IMPORT_DEFAULT_CHECKED_SHOWS, WANTEDLIST_CACHE, MODULE_UPDATE_STRING, EXT_UPDATES, \
@@ -668,7 +686,7 @@ def init_stage_1(console_logging):
         UPDATE_NOTIFY, UPDATE_AUTO, UPDATE_INTERVAL, NOTIFY_ON_UPDATE,\
         UPDATE_PACKAGES_NOTIFY, UPDATE_PACKAGES_AUTO, UPDATE_PACKAGES_MENU, UPDATE_PACKAGES_INTERVAL
     # Gen Config/Interface
-    global THEME_NAME, DEFAULT_HOME, FANART_LIMIT, SHOWLIST_TAGVIEW, SHOW_TAGS, \
+    global THEME_NAME, DEFAULT_HOME, FANART_LIMIT, FANART_REFRESH, SHOWLIST_TAGVIEW, SHOW_TAGS, \
         HOME_SEARCH_FOCUS, USE_IMDB_INFO, IMDB_ACCOUNTS, DISPLAY_FREESPACE, SORT_ARTICLE, FUZZY_DATING, TRIM_ZERO, \
         DATE_PRESET, TIME_PRESET, TIME_PRESET_W_SECONDS, TIMEZONE_DISPLAY, \
         WEB_USERNAME, WEB_PASSWORD, CALENDAR_UNPROTECTED, USE_API, API_KEYS, WEB_PORT, WEB_LOG, \
@@ -679,7 +697,8 @@ def init_stage_1(console_logging):
         ENCRYPTION_VERSION, PROXY_SETTING, PROXY_INDEXERS, FILE_LOGGING_PRESET
     # Search Settings/Episode
     global DOWNLOAD_PROPERS, PROPERS_WEBDL_ONEGRP, WEBDL_TYPES, RECENTSEARCH_INTERVAL, \
-        BACKLOG_LIMITED_PERIOD, BACKLOG_NOFULL, BACKLOG_PERIOD, USENET_RETENTION, IGNORE_WORDS, REQUIRE_WORDS, \
+        BACKLOG_LIMITED_PERIOD, BACKLOG_NOFULL, BACKLOG_PERIOD, SNATCH_CACHE_DAYS, SNATCH_CACHE_SINCE, \
+        USENET_RETENTION, IGNORE_WORDS, REQUIRE_WORDS, \
         IGNORE_WORDS, IGNORE_WORDS_REGEX, REQUIRE_WORDS, REQUIRE_WORDS_REGEX, \
         ALLOW_HIGH_PRIORITY, SEARCH_UNAIRED, UNAIRED_RECENT_SEARCH_ONLY, FLARESOLVERR_HOST, DNS_RESOLVER, \
         PROVIDER_TUNNEL, PROVIDER_TUNNEL_USE, PROVIDER_TUNNEL_EXCLUDE, PROVIDER_TUNNEL_NOTICE_CLOSED
@@ -751,12 +770,14 @@ def init_stage_1(console_logging):
         DISCORD_AS_AUTHED, DISCORD_USERNAME, DISCORD_ICON_URL, DISCORD_AS_TTS, DISCORD_ACCESS_TOKEN,\
         USE_TELEGRAM, TELEGRAM_NOTIFY_ONSNATCH, TELEGRAM_NOTIFY_ONDOWNLOAD, TELEGRAM_NOTIFY_ONSUBTITLEDOWNLOAD, \
         TELEGRAM_SEND_IMAGE, TELEGRAM_QUIET, TELEGRAM_ACCESS_TOKEN, TELEGRAM_CHATID, \
+        USE_NTFY, NTFY_NOTIFY_ONSNATCH, NTFY_NOTIFY_ONDOWNLOAD, NTFY_NOTIFY_ONSUBTITLEDOWNLOAD, \
+        NTFY_TOPIC_URL, NTFY_ACCESS_TOKEN, NTFY_SEND_IMAGE, \
         USE_EMAIL, EMAIL_NOTIFY_ONSNATCH, EMAIL_NOTIFY_ONDOWNLOAD, EMAIL_NOTIFY_ONSUBTITLEDOWNLOAD, EMAIL_FROM, \
         EMAIL_HOST, EMAIL_PORT, EMAIL_TLS, EMAIL_USER, EMAIL_PASSWORD, EMAIL_LIST, EMAIL_OLD_SUBJECTS
     # Anime Settings
     global ANIME_TREAT_AS_HDTV, USE_ANIDB, ANIDB_USERNAME, ANIDB_PASSWORD, ANIDB_USE_MYLIST
     # db backup settings
-    global BACKUP_DB_PATH, BACKUP_DB_ONEDAY, BACKUP_DB_MAX_COUNT, BACKUP_DB_DEFAULT_COUNT
+    global BACKUP_DB_PATH, BACKUP_DB_ONEDAY, BACKUP_DB_MAX_COUNT, BACKUP_DB_DEFAULT_COUNT, BACKUP_DB_SNATCH
     # pip update states
     global UPDATES_TODO
 
@@ -801,9 +822,13 @@ def init_stage_1(console_logging):
     STATES_DATA_FILE = os.path.join(DATA_DIR, 'states-data.json')
 
     THEME_NAME = check_setting_str(CFG, 'GUI', 'theme_name', 'dark')
+    # the theme was named dark-low-glare while it was tried out
+    if 'dark-low-glare' == THEME_NAME:
+        THEME_NAME = 'dark-noglare'
     GUI_NAME = check_setting_str(CFG, 'GUI', 'gui_name', 'slick')
     DEFAULT_HOME = check_setting_str(CFG, 'GUI', 'default_home', 'episodes')
     FANART_LIMIT = check_setting_int(CFG, 'GUI', 'fanart_limit', 3)
+    FANART_REFRESH = check_setting_int(CFG, 'GUI', 'fanart_refresh', 7)
     FANART_PANEL = check_setting_str(CFG, 'GUI', 'fanart_panel', 'highlight2')
     FANART_RATINGS = sg_helpers.ast_eval(check_setting_str(CFG, 'GUI', 'fanart_ratings', None), {})
     USE_IMDB_INFO = bool(check_setting_int(CFG, 'GUI', 'use_imdb_info', 1))
@@ -969,7 +994,7 @@ def init_stage_1(console_logging):
     BACKLOG_NOFULL = bool(check_setting_int(CFG, 'General', 'backlog_nofull', 0))
     SKIP_REMOVED_FILES = check_setting_int(CFG, 'General', 'skip_removed_files', 0)
 
-    USENET_RETENTION = check_setting_int(CFG, 'General', 'usenet_retention', 500)
+    USENET_RETENTION = check_setting_int(CFG, 'General', 'usenet_retention', 5000)
 
     MEDIAPROCESS_INTERVAL = check_setting_int(CFG, 'General', 'mediaprocess_interval', DEFAULT_MEDIAPROCESS_INTERVAL)
     if MEDIAPROCESS_INTERVAL < MIN_MEDIAPROCESS_INTERVAL:
@@ -984,6 +1009,8 @@ def init_stage_1(console_logging):
                                        check_setting_int(CFG, 'General', 'backlog_interval', DEFAULT_BACKLOG_PERIOD))
     BACKLOG_PERIOD = minimax(BACKLOG_PERIOD, DEFAULT_BACKLOG_PERIOD, MIN_BACKLOG_PERIOD, MAX_BACKLOG_PERIOD)
     BACKLOG_LIMITED_PERIOD = check_setting_int(CFG, 'General', 'backlog_limited_period', 7)
+    SNATCH_CACHE_DAYS = minimax(check_setting_int(CFG, 'General', 'snatch_cache_days', 7), 7, 0, MAX_SNATCH_CACHE_DAYS)
+    SNATCH_CACHE_SINCE = max(0, check_setting_int(CFG, 'General', 'snatch_cache_since', 0))
 
     SEARCH_UNAIRED = bool(check_setting_int(CFG, 'General', 'search_unaired', 0))
     UNAIRED_RECENT_SEARCH_ONLY = bool(check_setting_int(CFG, 'General', 'unaired_recent_search_only', 1))
@@ -1020,6 +1047,7 @@ def init_stage_1(console_logging):
     NFO_RENAME = bool(check_setting_int(CFG, 'General', 'nfo_rename', 1))
     CREATE_MISSING_SHOW_DIRS = bool(check_setting_int(CFG, 'General', 'create_missing_show_dirs', 0))
     SHOW_DIRS_WITH_DOTS = bool(check_setting_int(CFG, 'General', 'show_dirs_with_dots', 0))
+    SHOW_FOLDER_RENAME_AUTO = bool(check_setting_int(CFG, 'General', 'show_folder_rename_auto', 0))
     ADD_SHOWS_WO_DIR = bool(check_setting_int(CFG, 'General', 'add_shows_wo_dir', 0))
     ADD_SHOWS_METALANG = check_setting_str(CFG, 'General', 'add_shows_metalang', 'en')
     REMOVE_FILENAME_CHARS = check_setting_str(CFG, 'General', 'remove_filename_chars', '')
@@ -1231,6 +1259,14 @@ def init_stage_1(console_logging):
     TELEGRAM_ACCESS_TOKEN = check_setting_str(CFG, 'Telegram', 'telegram_access_token', '')
     TELEGRAM_CHATID = check_setting_str(CFG, 'Telegram', 'telegram_chatid', '')
 
+    USE_NTFY = bool(check_setting_int(CFG, 'Ntfy', 'use_ntfy', 0))
+    NTFY_NOTIFY_ONSNATCH = bool(check_setting_int(CFG, 'Ntfy', 'ntfy_notify_onsnatch', 0))
+    NTFY_NOTIFY_ONDOWNLOAD = bool(check_setting_int(CFG, 'Ntfy', 'ntfy_notify_ondownload', 0))
+    NTFY_NOTIFY_ONSUBTITLEDOWNLOAD = bool(check_setting_int(CFG, 'Ntfy', 'ntfy_notify_onsubtitledownload', 0))
+    NTFY_TOPIC_URL = check_setting_str(CFG, 'Ntfy', 'ntfy_topic_url', '')
+    NTFY_ACCESS_TOKEN = check_setting_str(CFG, 'Ntfy', 'ntfy_access_token', '')
+    NTFY_SEND_IMAGE = bool(check_setting_int(CFG, 'Ntfy', 'ntfy_send_image', 0))
+
     USE_EMAIL = bool(check_setting_int(CFG, 'Email', 'use_email', 0))
     EMAIL_OLD_SUBJECTS = bool(check_setting_int(CFG, 'Email', 'email_old_subjects',
                                                 None is not EMAIL_HOST and any(EMAIL_HOST)))
@@ -1338,6 +1374,8 @@ def init_stage_1(console_logging):
     BACKUP_DB_ONEDAY = bool(check_setting_int(CFG, 'Backup', 'backup_db_oneday', 0))
     BACKUP_DB_MAX_COUNT = minimax(check_setting_int(CFG, 'Backup', 'backup_db_max_count', BACKUP_DB_DEFAULT_COUNT),
                                   BACKUP_DB_DEFAULT_COUNT, 0, 90)
+    # snatch.db can be left out of the nightly backup, it refills from the provider feeds
+    BACKUP_DB_SNATCH = bool(check_setting_int(CFG, 'Backup', 'backup_db_snatch', 1))
 
     UPDATES_TODO = sg_helpers.ast_eval(check_setting_str(CFG, 'Updates', 'updates_todo', None), {})
 
@@ -1419,7 +1457,8 @@ def init_stage_1(console_logging):
             ('api_key', ''), ('digest', ''), ('username', ''),
             ('scene_only', False), ('scene_or_contain', ''), ('scene_loose', False), ('scene_loose_active', False),
             ('scene_rej_nuked', False), ('scene_nuked_active', False),
-            ('search_mode', 'eponly'), ('search_fallback', False), ('server_type', NewznabConstants.SERVER_DEFAULT)
+            ('search_mode', 'eponly'), ('search_fallback', False), ('server_type', NewznabConstants.SERVER_DEFAULT),
+            ('hydra_skip_indexers', ''), ('hydra_indexer_hosts', '')
         ]:
             if hasattr(nzb_prov, attr):
                 attr_check = f'{prov_id}_{attr.strip("_")}'
@@ -1535,6 +1574,17 @@ def init_stage_2():
     with db.DBConnection('failed.db') as sg_db:
         db.upgrade_database(sg_db, failed_db.InitialSchema)
 
+    # initialize the snatch cache database, and move into it the releases an older version kept in cache.db
+    with db.DBConnection('snatch.db') as sg_db:
+        db.upgrade_database(sg_db, snatch_db.InitialSchema)
+        snatch_db.update_layout(sg_db)
+    from .tvcache import form_links, import_provider_cache, install_git_handover, note_snatch_cache_since
+    import_provider_cache()
+    form_links()
+    note_snatch_cache_since()
+    # a git checkout or merge to an older version outside SickGear still gets the kept releases
+    install_git_handover()
+
     # fix up any db problems
     with db.DBConnection() as sg_db:
         db.sanity_check_db(sg_db, mainDB.MainSanityCheck)
@@ -1560,7 +1610,9 @@ def init_stage_2():
     # queues must be first
     show_queue_scheduler = scheduler.Scheduler(
         show_queue.ShowQueue(),
-        cycle_time=datetime.timedelta(seconds=3),
+        # a cycle starts at most one show task, a refresh that skips an unchanged folder takes under a second, at 3 s
+        # the daily update of a few hundred shows waited on the cycle, not on the work
+        cycle_time=datetime.timedelta(seconds=1),
         thread_name='SHOWQUEUE')
 
     search_queue_scheduler = scheduler.Scheduler(
@@ -1797,7 +1849,7 @@ def halt():
                     provider_ping_thread_pool[p].join(10)
                     # a join that timed out returns with no error, so ask the thread
                     logger.log(f'Thread {provider_ping_thread_pool[p].name} '
-                               + ('has exit', 'did not exit in 10 seconds')[provider_ping_thread_pool[p].is_alive()])
+                               + ('has exited', 'did not exit in 10 seconds')[provider_ping_thread_pool[p].is_alive()])
                 except RuntimeError:
                     logger.log(f'Fail, thread {provider_ping_thread_pool[p].name} did not exit')
                     pass
@@ -1816,7 +1868,7 @@ def halt():
                     # the keep alive thread was never started
                     pass
                 logger.log(f'Thread {ADBA_CONNECTION.name} '
-                           + ('has exit', 'did not exit in 10 seconds')[ADBA_CONNECTION.is_alive()])
+                           + ('has exited', 'did not exit in 10 seconds')[ADBA_CONNECTION.is_alive()])
 
             for thread in enabled_schedulers():  # type: scheduler.Scheduler
                 try:
@@ -1829,15 +1881,30 @@ def halt():
                 except Exception as e:
                     logger.log(f'Thread {thread.name} stop failed with: {e}')
 
+            # each thread at debug, one line for all, a thread that did not exit is a warning that names it
+            started_stop, stopped, stuck = time.time(), 0, []
             for thread in enabled_schedulers():  # type: threading.Thread
                 try:
                     thread.join(10)
-                    logger.log(f'Thread {thread.name} ' + ('has exit', 'did not exit in 10 seconds')[thread.is_alive()])
+                    logger.debug(f'Thread {thread.name} '
+                                 + ('has exited', 'did not exit in 10 seconds')[thread.is_alive()])
+                    if thread.is_alive():
+                        stuck += [thread.name]
+                    else:
+                        stopped += 1
                 except RuntimeError:
                     # this just means it's the current thread, can be ignored
-                    logger.log(f'Thread {thread.name} is exiting')
+                    logger.debug(f'Thread {thread.name} is exiting')
+                    stopped += 1
                 except (BaseException, Exception) as e:
                     logger.log(f'Thread {thread.name} exception {e}')
+            total = stopped + len(stuck)
+            secs = int(time.time() - started_stop) or 1
+            if stuck:
+                logger.warning(f'Stopped {stopped} of {total} threads, {", ".join(stuck)} did not exit in 10 seconds')
+            else:
+                logger.log(f'Stopped {total} thread{sg_helpers.maybe_plural(total)}'
+                           f' in {secs} second{sg_helpers.maybe_plural(secs)}')
 
             try:
                 config_events.join(10)
@@ -1853,14 +1920,14 @@ def save_all():
         global showList
 
         # write all shows
-        logger.log('Saving all shows to the database')
+        logger.debug('Saving all shows to the database')
         saved = sum(bool(show_obj.save_to_db()) for show_obj in showList)  # type: int
         # one line, not a line for each show with no change, which hid the lines before a restart
         logger.log(f'Saved {saved} of {len(showList)} show{sg_helpers.maybe_plural(len(showList))} to the database,'
                    f' the others have no change')
 
     # save config
-    logger.log('Saving config file to disk')
+    logger.debug('Saving config file to disk')
     _save_config(force=True)
 
 
@@ -1938,6 +2005,8 @@ def _save_config(force=False, **kwargs):
     new_config['General']['recentsearch_interval'] = int(RECENTSEARCH_INTERVAL)
     new_config['General']['backlog_period'] = int(BACKLOG_PERIOD)
     new_config['General']['backlog_limited_period'] = int(BACKLOG_LIMITED_PERIOD)
+    new_config['General']['snatch_cache_days'] = int(SNATCH_CACHE_DAYS)
+    new_config['General']['snatch_cache_since'] = int(SNATCH_CACHE_SINCE)
     new_config['General']['download_propers'] = int(DOWNLOAD_PROPERS)
     new_config['General']['propers_webdl_onegrp'] = int(PROPERS_WEBDL_ONEGRP)
     new_config['General']['allow_high_priority'] = int(ALLOW_HIGH_PRIORITY)
@@ -2032,6 +2101,7 @@ def _save_config(force=False, **kwargs):
     new_config['General']['airdate_episodes'] = int(AIRDATE_EPISODES)
     new_config['General']['create_missing_show_dirs'] = int(CREATE_MISSING_SHOW_DIRS)
     new_config['General']['show_dirs_with_dots'] = int(SHOW_DIRS_WITH_DOTS)
+    new_config['General']['show_folder_rename_auto'] = int(SHOW_FOLDER_RENAME_AUTO)
     new_config['General']['add_shows_wo_dir'] = int(ADD_SHOWS_WO_DIR)
     new_config['General']['add_shows_metalang'] = ADD_SHOWS_METALANG
     new_config['General']['remove_filename_chars'] = REMOVE_FILENAME_CHARS
@@ -2052,6 +2122,7 @@ def _save_config(force=False, **kwargs):
         new_config['Backup']['backup_db_path'] = BACKUP_DB_PATH
     new_config['Backup']['backup_db_oneday'] = int(BACKUP_DB_ONEDAY)
     new_config['Backup']['backup_db_max_count'] = BACKUP_DB_MAX_COUNT
+    new_config['Backup']['backup_db_snatch'] = int(BACKUP_DB_SNATCH)
 
     default_not_zero = ('enable_recentsearch', 'enable_backlog', 'enable_scheduled_backlog', 'use_after_get_data')
     for src in filter(lambda px: GenericProvider.TORRENT == px.providerType, providers.sorted_sources()):
@@ -2114,9 +2185,9 @@ def _save_config(force=False, **kwargs):
             if (value and (attr not in default_not_zero)) or (not value and (attr in default_not_zero)):
                 new_config[src_id_uc][f'{src_id}_{attr}'] = value
 
-        attr = 'scene_or_contain'
-        if getattr(src, attr, None):
-            new_config[src_id_uc][f'{src_id}_{attr}'] = getattr(src, attr, '')
+        for attr in ('scene_or_contain', 'hydra_skip_indexers', 'hydra_indexer_hosts'):
+            if getattr(src, attr, None):
+                new_config[src_id_uc][f'{src_id}_{attr}'] = getattr(src, attr, '')
 
         if not new_config[src_id_uc]:
             del new_config[src_id_uc]
@@ -2294,6 +2365,12 @@ def _save_config(force=False, **kwargs):
             ('access_token', TELEGRAM_ACCESS_TOKEN),
             ('chatid', TELEGRAM_CHATID),
         ]),
+        ('Ntfy', [
+            ('use_%s', int(USE_NTFY)),
+            ('topic_url', NTFY_TOPIC_URL),
+            ('access_token', NTFY_ACCESS_TOKEN),
+            ('send_image', int(NTFY_SEND_IMAGE)),
+        ]),
         ('Email', [
             ('use_%s', int(USE_EMAIL)),
             ('old_subjects', int(EMAIL_OLD_SUBJECTS)),
@@ -2335,6 +2412,7 @@ def _save_config(force=False, **kwargs):
         ('Slack', SLACK_NOTIFY_ONSNATCH, SLACK_NOTIFY_ONDOWNLOAD, SLACK_NOTIFY_ONSUBTITLEDOWNLOAD),
         ('Discord', DISCORD_NOTIFY_ONSNATCH, DISCORD_NOTIFY_ONDOWNLOAD, DISCORD_NOTIFY_ONSUBTITLEDOWNLOAD),
         ('Telegram', TELEGRAM_NOTIFY_ONSNATCH, TELEGRAM_NOTIFY_ONDOWNLOAD, TELEGRAM_NOTIFY_ONSUBTITLEDOWNLOAD),
+        ('Ntfy', NTFY_NOTIFY_ONSNATCH, NTFY_NOTIFY_ONDOWNLOAD, NTFY_NOTIFY_ONSUBTITLEDOWNLOAD),
         ('Email', EMAIL_NOTIFY_ONSNATCH, EMAIL_NOTIFY_ONDOWNLOAD, EMAIL_NOTIFY_ONSUBTITLEDOWNLOAD),
     ]:
         if any([onsnatch, ondownload, onsubtitledownload]):
@@ -2362,6 +2440,7 @@ def _save_config(force=False, **kwargs):
     new_config['GUI']['theme_name'] = THEME_NAME
     new_config['GUI']['default_home'] = DEFAULT_HOME
     new_config['GUI']['fanart_limit'] = FANART_LIMIT
+    new_config['GUI']['fanart_refresh'] = FANART_REFRESH
     new_config['GUI']['fanart_panel'] = FANART_PANEL
     new_config['GUI']['fanart_ratings'] = '%s' % (FANART_RATINGS or {})
     new_config['GUI']['use_imdb_info'] = int(USE_IMDB_INFO)

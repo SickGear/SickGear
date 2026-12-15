@@ -64,6 +64,7 @@ import requests
 
 from ..apprise_attachment import AppriseAttachment
 from ..common import NotifyFormat, NotifyImageSize, NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..utils.parse import parse_bool, validate_regex
 from ..utils.templates import TemplateType, apply_template
@@ -245,7 +246,7 @@ class NotifyWorkflows(NotifyBase):
         if not self.workflow:
             msg = f"An invalid Workflows ID ({workflow}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         self.signature = validate_regex(
             signature, *self.template_tokens["signature"]["regex"]
@@ -253,7 +254,7 @@ class NotifyWorkflows(NotifyBase):
         if not self.signature:
             msg = f"An invalid Signature ({signature}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Place a thumbnail image inline with the message body
         self.include_image = bool(
@@ -281,7 +282,7 @@ class NotifyWorkflows(NotifyBase):
                     f" ({routing_id}) was specified."
                 )
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
 
         # Wrap Text
         self.wrap = bool(
@@ -297,7 +298,7 @@ class NotifyWorkflows(NotifyBase):
                 # add() failed (unsupported schema, unparseable URL, etc.)
                 msg = "The Workflows template specified could not be loaded."
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
             # Enforce maximum file size
             self.template[0].max_file_size = self.max_workflows_template_size
 
@@ -325,7 +326,7 @@ class NotifyWorkflows(NotifyBase):
                 f"({tokens}) are not identified as a dictionary."
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # else:  NoneType - this is okay
         return
@@ -473,14 +474,20 @@ class NotifyWorkflows(NotifyBase):
         }
 
         try:
-            with open(template.path) as fp:
-                content = json.loads(apply_template(fp.read(), **safe_tokens))
+            with open(template.path, encoding=self.asset.encoding) as fp:
+                # Drop a byte order mark that some Windows editors add.
+                content = json.loads(
+                    apply_template(
+                        fp.read().removeprefix("\ufeff"), **safe_tokens
+                    )
+                )
 
-        except OSError:
+        except (OSError, LookupError, UnicodeDecodeError) as e:
             self.logger.error(
                 "Workflow template"
                 f" {template.url(privacy=True)} could not be read."
             )
+            self.logger.debug("Template Exception: %s", str(e))
             return False
 
         except JSONDecodeError as e:
@@ -806,11 +813,22 @@ class NotifyWorkflows(NotifyBase):
             or
             https://HOST:443/powerautomate/automations/direct/workflows
             /WORKFLOWID/triggers/manual/paths/invoke
+
+        HOST must be a Microsoft Logic Apps or Power Platform host.  The
+        ending is left loose because every Microsoft cloud (public, US
+        Government and China) uses its own:
+            https://learn.microsoft.com/power-automate/ip-address-configuration
         """
 
         # Match our workflows webhook URL and re-assemble
         result = re.match(
-            r"^https?://(?P<host>[A-Z0-9_.-]+)"
+            r"^https?://(?P<host>[A-Z0-9_.-]+\.(?:"
+            # Logic Apps, for example logic.azure.com or logic.azure.us
+            r"logic\.azure\.[A-Z]{2,12}"
+            # Power Platform, for example api.powerplatform.com or
+            # api.high.powerplatform.microsoft.us
+            r"|(?:power|apps)platform(?:\.[A-Z0-9-]{2,24}){1,3}"
+            r"))"
             r"(?P<port>:[1-9][0-9]{0,5})?"
             # The new URL structure includes /powerautomate/automations/direct
             # and may include a CU routing ID before /workflows

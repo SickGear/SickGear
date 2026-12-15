@@ -8,13 +8,12 @@
 ##
 #set global $title = 'Config - Notifications'
 #set global $header = 'Notifications'
-#set global $sbPath = '../..'
 #set global $topmenu = 'config'
 ##
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
 
-<script src="$sbRoot/js/configNotifications.js?v=$sbPID"></script>
-<script src="$sbRoot/js/config.js?v=$sbPID"></script>
+<script src="$sg_root/js/configNotifications.js?v=$sg_pid"></script>
+<script src="$sg_root/js/config.js?v=$sg_pid"></script>
 
 #if $varExists('header')
 	<h1 class="header">$header</h1>
@@ -22,10 +21,10 @@
 	<h1 class="title">$title</h1>
 #end if
 
-<img src="$sbRoot/images/loading16#echo ('', '-dark')['dark' == $sickgear.THEME_NAME]#.gif" height="16" width="16" style="display:none">
+<img src="$sg_root/images/loading16#echo ('', '-dark')[($sickgear.THEME_NAME or '').startswith('dark')]#.gif" height="16" width="16" style="display:none">
 <div id="config">
 	<div id="config-content">
-		<form id="configForm" action="$sbRoot/config/notifications/save-notifications" method="post">
+		<form id="configForm" action="$sg_root/config/notifications/save-notifications" method="post">
 			$xsrf_form_html
 
 			<div id="config-components">
@@ -43,22 +42,22 @@
 				<div class="component-group bubblelist">
 					<div class="type bgcol">
 						<span class="list"><div class="item text">Bubble links:</div>
-							<div class="item"><a href="#emby" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/emby.png">Emby</a></div>
-							<div class="item"><a href="#kodi" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/kodi.png">Kodi</a></div>
-							<div class="item"><a href="#plex" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/plex.png">Plex</a></div>
-							<div class="item"><a href="#nmj" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/nmj.png">NMJ</a></div>
-							<div class="item"><a href="#nmjv2" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/nmj.png">NMJv2</a></div>
-							<div class="item"><a href="#synoindexer" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/synoindex.png">Syno Indexer</a></div>
-							<div class="item"><a href="#synonotifier" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/synologynotifier.png">Syno Notifier</a></div>
-							<div class="item"><a href="#pytivo" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/pytivo.png">pyTivo</a></div>
+							<div class="item"><a href="#emby" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/emby.png">Emby</a></div>
+							<div class="item"><a href="#kodi" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/kodi.png">Kodi</a></div>
+							<div class="item"><a href="#plex" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/plex.png">Plex</a></div>
+							<div class="item"><a href="#nmj" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/nmj.png">NMJ</a></div>
+							<div class="item"><a href="#nmjv2" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/nmj.png">NMJv2</a></div>
+							<div class="item"><a href="#synoindexer" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/synoindex.png">Syno Indexer</a></div>
+							<div class="item"><a href="#synonotifier" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/synologynotifier.png">Syno Notifier</a></div>
+							<div class="item"><a href="#pytivo" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/pytivo.png">pyTivo</a></div>
 						</span>
 					</div>
 				</div>
 
 				<div class="component-group clear-left">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/emby.png" alt="" title="Emby">
-						<h3><a name="emby" href="<%= anon_url('http://emby.media/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">Emby</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/emby.png" alt="" title="Emby">
+						<h3><a class="ext-open" name="emby" href="<%= anon_url('http://emby.media/') %>" rel="noreferrer">Emby</a></h3>
 						<p>Have a central media database with strong user management, e.g. for improved Kodi profile(s). Gain deep viewing and granular control on any device, e.g. replace Plex entirely, Emby + Kodi > Plex.</p>
 						<p>Works with Emby 3.5 or later and Jellyfin 10.8 or later.</p>
 					</div>
@@ -141,8 +140,8 @@
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/kodi.png" alt="" title="Kodi">
-						<h3><a name="kodi" href="<%= anon_url('http://kodi.tv/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">Kodi</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/kodi.png" alt="" title="Kodi">
+						<h3><a class="ext-open" name="kodi" href="<%= anon_url('http://kodi.tv/') %>" rel="noreferrer">Kodi</a></h3>
 						<p>Kodi is a media player and entertainment hub.</p>
 					</div>
 					<fieldset class="component-group-list">
@@ -270,8 +269,8 @@
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/plex.png" alt="" title="Plex Media Server">
-						<h3><a name="plex" href="<%= anon_url('http://www.plexapp.com/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">Plex Media Server</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/plex.png" alt="" title="Plex Media Server">
+						<h3><a class="ext-open" name="plex" href="<%= anon_url('http://www.plexapp.com/') %>" rel="noreferrer">Plex Media Server</a></h3>
 						<p>Plex organizes media, wherever stored, to be enjoyed anywhere.</p>
 #if 'XBMC' in NotifierFactory().notifiers
 						<p class="plexinfo hide"><span class="red-text">To send notifications to <span class="boldest">Plex Home Theater (PHT) clients</span>,</span> use the XBMC notifier with port <b>3005.</b></p>
@@ -422,8 +421,8 @@
 #if 'XBMC' in NotifierFactory().notifiers
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/xbmc.png" alt="" title="XBMC">
-						<h3><a name="xbmc" href="<%= anon_url('http://kodi.tv/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">XBMC</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/xbmc.png" alt="" title="XBMC">
+						<h3><a class="ext-open" name="xbmc" href="<%= anon_url('http://kodi.tv/') %>" rel="noreferrer">XBMC</a></h3>
 						<p>A media center and home entertainment system software with a 10-foot user interface designed for the living-room TV.</p>
 					</div>
 					<fieldset class="component-group-list">
@@ -540,8 +539,8 @@
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/nmj.png" alt="" title="Networked Media Jukebox">
-						<h3><a name="nmj" href="<%= anon_url('http://www.popcornhour.com/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">NMJ</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/nmj.png" alt="" title="Networked Media Jukebox">
+						<h3><a class="ext-open" name="nmj" href="<%= anon_url('http://www.popcornhour.com/') %>" rel="noreferrer">NMJ</a></h3>
 						<p>The Networked Media Jukebox, is the official media jukebox interface for the Popcorn Hour 200 series.</p>
 					</div>
 					<fieldset class="component-group-list">
@@ -603,8 +602,8 @@
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/nmj.png" alt="" title="Networked Media Jukebox v2">
-						<h3><a name="nmjv2" href="<%= anon_url('http://www.popcornhour.com/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">NMJv2</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/nmj.png" alt="" title="Networked Media Jukebox v2">
+						<h3><a class="ext-open" name="nmjv2" href="<%= anon_url('http://www.popcornhour.com/') %>" rel="noreferrer">NMJv2</a></h3>
 						<p>The Networked Media Jukebox, is the official media jukebox interface for Popcorn Hour 300/400 series.</p>
 					</div>
 					<fieldset class="component-group-list">
@@ -685,8 +684,8 @@
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/synoindex.png" alt="" title="Syno Indexer">
-						<h3><a name="synoindexer" href="<%= anon_url('http://synology.com/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">Syno Indexer</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/synoindex.png" alt="" title="Syno Indexer">
+						<h3><a class="ext-open" name="synoindexer" href="<%= anon_url('http://synology.com/') %>" rel="noreferrer">Syno Indexer</a></h3>
 						<p>The Synology DiskStation NAS.</p>
 						<p>Synology Indexer is the daemon running on the Synology NAS to build its media database.</p>
 					</div>
@@ -716,8 +715,8 @@
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/synologynotifier.png" alt="" title="Syno Notifier">
-						<h3><a name="synonotifier" href="<%= anon_url('http://synology.com/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">Syno Notifier</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/synologynotifier.png" alt="" title="Syno Notifier">
+						<h3><a class="ext-open" name="synonotifier" href="<%= anon_url('http://synology.com/') %>" rel="noreferrer">Syno Notifier</a></h3>
 						<p>The Synology DSM notification system.</p>
 					</div>
 
@@ -772,8 +771,8 @@
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/pytivo.png" alt="" title="pyTivo">
-						<h3><a name="pytivo" href="<%= anon_url('http://pytivo.sourceforge.net/wiki/index.php/PyTivo') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">pyTivo</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/pytivo.png" alt="" title="pyTivo">
+						<h3><a class="ext-open" name="pytivo" href="<%= anon_url('http://pytivo.sourceforge.net/wiki/index.php/PyTivo') %>" rel="noreferrer">pyTivo</a></h3>
 						<p>pyTivo is an HMO and GoBack server. This notifier will load the completed downloads to a Tivo.</p>
 					</div>
 					<fieldset class="component-group-list">
@@ -834,13 +833,13 @@
 					<div class="type bgcol">
 						<span class="list"><div class="item text">Bubble links:</div>
 #if 'PUSHALOT' in NotifierFactory().notifiers
-							<div class="item"><a href="#pushalot" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/pushalot.png">Pushalot</a></div>
+							<div class="item"><a href="#pushalot" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/pushalot.png">Pushalot</a></div>
 #end if
-							<div class="item"><a href="#pushbullet" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/pushbullet.png">Pushbullet</a></div>
-							<div class="item"><a href="#pushover" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/pushover.png">Pushover</a></div>
-							<div class="item"><a href="#growl" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/growl.png">Growl</a></div>
-							<div class="item"><a href="#prowl" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/prowl.png">Prowl</a></div>
-							<div class="item"><a href="#libnotify" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/libnotify.png">Libnotify</a></div>
+							<div class="item"><a href="#pushbullet" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/pushbullet.png">Pushbullet</a></div>
+							<div class="item"><a href="#pushover" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/pushover.png">Pushover</a></div>
+							<div class="item"><a href="#growl" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/growl.png">Growl</a></div>
+							<div class="item"><a href="#prowl" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/prowl.png">Prowl</a></div>
+							<div class="item"><a href="#libnotify" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/libnotify.png">Libnotify</a></div>
 						</span>
 					</div>
 				</div>
@@ -849,8 +848,8 @@
 #if 'PUSHALOT' in NotifierFactory().notifiers
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/pushalot.png" alt="" title="Pushalot">
-						<h3><a name="pushalot" href="<%= anon_url('https://pushalot.com') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">Pushalot</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/pushalot.png" alt="" title="Pushalot">
+						<h3><a class="ext-open" name="pushalot" href="<%= anon_url('https://pushalot.com') %>" rel="noreferrer">Pushalot</a></h3>
 						<p>Pushalot is a platform for receiving custom push notifications to connected devices running Windows Phone or Windows 8.</p>
 					</div>
 					<fieldset class="component-group-list">
@@ -913,8 +912,8 @@
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/pushbullet.png" alt="" title="Pushbullet">
-						<h3><a name="pushbullet" href="<%= anon_url('https://www.pushbullet.com') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">Pushbullet</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/pushbullet.png" alt="" title="Pushbullet">
+						<h3><a class="ext-open" name="pushbullet" href="<%= anon_url('https://www.pushbullet.com') %>" rel="noreferrer">Pushbullet</a></h3>
 						<p>Pushbullet sends notifications to Android, iOS, and browsers.</p>
 					</div>
 					<fieldset class="component-group-list">
@@ -961,7 +960,7 @@
 									<span class="component-title">Pushbullet access token</span>
 									<span class="component-desc">
 										<input type="text" name="pushbullet_access_token" id="pushbullet-access-token" value="<%= starify(sickgear.PUSHBULLET_ACCESS_TOKEN) %>" class="form-control input-sm input250">
-										<div class="clear-left">get token at: <a href="<%= anon_url('https://www.pushbullet.com/account') %>" rel="noreferrer" onclick="window.open('${sickgear.ANON_REDIRECT}' + this.href, '_blank'); return false;">https://www.pushbullet.com/account</a></div>
+										<div class="clear-left">get token at: <a href="<%= anon_url('https://www.pushbullet.com/account') %>" rel="noreferrer" class="ext-open">https://www.pushbullet.com/account</a></div>
 									</span>
 								</label>
 							</div>
@@ -987,8 +986,8 @@
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/pushover.png" alt="" title="Pushover">
-						<h3><a name="pushover" href="<%= anon_url('https://pushover.net/apps/clone/SickGear') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">Pushover</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/pushover.png" alt="" title="Pushover">
+						<h3><a class="ext-open" name="pushover" href="<%= anon_url('https://pushover.net/apps/clone/SickGear') %>" rel="noreferrer">Pushover</a></h3>
 						<p>Pushover sends real-time notifications to Android and iOS devices.</p>
 					</div>
 					<fieldset class="component-group-list">
@@ -1043,7 +1042,7 @@
 									<span class="component-title">Pushover API key</span>
 									<span class="component-desc">
 										<input type="text" name="pushover_apikey" id="pushover-apikey" value="<%= starify(sickgear.PUSHOVER_APIKEY) %>" class="form-control input-sm input250">
-										<div class="clear-left"><a href="<%= anon_url('https://pushover.net/apps/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;"><b>Click here</b></a> to create a Pushover API key</div>
+										<div class="clear-left"><a class="ext-open" href="<%= anon_url('https://pushover.net/apps/') %>" rel="noreferrer"><b>Click here</b></a> to create a Pushover API key</div>
 									</span>
 								</label>
 							</div>
@@ -1058,7 +1057,7 @@
 											<option value="1" #if $sickgear.PUSHOVER_PRIORITY == '1' then 'selected="selected"' else ''#>High</option>
 										</select>
 										<span>priority of Pushover messages from SickGear</span>
-										<div class="clear-left">overview: <a href="<%= anon_url('https://pushover.net/api#priority') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">https://pushover.net/api#priority</a></div>
+										<div class="clear-left">overview: <a class="ext-open" href="<%= anon_url('https://pushover.net/api#priority') %>" rel="noreferrer">https://pushover.net/api#priority</a></div>
 									</span>
 								</label>
 							</div>
@@ -1116,8 +1115,8 @@
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/growl.png" alt="" title="Growl">
-						<h3><a name="growl" href="<%= anon_url('http://growl.info/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">Growl</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/growl.png" alt="" title="Growl">
+						<h3><a class="ext-open" name="growl" href="<%= anon_url('http://growl.info/') %>" rel="noreferrer">Growl</a></h3>
 						<p>Self-hosted private device to device notifications for OS X or Windows. Use <a href="https://sourceforge.net/projects/snarlwin/files/Snarl/Current%20Release/Snarl-3.1-setup.exe/download">Snarl R3.1</a> (i.e. not R5.x) on Windows and <a href="http://www.growlforandroid.com">Growl</a> for Android.</p>
 					</div>
 					<fieldset class="component-group-list">
@@ -1181,8 +1180,8 @@
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/prowl.png" alt="Prowl" title="Prowl">
-						<h3><a name="prowl" href="<%= anon_url('http://www.prowlapp.com/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">Prowl</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/prowl.png" alt="Prowl" title="Prowl">
+						<h3><a class="ext-open" name="prowl" href="<%= anon_url('http://www.prowlapp.com/') %>" rel="noreferrer">Prowl</a></h3>
 						<p>A Growl client for iOS.</p>
 					</div>
 					<fieldset class="component-group-list">
@@ -1229,7 +1228,7 @@
 									<span class="component-title">Prowl API key:</span>
 									<span class="component-desc">
 										<input type="text" name="prowl_api" id="prowl-api" value="<%= starify(sickgear.PROWL_API) %>" class="form-control input-sm input250">
-										<div class="clear-left">get key at: <a href="<%= anon_url('https://www.prowlapp.com/api_settings.php') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">https://www.prowlapp.com/api_settings.php</a></div>
+										<div class="clear-left">get key at: <a class="ext-open" href="<%= anon_url('https://www.prowlapp.com/api_settings.php') %>" rel="noreferrer">https://www.prowlapp.com/api_settings.php</a></div>
 									</span>
 								</label>
 							</div>
@@ -1259,8 +1258,8 @@
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/libnotify.png" alt="" title="Libnotify">
-						<h3><a name="libnotify" href="<%= anon_url('http://library.gnome.org/devel/libnotify/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">Libnotify</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/libnotify.png" alt="" title="Libnotify">
+						<h3><a class="ext-open" name="libnotify" href="<%= anon_url('http://library.gnome.org/devel/libnotify/') %>" rel="noreferrer">Libnotify</a></h3>
 						<p>Standard desktop notification API for Linux/*nix systems. Requires pynotify module (Ubuntu/Debian package <a href="apt:python-notify">python-notify</a>).</p>
 					</div>
 					<fieldset class="component-group-list">
@@ -1319,18 +1318,19 @@
 				<div class="component-group bubblelist">
 					<div class="type bgcol">
 						<span class="list"><div class="item text">Bubble links:</div>
-							<div class="item"><a href="#slack" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/slack.png">Slack</a></div>
-							<div class="item"><a href="#discord" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/discord.png">Discord</a></div>
-							<div class="item"><a href="#telegram" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/telegram.png">Telegram</a></div>
-							<div class="item"><a href="#email" rel="noreferrer"><img height="16px" src="$sbRoot/images/notifiers/email.png">Email</a></div>
+							<div class="item"><a href="#slack" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/slack.png">Slack</a></div>
+							<div class="item"><a href="#discord" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/discord.png">Discord</a></div>
+							<div class="item"><a href="#telegram" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/telegram.png">Telegram</a></div>
+							<div class="item"><a href="#ntfy" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/ntfy.png">ntfy</a></div>
+							<div class="item"><a href="#email" rel="noreferrer"><img height="16px" src="$sg_root/images/notifiers/email.png">Email</a></div>
 						</span>
 					</div>
 				</div>
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/slack.png" alt="" title="Slack">
-						<h3><a name="slack" href="<%= anon_url('https://slack.com/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">Slack</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/slack.png" alt="" title="Slack">
+						<h3><a class="ext-open" name="slack" href="<%= anon_url('https://slack.com/') %>" rel="noreferrer">Slack</a></h3>
 						<p>Team, group, and direct communication.</p>
 					</div>
 					<fieldset class="component-group-list">
@@ -1416,7 +1416,7 @@
 									<span class="component-title">Slack oauth access token</span>
 									<span class="component-desc">
 										<input type="text" name="slack_access_token" id="slack-access-token" value="$sickgear.SLACK_ACCESS_TOKEN" class="form-control input-sm input350">
-										<div class="clear-left"><p>1. <a href="<%= anon_url('https://api.slack.com/apps/new') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">create a Slack app</a> name for SickGear and select a workspace<br>
+										<div class="clear-left"><p>1. <a class="ext-open" href="<%= anon_url('https://api.slack.com/apps/new') %>" rel="noreferrer">create a Slack app</a> name for SickGear and select a workspace<br>
 										2. under the 'Features' section of the left sidebar, click 'OAuth & Perms'<br>
 										3. scroll page to section 'Scopes' and open the menu 'Select Permission Scopes'<br>
 										4. in the 'Chat' menu section, select 'Send messages as <em class="grey-text">appname</em>' - (<em class="grey-text">set in step 1</em>)<br>
@@ -1436,8 +1436,8 @@
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/discord.png" alt="" title="Discord">
-						<h3><a name="discord" href="<%= anon_url('https://discord.com/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">Discord</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/discord.png" alt="" title="Discord">
+						<h3><a class="ext-open" name="discord" href="<%= anon_url('https://discord.com/') %>" rel="noreferrer">Discord</a></h3>
 						<p>Voice and text chat.</p>
 					</div>
 					<fieldset class="component-group-list">
@@ -1540,8 +1540,8 @@
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/telegram.png" alt="" title="Telegram">
-						<h3><a name="telegram" href="<%= anon_url('https://telegram.org/') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">Telegram</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/telegram.png" alt="" title="Telegram">
+						<h3><a class="ext-open" name="telegram" href="<%= anon_url('https://telegram.org/') %>" rel="noreferrer">Telegram</a></h3>
 						<p>Mobile and desktop messaging with a focus on security and speed.</p>
 					</div>
 					<fieldset class="component-group-list">
@@ -1631,8 +1631,100 @@
 
 				<div class="component-group">
 					<div class="component-group-desc">
-						<img class="notifier-icon" src="$sbRoot/images/notifiers/email.png" alt="" title="Email">
-						<h3><a name="email" href="<%= anon_url('http://en.wikipedia.org/wiki/Comparison_of_webmail_providers') %>" rel="noreferrer" onclick="window.open(this.href, '_blank'); return false;">Email</a></h3>
+						<img class="notifier-icon" src="$sg_root/images/notifiers/ntfy.png" alt="" title="ntfy">
+						<h3><a class="ext-open" name="ntfy" href="<%= anon_url('https://ntfy.sh/') %>" rel="noreferrer">ntfy</a></h3>
+						<p>Push notifications to phone and desktop from a server you run yourself.</p>
+						<p><b>Most secure:</b> reach your ntfy server over WireGuard (a VPN), so it is never open to the internet. On Android, no other service then sees a message. On iPhone, Apple sees when one arrives, but not what it says.</p>
+					</div>
+					<fieldset class="component-group-list">
+						<div class="field-pair">
+							<label for="use-ntfy">
+								<span class="component-title">Enable</span>
+								<span class="component-desc">
+									<input type="checkbox" class="enabler" name="use_ntfy" id="use-ntfy" #if $sickgear.USE_NTFY then 'checked="checked"' else ''#>
+									<p>should SickGear send ntfy notifications ?</p>
+								</span>
+							</label>
+						</div>
+
+						<div id="content_use-ntfy">
+							<div class="field-pair">
+								<label for="ntfy-notify-onsnatch">
+									<span class="component-title">Notify on snatch</span>
+									<span class="component-desc">
+										<input type="checkbox" name="ntfy_notify_onsnatch" id="ntfy-notify-onsnatch" #if $sickgear.NTFY_NOTIFY_ONSNATCH then 'checked="checked"' else ''#>
+										<p>send a notification when a download starts ?</p>
+									</span>
+								</label>
+							</div>
+							<div class="field-pair">
+								<label for="ntfy-notify-ondownload">
+									<span class="component-title">Notify on download</span>
+									<span class="component-desc">
+										<input type="checkbox" name="ntfy_notify_ondownload" id="ntfy-notify-ondownload" #if $sickgear.NTFY_NOTIFY_ONDOWNLOAD then 'checked="checked"' else ''#>
+										<p>send a notification when a download finishes ?</p>
+									</span>
+								</label>
+							</div>
+							<div class="field-pair">
+								<label for="ntfy-notify-onsubtitledownload">
+									<span class="component-title">Notify on subtitle download</span>
+									<span class="component-desc">
+										<input type="checkbox" name="ntfy_notify_onsubtitledownload" id="ntfy-notify-onsubtitledownload" #if $sickgear.NTFY_NOTIFY_ONSUBTITLEDOWNLOAD then 'checked="checked"' else ''#>
+										<p>send a notification when subtitles are downloaded ?</p>
+									</span>
+								</label>
+							</div>
+							<div class="field-pair">
+								<label for="ntfy-topic-url">
+									<span class="component-title">ntfy topic URL</span>
+									<span class="component-desc">
+										<input type="text" name="ntfy_topic_url" id="ntfy-topic-url" value="$sickgear.NTFY_TOPIC_URL" class="form-control input-sm input350">
+										<div class="clear-left"><p>the ntfy server's WireGuard address, then a topic name you pick, e.g. <span class="grey-text">http://10.8.0.1/sickgear</span><br>
+										add the port if ntfy is not on port 80, e.g. <span class="grey-text">http://10.8.0.1:8080/sickgear</span><br>
+										in the ntfy app on your phone, subscribe to topic <code>sickgear</code>, with "Use another server" set to <code>http://10.8.0.1</code></p></div>
+									</span>
+								</label>
+							</div>
+							<div class="field-pair">
+								<label for="ntfy-access-token">
+									<span class="component-title">ntfy access token</span>
+									<span class="component-desc">
+										<input type="text" name="ntfy_access_token" id="ntfy-access-token" value="$sickgear.NTFY_ACCESS_TOKEN" class="form-control input-sm input350">
+										<div class="clear-left"><p>needed when your ntfy server asks for a login. On the ntfy server run:<br>
+										<code>ntfy user add sgbot</code><br>
+										<code>ntfy access sgbot sickgear write-only</code><br>
+										<code>ntfy token add sgbot</code><br>
+										then paste the token it prints, it starts <code>tk_</code></p></div>
+									</span>
+								</label>
+							</div>
+							<div class="field-pair">
+								<label for="ntfy-send-image">
+									<span class="component-title">Send with image</span>
+									<span class="component-desc">
+										<input type="checkbox" name="ntfy_send_image" id="ntfy-send-image" #if $sickgear.NTFY_SEND_IMAGE then 'checked="checked"' else ''#>
+										<p>send the show banner with each notification, it is kept on your ntfy server and not sent anywhere else</p>
+										<div class="clear-left"><p>for images, add to the ntfy server's <code>server.yml</code>, then restart it:<br>
+										<code>base-url: "http://10.8.0.1"</code> (the topic URL without the topic)<br>
+										<code>attachment-cache-dir: "/var/cache/ntfy/attachments"</code><br>
+										without these, notifications still arrive, without the image</p></div>
+									</span>
+								</label>
+							</div>
+							<div class="test-notification" id="test-ntfy-result">Click below to test</div>
+							<input type="button" class="btn" value="Test ntfy" id="test-ntfy">
+							<input type="submit" class="btn config_submitter" value="Save Changes">
+						</div><!-- /content_use-ntfy //-->
+					</fieldset>
+					<div class="clearfix"></div><!-- the description is taller than the group when ntfy is off -->
+				</div><!-- /ntfy component-group //-->
+
+
+				<div class="component-group">
+					<div class="component-group-desc">
+						<img class="notifier-icon" src="$sg_root/images/notifiers/email.png" alt="" title="Email">
+						<h3><a class="ext-open" name="email" href="<%= anon_url('http://en.wikipedia.org/wiki/Comparison_of_webmail_providers') %>" rel="noreferrer">Email</a></h3>
 						<p>Email notification settings.</p>
 					</div>
 					<fieldset class="component-group-list">
@@ -1753,10 +1845,6 @@
 
 <div class="clearfix"></div>
 
-<script charset="utf-8">
-<!--
-	jQuery('#config-components').tabs();
-//-->
-</script>
+<script src="$sg_root/js/page_init.js?v=$sg_pid" data-tabs="#config-components"></script>
 
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_bottom.tmpl')

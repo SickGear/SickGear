@@ -48,8 +48,9 @@ from json import dumps
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
-from ..utils.parse import validate_regex
+from ..utils.parse import parse_choice, validate_regex
 from .base import NotifyBase
 
 
@@ -156,7 +157,7 @@ class NotifyMisskey(NotifyBase):
         if not self.token:
             msg = "An invalid Misskey Access Token was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         if visibility:
             # Input is a string; attempt to get the lookup from our
@@ -169,9 +170,7 @@ class NotifyMisskey(NotifyBase):
 
             # This little bit of black magic allows us to match against
             # against multiple versions of the same string ... etc
-            self.visibility = next(
-                (v for v in MISSKEY_VISIBILITIES if v.startswith(vis)), None
-            )
+            self.visibility = parse_choice(vis, MISSKEY_VISIBILITIES)
 
             if self.visibility not in MISSKEY_VISIBILITIES:
                 msg = (
@@ -179,7 +178,7 @@ class NotifyMisskey(NotifyBase):
                     " invalid."
                 )
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
         else:
             self.visibility = self.template_args["visibility"]["default"]
 

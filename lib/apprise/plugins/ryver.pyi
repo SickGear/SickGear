@@ -1,4 +1,5 @@
 from ..common import NotifyImageSize as NotifyImageSize, NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..utils.parse import parse_bool as parse_bool, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete

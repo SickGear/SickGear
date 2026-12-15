@@ -39,6 +39,7 @@ from json import loads
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..utils.parse import is_email, is_phone_no, parse_phone_no
 from .base import NotifyBase
@@ -81,7 +82,7 @@ class NotifyVoipms(NotifyBase):
         **{
             "email": {
                 "name": _("User Email"),
-                "type": "string",
+                "type": "email",
                 "required": True,
             },
             "password": {
@@ -133,14 +134,14 @@ class NotifyVoipms(NotifyBase):
         if self.password is None:
             msg = "Password has to be specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # User is the email associated with the account
         result = is_email(email)
         if not result:
             msg = f"An invalid VoIPms user email: ({email}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
         self.email = result["full_email"]
 
         # Validate our source Phone #
@@ -148,7 +149,7 @@ class NotifyVoipms(NotifyBase):
         if not result:
             msg = f"An invalid VoIPms source phone # ({source}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Source Phone # only supports +1 country code
         # Allow 7 digit phones (presume they're local with +1 country code)
@@ -161,7 +162,7 @@ class NotifyVoipms(NotifyBase):
                 f"({source}) was specified."
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Store our source phone number (without country code)
         self.source = result["area"] + result["line"]
@@ -169,25 +170,30 @@ class NotifyVoipms(NotifyBase):
         # Parse our targets
         self.targets = []
 
-        if targets:
-            for target in parse_phone_no(targets):
-                # Validate targets and drop bad ones:
-                result = is_phone_no(target)
+        # Keep refused phone numbers so url() can write them back
+        self.invalid_targets = []
 
-                # Target Phone # only supports +1 country code
-                if (
-                    result["country"]
-                    and result["country"] != self.voip_ms_country_code
-                ):
-                    self.logger.warning(
-                        f"Ignoring invalid phone # ({target}) specified.",
-                    )
-                    continue
+        for target in parse_phone_no(targets):
+            # Validate targets and drop bad ones:
+            result = is_phone_no(target)
 
-                # store valid phone number
-                self.targets.append(result["area"] + result["line"])
+            # Keep valid North American phone numbers only.
+            if not result or (
+                result["country"]
+                and result["country"] != self.voip_ms_country_code
+            ):
+                self.logger.warning(
+                    f"Ignoring invalid phone # ({target}) specified.",
+                )
+                self.invalid_targets.append(target)
+                continue
 
-        else:
+            # store valid phone number
+            self.targets.append(result["area"] + result["line"])
+
+        # Fall back to ourselves only when no phone numbers were given.
+        # If every number given was refused, there is nobody to notify
+        if not self.targets and not self.invalid_targets:
             # Send a message to ourselves
             self.targets.append(self.source)
 
@@ -227,6 +233,11 @@ class NotifyVoipms(NotifyBase):
         while len(targets):
             # Get our target to notify
             target = targets.pop(0)
+
+            # Skip a target that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(target):
+                continue
 
             # Add target Phone #
             payload["dst"] = target
@@ -316,6 +327,9 @@ class NotifyVoipms(NotifyBase):
                 has_error = True
                 continue
 
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
+
         return not has_error
 
     @property
@@ -347,10 +361,17 @@ class NotifyVoipms(NotifyBase):
             password=self.pprint(self.password, privacy, safe=""),
             from_phone=self.voip_ms_country_code
             + self.pprint(self.source, privacy, safe=""),
+            # Refused phone numbers are written back as they were given,
+            # after the valid ones, so loading this URL again still has
+            # nobody to notify
             targets="/".join(
                 [
                     self.voip_ms_country_code + NotifyVoipms.quote(x, safe="")
                     for x in self.targets
+                ]
+                + [
+                    NotifyVoipms.quote(x, safe="")
+                    for x in self.invalid_targets
                 ]
             ),
             params=NotifyVoipms.urlencode(params),

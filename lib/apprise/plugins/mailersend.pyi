@@ -1,6 +1,7 @@
 from .. import exception as exception
 from ..common import NotifyFormat as NotifyFormat, NotifyType as NotifyType
 from ..conversion import convert_between as convert_between
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..utils.parse import is_email as is_email, parse_list as parse_list, validate_regex as validate_regex
 from ..utils.sanitize import sanitize_payload as sanitize_payload
 from .base import NotifyBase as NotifyBase
@@ -26,6 +27,7 @@ class NotifyMailerSend(NotifyBase):
     from_email: Incomplete
     reply_to: Incomplete
     targets: Incomplete
+    invalid_targets: Incomplete
     cc: Incomplete
     bcc: Incomplete
     def __init__(self, apikey, from_email, targets=None, reply_to=None, cc=None, bcc=None, **kwargs) -> None:
@@ -43,7 +45,7 @@ class NotifyMailerSend(NotifyBase):
     def __len__(self) -> int:
         """Returns the number of targets associated with this
         notification."""
-    def send(self, body, title: str = '', notify_type=..., attach=None, **kwargs):
+    def send(self, body, title: str = '', notify_type=..., attach=None, body_format=None, **kwargs):
         """Perform MailerSend Notification."""
     @staticmethod
     def parse_url(url):

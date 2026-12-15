@@ -1,4 +1,5 @@
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import is_phone_no as is_phone_no, parse_phone_no as parse_phone_no
 from .base import NotifyBase as NotifyBase
@@ -20,6 +21,7 @@ class Notify46Elks(NotifyBase):
     template_args: Incomplete
     source: str | None
     targets: Incomplete
+    invalid_targets: Incomplete
     def __init__(self, targets: Iterable[str] | None = None, source: str | None = None, **kwargs: Any) -> None:
         """
         Initialise 46elks notifier.

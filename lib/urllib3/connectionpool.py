@@ -205,22 +205,25 @@ def idle_conn_watch_task(
                     if idle_delay < 1.0:
                         continue
 
-                    conn.peek_and_react()
+                    try:
+                        conn.peek_and_react()
 
-                    if (
-                        keepalive_delay is not None
-                        and keepalive_idle_window is not None
-                    ):
-                        connected_at = conn.connected_at
+                        if (
+                            keepalive_delay is not None
+                            and keepalive_idle_window is not None
+                        ):
+                            connected_at = conn.connected_at
 
-                        if connected_at is not None:
-                            since_connection_delay = now - connected_at
+                            if connected_at is not None:
+                                since_connection_delay = now - connected_at
 
-                            if since_connection_delay <= keepalive_delay:
-                                if idle_delay >= keepalive_idle_window:
-                                    pool.num_pings += 1
-                                    conn.ping()
-                                    conn.peek_and_react(expect_frame=True)
+                                if since_connection_delay <= keepalive_delay:
+                                    if idle_delay >= keepalive_idle_window:
+                                        pool.num_pings += 1
+                                        conn.ping()
+                                        conn.peek_and_react(expect_frame=True)
+                    except OSError:  # The socket died under us: drop it, keep watching.
+                        conn.close()
             except AttributeError:
                 return
             finally:
@@ -682,10 +685,13 @@ class HTTPConnectionPool(ConnectionPool, RequestMethods):
                                     if sock_cursor is not None:
                                         sock_cursor.shutdown(0)
                                         sock_cursor.close()
-                                    elif associated_conn.sock:
-                                        associated_conn.sock.shutdown(0)
-                                        associated_conn.sock.close()
-                                        associated_conn.sock = None
+                                    else:
+                                        # the connecting thread can clear it meanwhile.
+                                        sock = associated_conn.sock
+                                        if sock:
+                                            sock.shutdown(0)
+                                            sock.close()
+                                            associated_conn.sock = None
                                 except OSError:
                                     pass
                                 associated_conn.close()
@@ -2490,10 +2496,13 @@ class HTTPSConnectionPool(HTTPConnectionPool):
                                         sock_cursor.shutdown(0)
                                         sock_cursor.close()
                                     # dangling UDP conn (they usually stuck later in the process)
-                                    elif associated_conn.sock:
-                                        associated_conn.sock.shutdown(0)
-                                        associated_conn.sock.close()
-                                        associated_conn.sock = None  # ensure it's not used to send close frames
+                                    else:
+                                        # the connecting thread can clear it meanwhile.
+                                        sock = associated_conn.sock
+                                        if sock:
+                                            sock.shutdown(0)
+                                            sock.close()
+                                            associated_conn.sock = None  # ensure it's not used to send close frames
                                 except OSError:
                                     pass  # ignore any error
                                 associated_conn.close()

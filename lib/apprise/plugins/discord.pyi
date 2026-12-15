@@ -1,6 +1,8 @@
 from ..apprise_attachment import AppriseAttachment as AppriseAttachment
 from ..attachment.base import AttachBase as AttachBase
 from ..common import NotifyFormat as NotifyFormat, NotifyImageSize as NotifyImageSize, NotifyType as NotifyType
+from ..conversion import commonmark_sections as commonmark_sections
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..utils.parse import parse_bool as parse_bool, parse_list as parse_list, validate_regex as validate_regex
 from ..utils.templates import TemplateType as TemplateType, apply_template as apply_template
 from .base import NotifyBase as NotifyBase
@@ -8,6 +10,7 @@ from _typeshed import Incomplete
 from typing import Any
 
 USER_ROLE_DETECTION_RE: Incomplete
+DISCORD_EMOJI_ESCAPE_RE: Incomplete
 
 class NotifyDiscord(NotifyBase):
     """A wrapper to Discord Notifications."""
@@ -16,6 +19,7 @@ class NotifyDiscord(NotifyBase):
     secure_protocol: str
     setup_url: str
     notify_url: str
+    notify_format: Incomplete
     attachment_support: bool
     image_size: Incomplete
     request_rate_per_sec: int
@@ -23,6 +27,8 @@ class NotifyDiscord(NotifyBase):
     body_maxlen: int
     overflow_amalgamate_title: bool
     discord_max_fields: int
+    discord_field_name_maxlen: int
+    discord_field_value_maxlen: int
     max_discord_template_size: int
     discord_max_attachments: int
     discord_max_attach_bytes: Incomplete
@@ -53,7 +59,12 @@ class NotifyDiscord(NotifyBase):
     def gen_payload(self, body, title: str = '', notify_type=..., **kwargs):
         """Return a validated Discord webhook payload from template,
         or False on failure."""
-    def send(self, body: str, title: str = '', notify_type: NotifyType = ..., attach: list[AttachBase] | None = None, **kwargs: Any) -> bool:
+    def dialect_convert(self, body: str, body_format: NotifyFormat | None = None, *args: Any, **kwargs: Any) -> str:
+        """Escape each ``:name:`` so Discord shows it as text.
+
+        This only happens when emoji support is turned off.
+        """
+    def send(self, body: str, title: str = '', notify_type: NotifyType = ..., attach: list[AttachBase] | None = None, body_format: NotifyFormat | None = None, **kwargs: Any) -> bool:
         """Perform Discord Notification."""
     def _send(self, payload: dict[str, Any], attach: list[AttachBase] | None = None, params: dict[str, str] | None = None, rate_limit: int = 1, **kwargs: Any) -> bool:
         """Wrapper to the requests (post) object."""
@@ -85,7 +96,7 @@ class NotifyDiscord(NotifyBase):
           - allow_mentions
           - content (starting with "👉 " and containing mention tokens)
         '''
-    @staticmethod
-    def extract_markdown_sections(markdown: str) -> tuple[str, list[dict[str, str]]]:
+    @classmethod
+    def extract_markdown_sections(cls, markdown: str) -> tuple[str, list[dict[str, str]]]:
         """Extract headers and their corresponding sections into embed
         fields."""

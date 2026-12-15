@@ -20,22 +20,25 @@ from wsproto.events import (
     Request,
     TextMessage,
 )
-from wsproto.extensions import PerMessageDeflate
 from wsproto.utilities import ProtocolError as WebSocketProtocolError
+from wsproto.utilities import RemoteProtocolError
 
 from ....backend import HttpVersion
 from ....exceptions import ProtocolError, ReadTimeoutError
 from ...ssa import AsyncSocket
 from ....util.traffic_police import UnavailableTraffic
 from .protocol import AsyncExtensionFromHTTP
+from ..ws import _BoundedDeflate
 
 
 class AsyncWebSocketExtensionFromHTTP(AsyncExtensionFromHTTP):
     def __init__(self) -> None:
         super().__init__()
         self._protocol: WSConnection | Connection = WSConnection(ConnectionType.CLIENT)
+        self._deflate = _BoundedDeflate()
         self._request_headers: dict[str, str] | None = None
         self._remote_shutdown: bool = False
+        self._close_code: int = 1000
         self._read_closed = False
         self._read_lock: asyncio.Lock | None = None
         self._ready_socket: AsyncSocket | None = None
@@ -100,9 +103,7 @@ class AsyncWebSocketExtensionFromHTTP(AsyncExtensionFromHTTP):
 
         try:
             raw_data_to_socket = self._protocol.send(
-                Request(
-                    host="example.com", target="/", extensions=(PerMessageDeflate(),)
-                )
+                Request(host="example.com", target="/", extensions=(self._deflate,))
             )
         except (
             WebSocketProtocolError
@@ -129,6 +130,7 @@ class AsyncWebSocketExtensionFromHTTP(AsyncExtensionFromHTTP):
     async def close(self) -> None:
         """End the WebSocket and release its transport ownership."""
         self._read_closed = True
+        self._deflate.pending_text.clear()
         response, police = self._response, self._police_officer
         if self._dsa is not None and police is not None:
             try:
@@ -138,7 +140,9 @@ class AsyncWebSocketExtensionFromHTTP(AsyncExtensionFromHTTP):
                         return
                     if not self._remote_shutdown:
                         try:
-                            data_to_send = self._protocol.send(CloseConnection(0))
+                            data_to_send = self._protocol.send(
+                                CloseConnection(self._close_code)
+                            )
                             await dsa.sendall(data_to_send)
                         except (WebSocketProtocolError, OSError, AssertionError):
                             pass
@@ -178,7 +182,7 @@ class AsyncWebSocketExtensionFromHTTP(AsyncExtensionFromHTTP):
             if self._read_closed:
                 return None
             text_buf: list[str] = []
-            bytes_buf: list[bytes] = []
+            bytes_buf: list[bytes | bytearray] = []
             before_pick = None
             self._read_deadline = None
             self._ready_socket = None
@@ -204,14 +208,16 @@ class AsyncWebSocketExtensionFromHTTP(AsyncExtensionFromHTTP):
                     try:
                         for event in self._protocol.events():
                             if isinstance(event, TextMessage):
+                                self._deflate.check_size(event)
                                 if event.message_finished and not text_buf:
                                     return event.data
                                 text_buf.append(event.data)
                                 if event.message_finished:
                                     return "".join(text_buf)
                             elif isinstance(event, BytesMessage):
+                                self._deflate.check_size(event)
                                 if event.message_finished and not bytes_buf:
-                                    return event.data
+                                    return bytes(event.data)
                                 bytes_buf.append(event.data)
                                 if event.message_finished:
                                     return b"".join(bytes_buf)
@@ -269,14 +275,16 @@ class AsyncWebSocketExtensionFromHTTP(AsyncExtensionFromHTTP):
                         try:
                             for event in self._protocol.events():
                                 if isinstance(event, TextMessage):
+                                    self._deflate.check_size(event)
                                     if event.message_finished and not text_buf:
                                         return event.data
                                     text_buf.append(event.data)
                                     if event.message_finished:
                                         return "".join(text_buf)
                                 elif isinstance(event, BytesMessage):
+                                    self._deflate.check_size(event)
                                     if event.message_finished and not bytes_buf:
-                                        return event.data
+                                        return bytes(event.data)
                                     bytes_buf.append(event.data)
                                     if event.message_finished:
                                         return b"".join(bytes_buf)
@@ -305,6 +313,11 @@ class AsyncWebSocketExtensionFromHTTP(AsyncExtensionFromHTTP):
                 if yield_to_writer:
                     await asyncio.sleep(0)
                 before_pick = self._before_read_pick
+        except RemoteProtocolError as e:
+            if isinstance(e.event_hint, CloseConnection):
+                self._close_code = e.event_hint.code
+            await self.close()
+            raise ProtocolError(str(e)) from None
         except (SocketTimeout, TimeoutError) as e:
             # Queue and socket timeouts are distinct before Python 3.10.
             pool = self._response._pool if self._response is not None else None

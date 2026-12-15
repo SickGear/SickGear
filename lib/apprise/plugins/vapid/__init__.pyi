@@ -30,7 +30,8 @@ class NotifyVapid(NotifyBase):
     title_maxlen: int
     storage_mode: Incomplete
     vapid_jwt_expiration_sec: int
-    vapid_subscription_file: str
+    vapid_retired_key: str
+    vapid_retired_expiry_sec: Incomplete
     image_size: Incomplete
     templates: Incomplete
     template_tokens: Incomplete
@@ -40,12 +41,12 @@ class NotifyVapid(NotifyBase):
     targets: Incomplete
     _invalid_targets: Incomplete
     subscriptions: Incomplete
-    subscriptions_loaded: bool
     private_key_loaded: bool
     ttl: Incomplete
     include_image: Incomplete
     subscriber: Incomplete
     mode: Incomplete
+    subfile_specified: Incomplete
     pem: Incomplete
     def __init__(self, subscriber, mode=None, targets=None, keyfile=None, subfile=None, include_image=None, ttl=None, **kwargs) -> None:
         """Initialize Vapid Messaging."""
@@ -66,9 +67,12 @@ class NotifyVapid(NotifyBase):
     def parse_url(url):
         """Parses the URL and returns enough arguments that can allow us to re-
         instantiate this object."""
-    @property
-    def jwt_token(self):
-        """Returns our VAPID Token based on class details."""
+    def _jwt_token(self, audience: str) -> str:
+        """Returns a VAPID token for the endpoint origin provided.
+
+        This internal helper requires an audience because each token is valid
+        only for the endpoint origin it names.
+        """
     @property
     def public_key(self):
         """Returns our public key representation."""

@@ -90,8 +90,10 @@ class RedactingFilter(logging.Filter):
             auths = []
         # retry soon while nothing is loaded yet, otherwise rely on reset() plus a 60s safety net
         cls._expires = time.time() + (5, 60)[bool(auths)]
+        # a value under 8 characters, e.g. a site user id 827, is masked where it stands alone, not in a hash or number
         cls._rxc = auths and re.compile('(?i)%s' % '|'.join(
-            [re.escape(_a) for _a in sorted(auths, key=len, reverse=True)])) or None
+            [(r'(?<![a-z0-9])%s(?![a-z0-9])', '%s')[7 < len(_a)] % re.escape(_a)
+             for _a in sorted(auths, key=len, reverse=True)])) or None
 
     @classmethod
     def _mask(cls, text):
@@ -139,7 +141,7 @@ class SBRotatingLogHandler(object):
         self.console_logging = False  # type: bool
         self.log_lock = threading.Lock()
         self.log_types = ['sickgear', 'tornado.application', 'tornado.general', 'subliminal', 'adba', 'encodingKludge',
-                          'tvdb.api', 'TVInfo', 'tvdb_v4.api']
+                          'tvdb.api', 'TVInfo', 'tvdb_v4.api', 'imdb.api']
         self.external_loggers = ['sg.helper', 'api_trakt', 'api_trakt.api', 'cfscrape']
         self.log_types_null = ['tornado.access']
 
@@ -411,10 +413,12 @@ class TimedCompressedRotatingFileHandler(TimedRotatingFileHandler):
 
         self.logger_instance.init_logging()
 
+        # append, the new file handler of init_logging writes to the same file, and a line it wrote in the rollover is
+        # overwritten from the start of the file by the record that started the rollover
         if self.encoding:
-            self.stream = open(self.baseFilename, 'w', encoding=self.encoding, newline='')
+            self.stream = open(self.baseFilename, 'a', encoding=self.encoding, newline='')
         else:
-            self.stream = open(self.baseFilename, 'w')
+            self.stream = open(self.baseFilename, 'a')
 
         zip_name = f'{dfn.rpartition(".")[0]}.zip'
         self.delete_logfile(zip_name)
@@ -424,13 +428,15 @@ class TimedCompressedRotatingFileHandler(TimedRotatingFileHandler):
         self.delete_logfile(dfn)
 
         if 0 < self.backupCount:
-            # find the oldest log file and delete it
+            # delete the oldest log files over backup_count
             # phase out files named sickgear.log in favour of sickgear.logs over backup_count days
-            all_names = glob.glob(f'{file_name}_*') \
-                        + glob.glob(os.path.join(os.path.dirname(file_name), 'sickbeard_*'))
-            if len(all_names) > self.backupCount:
-                all_names.sort()
-                self.delete_logfile(all_names[0])
+            # only files, a folder of the same name is the user's, and cannot be removed as a file
+            all_names = [_n for _n in glob.glob(f'{file_name}_*')
+                         + glob.glob(os.path.join(os.path.dirname(file_name), 'sickbeard_*')) if os.path.isfile(_n)]
+            for _n in sorted(all_names)[:-self.backupCount]:
+                # a file that stays waits up to 45 s, so stop there, the next rollover tries again
+                if not self.delete_logfile(_n):
+                    break
 
         self.rolloverAt = self.rolloverAt + self.interval
 
@@ -440,6 +446,8 @@ class TimedCompressedRotatingFileHandler(TimedRotatingFileHandler):
 
         :param filepath: file path
         :type filepath: AnyStr
+        :return: True if the file is gone
+        :rtype: bool
         """
         if os.path.exists(filepath):
             if sickgear.TRASH_ROTATE_LOGS:
@@ -449,6 +457,7 @@ class TimedCompressedRotatingFileHandler(TimedRotatingFileHandler):
                     pass
             else:
                 remove_file_perm(filepath)
+        return not os.path.exists(filepath)
 
 
 sb_log_instance = SBRotatingLogHandler('sickgear.log')

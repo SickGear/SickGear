@@ -1,3 +1,5 @@
+from ...common import JSON_COMPACT_SEPARATORS as JSON_COMPACT_SEPARATORS
+from ...exception import AppriseInvalidData as AppriseInvalidData
 from _typeshed import Incomplete
 
 MATRIX_E2EE_SUPPORT: bool
@@ -9,6 +11,11 @@ def _b64enc(data):
     """Matrix-style unpadded base64 of *data* as ASCII."""
 def _b64dec(s):
     """Decode a base64 string; tolerates missing padding and URL-safe chars."""
+def _b64_unpadded_len(byte_count):
+    """Return the unpadded base64 length without encoding the data.
+
+    This mirrors ``_b64enc`` after its trailing padding is removed.
+    """
 def _hmac_sha256(key, data):
     """32-byte HMAC-SHA-256 of *data* keyed by *key*."""
 def _hkdf_sha256(ikm, length, salt, info):
@@ -17,10 +24,19 @@ def _aes_cbc_encrypt(key, iv, plaintext):
     """AES-256-CBC-encrypt *plaintext* with PKCS#7 padding."""
 def _varint(n):
     """Encode *n* as a protobuf-style base-128 varint."""
+def _varint_len(n):
+    """Return ``len(_varint(n))`` without building the varint itself."""
 def _pb_bytes(field_num, data):
     """Protobuf wire-type 2 (length-delimited bytes) field."""
 def _pb_varint_field(field_num, value):
     """Protobuf wire-type 0 (varint) field."""
+def predict_megolm_ciphertext_len(plaintext_len, counter: int = 0):
+    """Predict MegOLM's base64 ciphertext length without encrypting.
+
+    The calculation mirrors the padding, protobuf framing, authentication,
+    and signature added by ``MatrixMegOlmSession.encrypt()``. It uses
+    arithmetic only, keeping memory use constant for large candidates.
+    """
 def _canonical_json(obj):
     """UTF-8 canonical JSON (sorted keys, no spaces) for signing."""
 def _verify_ed25519(public_key_b64, message_bytes, signature_b64):
@@ -71,10 +87,55 @@ def encrypt_attachment(data):
             "v": "v2",
             "key": { "kty": "oct", "alg": "A256CTR", "k": "<key>",
                      "key_ops": ["encrypt", "decrypt"], "ext": true },
-            "iv": "<base64url-nopad 16-byte IV>",
+            "iv": "<unpadded base64 16-byte IV>",
             "hashes": { "sha256": "<base64 SHA-256 of ciphertext>" }
         }
     '''
+
+class MatrixSASVerification:
+    """Verify another session for the same user with Matrix SAS.
+
+    The exchange reuses Apprise's existing encrypted device identity.
+    """
+    MAX_MAC_KEYS: int
+    MAX_FIELD_LEN: int
+    METHOD: str
+    KEY_AGREEMENT: str
+    HASH: str
+    MAC: str
+    SAS_METHODS: Incomplete
+    own_user_id: Incomplete
+    own_device_id: Incomplete
+    peer_user_id: Incomplete
+    peer_device_id: Incomplete
+    start_content: Incomplete
+    transaction_id: Incomplete
+    sas_methods: Incomplete
+    _private_key: Incomplete
+    public_key: Incomplete
+    _shared_secret: Incomplete
+    _peer_public_key: Incomplete
+    state: str
+    def __init__(self, own_user_id, own_device_id, peer_user_id, peer_device_id, start_content) -> None:
+        """Create a responder for a validation start event."""
+    def accept_content(self):
+        """Build ``m.key.verification.accept`` content."""
+    def receive_key(self, peer_public_key) -> None:
+        """Accept the initiator's ephemeral key and establish the SAS."""
+    def key_content(self):
+        """Build our ``m.key.verification.key`` content."""
+    def decimal_sas(self):
+        """Derive the decimal Short Authentication String.
+
+        Both devices derive three numbers from the shared secret. Comparing
+        those numbers outside Matrix detects an intercepted exchange.
+        """
+    def _calculate_mac(self, value, key_id, sender_user_id, sender_device_id, receiver_user_id, receiver_device_id):
+        """Calculate an ``hkdf-hmac-sha256.v2`` SAS MAC."""
+    def mac_content(self, own_signing_key):
+        """Build the MAC proving possession of Apprise's device key."""
+    def verify_peer_mac(self, content, peer_keys):
+        """Validate the initiator's MACs against the queried keys."""
 
 class MatrixOlmAccount:
     '''Device-level Curve25519 + Ed25519 key pair.
@@ -89,9 +150,8 @@ class MatrixOlmAccount:
     _sk: Incomplete
     _ik_pub: Incomplete
     _sk_pub: Incomplete
-    _otks: Incomplete
     _fallback_otk: Incomplete
-    def __init__(self, ik_priv_b64=None, sk_priv_b64=None, otks=None, fallback_otk=None) -> None:
+    def __init__(self, ik_priv_b64=None, sk_priv_b64=None, fallback_otk=None) -> None:
         """Initialise from saved keys or generate a fresh key pair.
 
         Parameters are the base64-encoded raw 32-byte private key bytes
@@ -120,19 +180,8 @@ class MatrixOlmAccount:
         """
     def _signed_curve25519_key(self, user_id, device_id, key_b64):
         """Wrap a Curve25519 key in a signed KeyObject."""
-    def _ensure_otks(self, count: int = 10) -> None:
-        """Ensure at least *count* signed_curve25519 one-time keys exist."""
-    def one_time_keys_payload(self, user_id, device_id, count: int = 10):
-        """Build signed ``one_time_keys`` for ``POST /keys/upload``."""
     def fallback_keys_payload(self, user_id, device_id):
         """Build signed ``fallback_keys`` for ``POST /keys/upload``."""
-    def mark_keys_as_published(self) -> None:
-        """Mark the current OTK batch as published.
-
-        This mirrors stable python-olm's ``Account.mark_keys_as_published()``:
-        the uploaded one-time keys are no longer treated as the next
-        unpublished batch, so a subsequent upload can generate a fresh set.
-        """
     def create_outbound_session(self, their_identity_key_b64, their_one_time_key_b64):
         '''Create an outbound Olm session to a remote device.
 

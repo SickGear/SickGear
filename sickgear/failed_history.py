@@ -241,7 +241,7 @@ def has_failed(release=None, size=None, provider='%', puid=None, client=None, cl
                              [client, client_uid]))
 
     elif release and size:
-        # a release recorded with no size is matched by its name
+        # a release recorded with no size, as a torrent before its size was kept, is matched by its name
         return any(db_select('SELECT * FROM failed t WHERE t.release=? AND (t.size=? OR t.size IS NULL OR t.size < 1)'
                              ' AND t.provider LIKE ? LIMIT 1', [prepare_failed_name(release), size, provider]))
 

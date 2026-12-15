@@ -1,12 +1,15 @@
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..utils.parse import parse_list as parse_list, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
+from typing import Any
 
 class PagerTreeAction:
     CREATE: str
     ACKNOWLEDGE: str
     RESOLVE: str
+    MAP: str
 
 class PagerTreeUrgency:
     SILENT: str
@@ -38,9 +41,9 @@ class NotifyPagerTree(NotifyBase):
     action: Incomplete
     urgency: Incomplete
     __tags: Incomplete
-    def __init__(self, integration, action=None, thirdparty=None, urgency=None, tags=None, headers=None, payload_extras=None, meta_extras=None, **kwargs) -> None:
+    def __init__(self, integration: str, action: str | None = None, thirdparty: str | None = None, urgency: str | None = None, tags: str | None = None, headers: dict[str, str] | None = None, payload_extras: dict[str, str] | None = None, meta_extras: dict[str, str] | None = None, **kwargs: Any) -> None:
         """Initialize PagerTree Object."""
-    def send(self, body, title: str = '', notify_type=..., **kwargs):
+    def send(self, body: str, title: str = '', notify_type: NotifyType = ..., **kwargs: Any) -> bool:
         """Perform PagerTree Notification."""
     @property
     def url_identifier(self):
@@ -49,9 +52,9 @@ class NotifyPagerTree(NotifyBase):
 
         Targets or end points should never be identified here.
         """
-    def url(self, privacy: bool = False, *args, **kwargs):
+    def url(self, privacy: bool = False, *args: Any, **kwargs: Any) -> str:
         """Returns the URL built dynamically based on specified arguments."""
     @staticmethod
-    def parse_url(url):
+    def parse_url(url: str) -> dict[str, Any] | None:
         """Parses the URL and returns enough arguments that can allow us to re-
         instantiate this object."""

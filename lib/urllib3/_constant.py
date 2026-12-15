@@ -276,6 +276,9 @@ DECODE_GROWTH_FACTOR: int = 128
 # ``DECODE_GROWTH_FACTOR`` still yields a sensible minimum decoded chunk.
 DECODE_MIN_RAW_REFERENCE: int = 1024
 
+# Incoming WebSocket message size in bytes across all fragments after decompression.
+WEBSOCKET_MAX_MESSAGE_SIZE: int = 32 * 1024 * 1024
+
 HTTP1_ONLY_HEADERS = frozenset(
     {
         b"transfer-encoding",

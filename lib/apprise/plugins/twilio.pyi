@@ -1,8 +1,10 @@
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
-from ..utils.parse import is_phone_no as is_phone_no, parse_phone_no as parse_phone_no, validate_regex as validate_regex
+from ..utils.parse import is_phone_no as is_phone_no, parse_choice as parse_choice, parse_phone_no as parse_phone_no, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
+from typing import Any
 
 MODE_DETECT_RE: Incomplete
 
@@ -30,7 +32,6 @@ class NotifyTwilio(NotifyBase):
     notify_call_url: str
     body_sms_maxlen: int
     body_call_maxlen: int
-    title_maxlen: int
     templates: Incomplete
     template_tokens: Incomplete
     template_args: Incomplete
@@ -43,8 +44,11 @@ class NotifyTwilio(NotifyBase):
     targets: Incomplete
     def __init__(self, account_sid, auth_token, source, targets=None, apikey=None, method=None, **kwargs) -> None:
         """Initialize Twilio Object."""
-    def send(self, body, title: str = '', notify_type=..., **kwargs):
+    def send(self, body: str, title: str = '', notify_type: NotifyType = ..., **kwargs: Any) -> bool:
         """Perform Twilio Notification."""
+    @property
+    def title_maxlen(self) -> int:
+        """Maximum title length: 0 for SMS, 250 for phone calls."""
     @property
     def body_maxlen(self):
         """The maximum allowable characters allowed in the body per message.

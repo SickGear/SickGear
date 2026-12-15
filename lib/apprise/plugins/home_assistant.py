@@ -36,8 +36,8 @@ from uuid import uuid4
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
-from ..url import PrivacyMode
 from ..utils.parse import (
     URL_PATH_SAFE_CHARS,
     is_domain_service_target,
@@ -213,7 +213,7 @@ class NotifyHomeAssistant(NotifyBase):
                 f"({accesstoken}) was specified."
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # An Optional Notification Identifier
         self.nid = None
@@ -225,7 +225,7 @@ class NotifyHomeAssistant(NotifyBase):
                     f"({nid}) was specified."
                 )
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
 
         # Prepare Batch Mode Flag
         self.batch = (
@@ -280,9 +280,9 @@ class NotifyHomeAssistant(NotifyBase):
             "Authorization": f"Bearer {self.accesstoken}",
         }
 
-        auth = None
-        if self.user:
-            auth = (self.user, self.password)
+        # Basic Auth support handling for request
+        # A password on its own is not sent so the access token above stays
+        auth = self.request_auth if self.user else None
 
         # Set our schema
         schema = "https" if self.secure else "http"
@@ -312,6 +312,11 @@ class NotifyHomeAssistant(NotifyBase):
         batch_size = 1 if not self.batch else self.default_batch_size
 
         for target in self.targets:
+            # Skip a target that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(target):
+                continue
+
             # Use a unique ID so we don't over-write the last message we
             # posted. Otherwise use the notification id specified
             if has_targets:
@@ -330,6 +335,12 @@ class NotifyHomeAssistant(NotifyBase):
                 if target[2]:
                     _payload = payload.copy()
                     for index in range(0, len(target[2]), batch_size):
+                        # Each batch is its own delivery, so a retry only
+                        # repeats the batches that did not make it.
+                        batch_key = ("batch", target, index)
+                        if self.is_delivered(batch_key):
+                            continue
+
                         _payload["targets"] = target[2][
                             index : index + batch_size
                         ]
@@ -338,6 +349,10 @@ class NotifyHomeAssistant(NotifyBase):
                         ):
                             return False
 
+                        self.mark_delivered(batch_key)
+
+                    # Delivered; a retry can safely skip this target.
+                    self.mark_delivered(target)
                     continue
 
             if not self._ha_post(
@@ -348,6 +363,9 @@ class NotifyHomeAssistant(NotifyBase):
                 persistent=not has_targets,
             ):
                 return False
+
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
 
         return True
 
@@ -453,18 +471,7 @@ class NotifyHomeAssistant(NotifyBase):
         params.update(self.url_parameters(privacy=privacy, *args, **kwargs))
 
         # Determine Authentication
-        auth = ""
-        if self.user and self.password:
-            auth = "{user}:{password}@".format(
-                user=NotifyHomeAssistant.quote(self.user, safe=""),
-                password=self.pprint(
-                    self.password, privacy, mode=PrivacyMode.Secret, safe=""
-                ),
-            )
-        elif self.user:
-            auth = "{user}@".format(
-                user=NotifyHomeAssistant.quote(self.user, safe=""),
-            )
+        auth = self.url_auth(privacy)
 
         default_port = 443 if self.secure else self.default_insecure_port
 

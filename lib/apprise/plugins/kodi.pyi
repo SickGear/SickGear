@@ -1,5 +1,4 @@
 from ..common import NotifyImageSize as NotifyImageSize, NotifyType as NotifyType
-from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import parse_bool as parse_bool
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete

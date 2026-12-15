@@ -5,7 +5,7 @@ import sys
 import time
 import typing
 from datetime import datetime, timezone
-from functools import lru_cache
+from functools import lru_cache, partial
 
 from ..contrib.anytls import ssl, Certificate
 
@@ -14,7 +14,6 @@ from .._constant import (
     DEFAULT_BLOCKSIZE,
     DEFAULT_KEEPALIVE_DELAY,
     UDP_DEFAULT_BLOCKSIZE,
-    UDP_MAX_RECV_BURST,
     responses,
     HTTP1_ONLY_HEADERS,
     DEFAULT_BACKGROUND_WATCH_WINDOW,
@@ -34,16 +33,19 @@ from ..contrib.hface.events import (
     DataReceived,
     EarlyHeadersReceived,
     Event,
+    GoawayReceived,
     HandshakeCompleted,
     HeadersReceived,
     StreamResetReceived,
     StreamStopSendingReceived,
 )
+from ..contrib.bulkio import TLS_SOCKET_TYPE, met_ahead, recv_tls
 from ..contrib.ssa._gro import (
+    DatagramReadAhead,
     GenericSegmentOffloadUnsupported,
     _sock_has_gro,
     _sock_has_gso,
-    sync_recv_gro,
+    sync_recv_dgram,
     sync_send_dgram,
     sync_sendmsg_gso,
 )
@@ -173,6 +175,7 @@ class HfaceBackend(BaseBackend):
         self._max_tolerable_delay_for_upgrade: float | None = None
 
         # GRO/GSO flags — set properly in _post_conn() for DGRAM sockets
+        self._dgram_read_ahead: DatagramReadAhead | None = None
         self._dgram_gro_enabled: bool = False
         self._dgram_gso_enabled: bool = False
 
@@ -574,9 +577,11 @@ class HfaceBackend(BaseBackend):
         self.conn_info.http_version = self._svn
 
         if self.sock.type == SOCK_DGRAM:
+            self._dgram_read_ahead = DatagramReadAhead(self.sock)
             self._dgram_gro_enabled = _sock_has_gro(self.sock)
             self._dgram_gso_enabled = _sock_has_gso(self.sock)
         else:
+            self._dgram_read_ahead = None
             self._dgram_gro_enabled = False
             self._dgram_gso_enabled = False
 
@@ -911,7 +916,13 @@ class HfaceBackend(BaseBackend):
                     )
                     pending_sock = pending_sock.socket
                 pending = getattr(pending_sock, "pending", None)
-                if not buffered and not (pending is not None and pending()):
+                if (
+                    not buffered
+                    and not self._dgram_read_ahead
+                    and not (pending is not None and pending())
+                    # a read ahead may have taken the end of the stream already.
+                    and not met_ahead(self.sock)
+                ):
                     if not wait_for_read(self.sock, timeout=0):
                         return False
         except (OSError, ValueError):
@@ -925,28 +936,19 @@ class HfaceBackend(BaseBackend):
 
         try:
             try:
-                if self._dgram_gro_enabled:
-                    peek_data = sync_recv_gro(self.sock, self.blocksize)
+                if self._svn is HttpVersion.h3:
+                    peek_data = sync_recv_dgram(
+                        self.sock,
+                        self.blocksize,
+                        gro=self._dgram_gro_enabled,
+                        burst=True,
+                        read_ahead=self._dgram_read_ahead,
+                    )
+                elif self.sock.__class__ is TLS_SOCKET_TYPE:
+                    # also reports what a previous read ahead may have met.
+                    peek_data = recv_tls(self.sock, self.blocksize)  # type: ignore[arg-type]
                 else:
                     peek_data = self.sock.recv(self.blocksize)
-                if self._svn is HttpVersion.h3 and peek_data:
-                    datagrams = (
-                        peek_data if isinstance(peek_data, list) else [peek_data]
-                    )
-                    while len(datagrams) < UDP_MAX_RECV_BURST and wait_for_read(
-                        self.sock, timeout=0
-                    ):
-                        pending = (
-                            sync_recv_gro(self.sock, self.blocksize)
-                            if self._dgram_gro_enabled
-                            else self.sock.recv(self.blocksize)
-                        )
-                        if isinstance(pending, list):
-                            datagrams.extend(pending)
-                        else:
-                            datagrams.append(pending)
-                    if len(datagrams) > 1:
-                        peek_data = datagrams
             except (SocketTimeout, BlockingIOError):
                 return False
             except OSError:
@@ -997,6 +999,7 @@ class HfaceBackend(BaseBackend):
         respect_end_stream_signal: bool = True,
         maximal_data_in_read: int | None = None,
         data_in_len_from: typing.Callable[[Event], int] | None = None,
+        yield_to_other: bool = False,
         stream_id: int | None = None,
     ) -> list[Event]:
         """This method simplify socket exchange in/out based on what the protocol state machine orders.
@@ -1009,9 +1012,10 @@ class HfaceBackend(BaseBackend):
         gro_enabled = self._dgram_gro_enabled
         blocksize = self.blocksize
         is_quic = self._svn is HttpVersion.h3
+        # we hold the connection: nobody else reads, writes or retimes that socket.
+        is_tls = sock.__class__ is TLS_SOCKET_TYPE
 
         _has_next_timer = hasattr(protocol, "next_timer")
-        _proto_exc = protocol.exceptions()
 
         def send_pending() -> None:
             nonlocal gso_enabled
@@ -1064,38 +1068,45 @@ class HfaceBackend(BaseBackend):
         while True:
             reach_socket: bool = False
             if not protocol.has_pending_event(stream_id=stream_id):
+                if (
+                    yield_to_other
+                    and protocol.has_pending_event(ignore_connection_events=True)
+                    # Empty DATA frames can precede the wait. Keep trailers until FIN.
+                    and not any(isinstance(e, HeadersReceived) for e in events)
+                ):
+                    if reshelve_events:
+                        protocol.reshelve(*reshelve_events)
+                    return []
                 if not receive_first:
                     send_pending()
 
                 next_timer = protocol.next_timer() if _has_next_timer else None  # type: ignore[union-attr]
-                sub = SubTimeout(sock, next_timer, send_pending)
+                sub = (
+                    SubTimeout(sock, next_timer, send_pending)
+                    if next_timer is not None or is_quic
+                    else None
+                )
                 try:
-                    with sub:
-                        if gro_enabled:
-                            data_in = sync_recv_gro(sock, blocksize)
+                    if sub is None:
+                        if is_tls:
+                            # a TLS socket yields a single record per read otherwise.
+                            data_in = recv_tls(sock, blocksize)  # type: ignore[arg-type]
                         else:
                             data_in = sock.recv(blocksize)
-                        if is_quic and data_in:
-                            datagrams = (
-                                data_in if isinstance(data_in, list) else [data_in]
-                            )
-                            # drain pending datagrams.
-                            # avoid invoke QUIC state machine eagerly
-                            # on each datagram received. too much effort.
-                            while len(datagrams) < UDP_MAX_RECV_BURST and wait_for_read(
-                                sock, timeout=0
-                            ):
-                                pending = (
-                                    sync_recv_gro(sock, blocksize)
-                                    if gro_enabled
-                                    else sock.recv(blocksize)
+                    else:
+                        with sub:
+                            if is_quic:
+                                data_in = sync_recv_dgram(
+                                    sock,
+                                    blocksize,
+                                    gro=gro_enabled,
+                                    burst=True,
+                                    read_ahead=self._dgram_read_ahead,
                                 )
-                                if isinstance(pending, list):
-                                    datagrams.extend(pending)
-                                else:
-                                    datagrams.append(pending)
-                            if len(datagrams) > 1:
-                                data_in = datagrams
+                                if not data_in:  # An empty UDP datagram is not EOF.
+                                    continue
+                            else:
+                                data_in = sock.recv(blocksize)
                 except (
                     ConnectionAbortedError,
                     ConnectionResetError,
@@ -1124,7 +1135,7 @@ class HfaceBackend(BaseBackend):
                         raise ConnectionResetError() from e
                     raise
 
-                if sub.timer_fired:
+                if sub is not None and sub.timer_fired:
                     continue
 
                 reach_socket = True
@@ -1140,7 +1151,7 @@ class HfaceBackend(BaseBackend):
                     ):
                         try:
                             protocol.eof_received()
-                        except _proto_exc as e:  # Defensive:
+                        except protocol.exceptions() as e:  # Defensive:
                             # overly protective, we hide exception that are behind urllib3.
                             # should not happen, but one truly never known.
                             raise ProtocolError(e) from e  # Defensive:
@@ -1150,7 +1161,7 @@ class HfaceBackend(BaseBackend):
                     if isinstance(data_in, list):
                         try:
                             protocol.many_bytes_received(data_in)  # type: ignore[union-attr]
-                        except _proto_exc as e:
+                        except protocol.exceptions() as e:
                             if hasattr(e, "expected_length") and hasattr(
                                 e, "actual_length"
                             ):
@@ -1162,7 +1173,7 @@ class HfaceBackend(BaseBackend):
                     else:
                         try:
                             protocol.bytes_received(data_in)
-                        except _proto_exc as e:
+                        except protocol.exceptions() as e:
                             # h2 has a dedicated exception for IncompleteRead (InvalidBodyLengthError)
                             # we convert the exception to our "IncompleteRead" instead.
                             if hasattr(e, "expected_length") and hasattr(
@@ -1176,7 +1187,13 @@ class HfaceBackend(BaseBackend):
                 if receive_first:
                     send_pending()
 
-            for event in protocol.events(stream_id=stream_id):  # type: Event
+            # what protocol.events() does, without a generator per round.
+            while True:
+                event = protocol.next_event(stream_id)
+
+                if event is None:
+                    break
+
                 if isinstance(event, StreamStopSendingReceived):
                     continue  # Only the upload ended; keep waiting for the response.
                 stream_related_event: bool = hasattr(event, "stream_id")
@@ -1296,7 +1313,8 @@ class HfaceBackend(BaseBackend):
                                 data_in_len += data_in_len_from(event)
                             except AttributeError:
                                 pass
-                    else:
+                    # The protocol already recorded the handshake or graceful shutdown.
+                    elif not isinstance(event, (HandshakeCompleted, GoawayReceived)):
                         reshelve_events.append(event)
 
                 # Finish inspecting queued events before accepting the handshake.
@@ -1641,8 +1659,13 @@ class HfaceBackend(BaseBackend):
             next_timer = self._protocol.next_timer() if _has_next_timer else None  # type: ignore[union-attr]
             sub = SubTimeout(self.sock, next_timer, send_pending)
             with sub:
-                if self._dgram_gro_enabled:
-                    data_in = sync_recv_gro(self.sock, self.blocksize)
+                if self._svn is HttpVersion.h3:
+                    data_in = sync_recv_dgram(
+                        self.sock,
+                        self.blocksize,
+                        gro=self._dgram_gro_enabled,
+                        read_ahead=self._dgram_read_ahead,
+                    )
                 else:
                     data_in = self.sock.recv(self.blocksize)
 
@@ -1712,6 +1735,8 @@ class HfaceBackend(BaseBackend):
         __stream_id: int | None,
         __respect_end_signal: bool = True,
         __dummy_operation: bool = False,
+        *,
+        yield_to_other: bool = False,
     ) -> tuple[list[bytes], bool, HTTPHeaderDict | None]:
         """Allows us to defer the body loading after constructing the response object.
 
@@ -1743,6 +1768,7 @@ class HfaceBackend(BaseBackend):
             receive_first=True,
             event_type_collectable=(DataReceived, HeadersReceived),
             maximal_data_in_read=__amt,
+            yield_to_other=yield_to_other,
             # Unbounded reads have no byte target to track.
             data_in_len_from=(
                 (lambda x: len(x.data)) if __amt is not None else None  # type: ignore[attr-defined]
@@ -1842,16 +1868,7 @@ class HfaceBackend(BaseBackend):
         # ...in the sense that we spoke with the remote peer.
         self._last_used_at = time.monotonic()
 
-        headers = HTTPHeaderDict()
-        status: int | None = None
-
-        for raw_header, raw_value in head_event.headers:
-            # special headers that represent (usually) the HTTP response status, version and reason.
-            if status is None and raw_header[0] == 0x3A:
-                if raw_header == b":status":
-                    status = int(raw_value)
-            else:
-                headers.add(raw_header.decode("ascii"), raw_value.decode("iso-8859-1"))
+        headers, status = HTTPHeaderDict._from_response_headers(head_event.headers)
 
         # this should be unreachable
         if status is None:
@@ -1938,6 +1955,8 @@ class HfaceBackend(BaseBackend):
             dsa=dsa,
             stream_abort=self.__abort_st if not eot else None,
         )
+        if not eot and dsa is None and self._protocol.multiplexed:
+            self._response._stream_refill = partial(self.__read_st, yield_to_other=True)
         promise.response = self._response
         self._response.from_promise = promise
 
@@ -2018,8 +2037,13 @@ class HfaceBackend(BaseBackend):
                 next_timer = self._protocol.next_timer() if _has_next_timer else None  # type: ignore[union-attr]
                 sub = SubTimeout(self.sock, next_timer, send_pending)
                 with sub:
-                    if self._dgram_gro_enabled:
-                        data_in = sync_recv_gro(self.sock, self.blocksize)
+                    if self._svn is HttpVersion.h3:
+                        data_in = sync_recv_dgram(
+                            self.sock,
+                            self.blocksize,
+                            gro=self._dgram_gro_enabled,
+                            read_ahead=self._dgram_read_ahead,
+                        )
                     else:
                         data_in = self.sock.recv(self.blocksize)
 
@@ -2152,6 +2176,9 @@ class HfaceBackend(BaseBackend):
     def close(self) -> None:
         # Another thread may clear these attributes while this close is in progress.
         sock, protocol = self.sock, self._protocol
+        read_ahead, self._dgram_read_ahead = self._dgram_read_ahead, None
+        if read_ahead is not None:
+            read_ahead.close()
         if sock:
             if protocol is not None:
                 try:

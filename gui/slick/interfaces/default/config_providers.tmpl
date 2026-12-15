@@ -1,4 +1,6 @@
 #import sickgear
+#from html import escape
+#from json_helper import json_dumps
 #from sickgear.clients import get_client_instance
 #from sickgear.providers.generic import GenericProvider
 #from sickgear.providers import thepiratebay
@@ -7,7 +9,6 @@
 ##
 #set global $title = 'Config - Providers'
 #set global $header = 'Media Providers'
-#set global $sbPath = '../..'
 #set global $topmenu = 'config'
 ##
 #import os.path
@@ -19,8 +20,8 @@
 	<h1 class="title">$title</h1>
 #end if
 
-<script src="$sbRoot/js/configProviders.js?v=$sbPID"></script>
-<script src="$sbRoot/js/config.js?v=$sbPID"></script>
+<script src="$sg_root/js/configProviders.js?v=$sg_pid"></script>
+<script src="$sg_root/js/config.js?v=$sg_pid"></script>
 
 #set $methods_notused = []
 #if not $sickgear.USE_NZBS
@@ -31,22 +32,21 @@
 #end if
 #slurp
 #if $sickgear.USE_NZBS or $sickgear.USE_TORRENTS
-<script charset="utf-8">
-<!--
-\$(document).ready(function(){
-    #if $sickgear.USE_NZBS
-        #for $cur_newznab_provider in $sickgear.newznab_providers:
-	\$(this).addProvider('$cur_newznab_provider.get_id()', '$cur_newznab_provider.name', '$cur_newznab_provider.url', '<%= starify(cur_newznab_provider.key) %>', '$cur_newznab_provider.cat_ids', $int($cur_newznab_provider.default), !0);
-        #end for
-    #end if
-    #if $sickgear.USE_TORRENTS
-        #for $cur_torrent_rss_provider in $sickgear.torrent_rss_providers:
-	\$(this).addTorrentRssProvider('$cur_torrent_rss_provider.get_id()', '$cur_torrent_rss_provider.name', '$cur_torrent_rss_provider.url', '<%= starify(cur_torrent_rss_provider.cookies) %>');
-        #end for
-    #end if
-});
-//-->
-</script>
+#set $newznab_list = []
+#if $sickgear.USE_NZBS
+    #for $cur_newznab_provider in $sickgear.newznab_providers:
+        #silent $newznab_list.append([$cur_newznab_provider.get_id(), $cur_newznab_provider.name, $cur_newznab_provider.url, $starify($cur_newznab_provider.key), str($cur_newznab_provider.cat_ids), int($cur_newznab_provider.default), True])
+    #end for
+#end if
+#set $torrent_rss_list = []
+#if $sickgear.USE_TORRENTS
+    #for $cur_torrent_rss_provider in $sickgear.torrent_rss_providers:
+        #silent $torrent_rss_list.append([$cur_torrent_rss_provider.get_id(), $cur_torrent_rss_provider.name, $cur_torrent_rss_provider.url, $starify($cur_torrent_rss_provider.cookies)])
+    #end for
+#end if
+<script type="application/json">$sg_json({'sg': {'providersInit': {'newznab': $newznab_list, 'torrentRss': $torrent_rss_list}}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/configProvidersInit.js?v=$sg_pid"></script>
 #end if
 
 ##
@@ -92,7 +92,7 @@
 							<p>Check off and drag providers into the order you want them to be used.</p>
 							<p>At least one provider is required, two are recommended.</p>
 #if $methods_notused
-							<blockquote style="margin:20px 0"><%= '/'.join(x for x in methods_notused) %> providers can be enabled in <a href="$sbRoot/config/search/">Search Settings</a></blockquote>
+							<blockquote style="margin:20px 0"><%= '/'.join(x for x in methods_notused) %> providers can be enabled in <a href="$sg_root/config/search/">Search Settings</a></blockquote>
 #else
 							<br>
 #end if
@@ -107,22 +107,26 @@
     #set $cur_url = $cur_provider.url
     #set $show_type = $sickgear.USE_NZBS and $sickgear.USE_TORRENTS and $GenericProvider.NZB == $cur_provider.providerType
     #set $spotweb = ('', 'sw ')[$getattr($cur_provider, 'server_type', None) == $NewznabConstants.SERVER_SPOTWEB and type($cur_provider).__name__ not in ['TorrentRssProvider']]
-    #set $is_hydra = $getattr($cur_provider, 'server_type', None) in ($NewznabConstants.SERVER_HYDRA1, $NewznabConstants.SERVER_HYDRA2)
+## out of use, a NZBHydra provider shows its own icon and no warning
+##    #set $is_hydra = $getattr($cur_provider, 'server_type', None) in ($NewznabConstants.SERVER_HYDRA1, $NewznabConstants.SERVER_HYDRA2)
     #set $bad_url = not $cur_url and cur_provider.is_enabled()
     #set $tip = ($cur_provider.name + ('', ' (enable for link)')[not $cur_url and not cur_provider.is_enabled()],
         'Site Down')[$bad_url]
     #set $state = ('', ' <span class="red-text">(Site Down?)</span>')[$bad_url]
 							<li class="ui-state-default row-#echo ('odd', 'even')[$show_type or not $sickgear.USE_TORRENTS]##echo ('', ' provider-enabled')[$cur_provider.is_enabled()]#" id="$cur_name">
 								<input type="checkbox" id="enable_$cur_name" class="provider_enabler" <%= html_checked if cur_provider.is_enabled() else '' %>/>
-								<a class="imgLink" #if $cur_url#href="<%= anon_url(cur_url) %>" onclick="window.open(this.href,'_blank');return false;"#else#name=""#end if# rel="noreferrer"><img src="$sbRoot/images/providers/$cur_provider.image_name()" alt="$tip" title="$tip" width="16" height="16" style="vertical-align:middle"></a>
+								<a class="imgLink ext-open" #if $cur_url#href="<%= anon_url(cur_url) %>"#else#name=""#end if# rel="noreferrer"><img src="$sg_root/images/providers/$cur_provider.image_name()" alt="$tip" title="$tip" width="16" height="16" style="vertical-align:middle"></a>
 								<span style="vertical-align:middle">$cur_provider.name$state</span>
     #if $cur_provider.is_public_access() and type($cur_provider).__name__ not in ['TorrentRssProvider']#
 								<span style="font-size:10px;vertical-align:top;font-weight:normal">(PA)</span>
     #end if##if $show_type##slurp
 								<span style="font-size:10px;vertical-align:top;font-weight:normal">($spotweb$cur_provider.providerType)</span>
-    #end if##if $is_hydra##slurp
-								(<a href="https://github.com/SickGear/SickGear/wiki/%5BWarning%5D-Using-External-Search-Tools" target="_blank" title="This tool degrades SickGear"><span class="red-text">read this</span></a>)
-    #end if##if not $cur_provider.supports_backlog#*#set $backlog_only_tip=True##end if##slurp
+    #end if##slurp
+## out of use, a NZBHydra provider shows its own icon and no warning
+##    #if $is_hydra##slurp
+##								(<a href="https://github.com/SickGear/SickGear/wiki/%5BWarning%5D-Using-External-Search-Tools" target="_blank" title="This tool degrades SickGear"><span class="red-text">read this</span></a>)
+##    #end if#
+    #if not $cur_provider.supports_backlog#*#set $backlog_only_tip=True##end if##slurp
 								<span class="ui-icon ui-icon-arrowthick-2-n-s pull-right" style="margin-top:3px"></span>
 							</li>
 #end for
@@ -271,6 +275,19 @@
 								<span class="component-desc">
 									<input type="text" id="${cur_newznab_provider.get_id()}_hash" value="<%= starify(cur_newznab_provider.key) %>" newznab_name="${cur_newznab_provider.get_id()}_hash" class="newznab_key form-control input-sm input350" />
 									<div class="clear-left"><p><code>apikey</code> for API only or <code>i=num&r=key</code> for API + RSS cache fallback</p></div>
+								</span>
+							</label>
+						</div>
+    #end if
+    #if $NewznabConstants.SERVER_HYDRA2 == $getattr($cur_newznab_provider, 'server_type', None)
+						<div class="field-pair">
+							<label for="${cur_newznab_provider.get_id()}_hydra_indexers">
+								<span class="component-title">NZBHydra indexers</span>
+								<span class="component-desc">
+									<input type="text" name="${cur_newznab_provider.get_id()}_hydra_skip_indexers" id="${cur_newznab_provider.get_id()}_hydra_indexers" value="<%= escape(cur_newznab_provider.hydra_skip_indexers) %>" class="form-control input-sm input350" placeholder="(opt: name1,name2)">
+									<input class="btn hydra-indexers-fetch" type="button" value="Fetch" data-provider="${cur_newznab_provider.get_id()}">
+									<div class="clear-left"><p>comma separated NZBHydra indexer names not to search, blank searches all, or Fetch the names to tick; an indexer that is also an enabled provider here is searched here only, one with no known host waits until it is known</p></div>
+									<div class="hydra-indexers-list clear-left" id="${cur_newznab_provider.get_id()}_hydra_indexers_list" data-indexers="<%= '' if not (cur_newznab_provider.hydra_indexer_names or cur_newznab_provider.hydra_hosts) else escape(json_dumps(cur_newznab_provider.hydra_indexer_names or sorted(cur_newznab_provider.hydra_hosts, key=str.lower))) %>" data-local="<%= escape(json_dumps(dict([(cur_name, [cur_p.get_id(), cur_p.name]) for cur_name, cur_p in cur_newznab_provider.hydra_local_matches().items()]))) %>" data-any="<%= escape(json_dumps(dict([(cur_name, [cur_p.get_id(), cur_p.name]) for cur_name, cur_p in cur_newznab_provider.hydra_local_matches(enabled_only=False).items()]))) %>" data-unknown="<%= escape(json_dumps(cur_newznab_provider.hydra_unknown())) %>" data-unread="<%= escape(json_dumps(cur_newznab_provider.hydra_unread())) %>"></div>
 								</span>
 							</label>
 						</div>
@@ -649,7 +666,7 @@ name = '' if not client else get_client_instance(sickgear.TORRENT_METHOD)().name
 						</div>
     #end if
     #if ($hasattr($cur_torrent_provider, 'seed_time') and '_set_torrent_seed_time' in $client)
-        #set $use_default = 'to use the %s min <a href="%s/config/search/#core-component-group3">torrent search setting minimum default</a>' % ($sickgear.TORRENT_SEED_TIME, $sbRoot) if $sickgear.TORRENT_SEED_TIME else 'for the %s setting' % $name
+        #set $use_default = 'to use the %s min <a href="%s/config/search/#core-component-group3">torrent search setting minimum default</a>' % ($sickgear.TORRENT_SEED_TIME, $sg_root) if $sickgear.TORRENT_SEED_TIME else 'for the %s setting' % $name
 						<div class="field-pair">
 							<label for="${cur_torrent_provider.get_id()}_seed_time">
 								<span class="component-title" id="${cur_torrent_provider.get_id()}_seed_time_desc">Seed time (provider default)</span>
@@ -995,10 +1012,6 @@ name = '' if not client else get_client_instance(sickgear.TORRENT_METHOD)().name
 	</div>
 </div>
 
-<script charset="utf-8">
-<!--
-    jQuery('#config-components').tabs();
-//-->
-</script>
+<script src="$sg_root/js/page_init.js?v=$sg_pid" data-tabs="#config-components"></script>
 
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_bottom.tmpl')

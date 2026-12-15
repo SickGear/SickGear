@@ -1,23 +1,19 @@
 #import sickgear
 #from sickgear import clients
-#from sickgear.helpers import anon_url, starify, generate_word_str
+#from sickgear.helpers import anon_url, maybe_plural, starify, generate_word_str
 <% def sg_var(varname, default=False): return getattr(sickgear, varname, default) %>#slurp#
 <% def sg_str(varname, default=''): return getattr(sickgear, varname, default) %>#slurp#
 ##
 #set global $title = 'Config - Search Tasks'
 #set global $header = 'Search Settings'
-#set global $sbPath = '../..'
 #set global $topmenu = 'config'
 ##
 #import os.path
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_top.tmpl')
-<script>
-<!--
-	var config = {defaultHost: $clients.default_host}
-//-->
-</script>
-<script src="$sbRoot/js/configSearch.js?v=$sbPID"></script>
-<script src="$sbRoot/js/config.js?v=$sbPID"></script>
+<script type="application/json">$sg_json({'config': {'defaultHost': $clients.default_host}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/configSearch.js?v=$sg_pid"></script>
+<script src="$sg_root/js/config.js?v=$sg_pid"></script>
 
 #if $varExists('header')
 	<h1 class="header">$header</h1>
@@ -47,7 +43,7 @@
 
 					<div class="component-group-desc">
 						<h3>Search Tasks</h3>
-						<p>How to manage searching with <a href="$sbRoot/config/providers/">providers</a>.</p>
+						<p>How to manage searching with <a href="$sg_root/config/providers/">providers</a>.</p>
 					</div>
 
 					<fieldset class="component-group-list">
@@ -86,6 +82,16 @@
 								<span class="component-desc">
 									<input type="text" name="recentsearch_interval" value="$sickgear.RECENTSEARCH_INTERVAL" class="form-control input-sm input75" autocorrect="off" autocapitalize="off" spellcheck="false">
 									<p>minutes between checking recent updated shows (minimum $sickgear.MIN_RECENTSEARCH_INTERVAL)</p>
+								</span>
+							</label>
+						</div>
+
+						<div class="field-pair adv">
+							<label>
+								<span class="component-title">Snatch cache</span>
+								<span class="component-desc">
+									<input type="text" name="snatch_cache_days" value="$sickgear.SNATCH_CACHE_DAYS" class="form-control input-sm input75" autocorrect="off" autocapitalize="off" spellcheck="false"><p>days to keep releases of your shows (0 to disable, max $sickgear.MAX_SNATCH_CACHE_DAYS)</p>
+									<p class="clear-left note">used to snatch episodes set wanted later, <a href="$sg_root/cache/">#echo '{:,}'.format($cache_releases)# item$maybe_plural($cache_releases)</a>, cache database #echo '%.1f' % $cache_mb# MB</p>
 								</span>
 							</label>
 						</div>
@@ -133,7 +139,7 @@
 								<span class="component-title">Usenet retention</span>
 								<span class="component-desc">
 									<input type="text" name="usenet_retention" value="$sickgear.USENET_RETENTION" class="form-control input-sm input75" autocorrect="off" autocapitalize="off" spellcheck="false">
-									<p>age limit in days for usenet articles to be used (e.g. 500)</p>
+									<p>age limit in days for usenet articles to be used (e.g. 5000)</p>
 								</span>
 							</label>
 						</div>
@@ -151,7 +157,7 @@
 								<span class="component-desc">
 #set $shows = []
 #for $show in $using_rls_ignore_words
-    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sbRoot, $show[0], $show[1]))
+    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sg_root, $show[0], $show[1]))
 #end for
 #if len($using_rls_ignore_words)
 									<p style="line-height:1.2em;margin-top:6px">#echo ', '.join($shows)#</p>
@@ -163,7 +169,7 @@
 								<span class="component-desc">
 #set $shows = []
 #for $show in $using_exclude_ignore_words
-    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sbRoot, $show[0], $show[1]))
+    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sg_root, $show[0], $show[1]))
 #end for
 #if len($using_exclude_ignore_words)
 									<p style="margin-top:6px">#echo ', '.join($shows)#</p>
@@ -185,7 +191,7 @@
 								<span class="component-desc">
 #set $shows = []
 #for $show in $using_rls_require_words
-    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sbRoot, $show[0], $show[1]))
+    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sg_root, $show[0], $show[1]))
 #end for
 #if len($using_rls_require_words)
 									<p style="line-height:1.2em;margin-top:6px">#echo ', '.join($shows)#</p>
@@ -197,7 +203,7 @@
 								<span class="component-desc">
 #set $shows = []
 #for $show in $using_exclude_require_words
-    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sbRoot, $show[0], $show[1]))
+    #set void = $shows.append('<a href="%s/home/edit-show?tvid_prodid=%s" style="vertical-align:middle">%s</a>' % ($sg_root, $show[0], $show[1]))
 #end for
 #if len($using_exclude_require_words)
 									<p style="margin-top:6px">#echo ', '.join($shows)#</p>
@@ -243,7 +249,7 @@
 								<span class="component-title">Host running FlareSolverr</span>
 								<span class="component-desc">
 									<input type="text" name="flaresolverr_host" id="flaresolverr" value="$sickgear.FLARESOLVERR_HOST" class="form-control input-sm input250" autocorrect="off" autocapitalize="off" spellcheck="false"><p>IP:Port (default: http://localhost:8191)</p>
-									<p class="clear-left note">proxy software to handle Cloudflare connections (more info <a href="<%= anon_url('https://github.com/SickGear/SickGear/wiki/Install-SickGear-%5B82%5D-CF-Solve') %>" onclick="window.open(this.href, '_blank'); return false;">here</a>)</p>
+									<p class="clear-left note">proxy software to handle Cloudflare connections (more info <a class="ext-open" href="<%= anon_url('https://github.com/SickGear/SickGear/wiki/Install-SickGear-%5B82%5D-CF-Solve') %>">here</a>)</p>
 								</span>
 							</label>
 							<span class="component-title"></span>
@@ -268,7 +274,7 @@
 								<span class="component-desc">
 #if $sickgear.PROXY_SETTING
 									<input type="checkbox" id="provider-tunnel-on" disabled#echo ('', $html_checked)[$sickgear.PROVIDER_TUNNEL]#>
-									<p>off while a proxy host is set under <a href="$sbRoot/config/general/">General</a></p>
+									<p>off while a proxy host is set under <a href="$sg_root/config/general/">General</a></p>
 #else
 									<input type="checkbox" name="provider_tunnel" id="provider-tunnel-on" class="enabler"#echo ('', $html_checked)[$sickgear.PROVIDER_TUNNEL]#>
 									<p>fetch through a tunnel when a provider looks blocked by your ISP</p>
@@ -292,7 +298,7 @@
 		#for $cur_src in $tunnel_sources
 										<label class="tunnel-provider#echo ('', ' tunnel-provider-more')[$cur_src.get_id() not in $tunnel_listed]#">
 											<input type="checkbox" name="provider_tunnel_use" value="$cur_src.get_id()"#echo ('', $html_checked)[$cur_src.tunnel_use()]#>
-											<img src="$sbRoot/images/providers/$cur_src.image_name()" width="16" height="16" alt="">
+											<img src="$sg_root/images/providers/$cur_src.image_name()" width="16" height="16" alt="">
 											<span class="tunnel-provider-name">$cur_src.name</span>
 			#if $cur_src.get_id() in $sickgear.PROVIDER_TUNNEL_BLOCKED
 											<span class="tunnel-tag tunnel-blocked-tag">looks blocked</span>
@@ -310,7 +316,7 @@
 									<button type="button" class="btn-link tunnel-show-all" aria-expanded="false">show #echo len($tunnel_sources) - len($tunnel_listed)# more</button>
 		#end if
 	#else
-									<p>enable a provider on <a href="$sbRoot/config/providers/">Media Providers</a> to list it here</p>
+									<p>enable a provider on <a href="$sg_root/config/providers/">Media Providers</a> to list it here</p>
 	#end if
 								</span>
 							</div>
@@ -361,7 +367,7 @@
 								<label>
 									<span class="component-title">Black hole folder location</span>
 									<span class="component-desc">
-										<input type="text" name="nzb_dir" id="nzb_dir" value="$sickgear.NZB_DIR" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false">
+										<input type="text" name="nzb_dir" id="nzb_dir" data-file-browser="Select .nzb black hole/watch location" value="$sickgear.NZB_DIR" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false">
 										<p class="clear-left note"><b>.nzb</b> files are stored at this location for external software to find and use</p>
 									</span>
 								</label>
@@ -592,7 +598,7 @@
 								<label>
 									<span class="component-title">Black hole folder location</span>
 									<span class="component-desc">
-										<input type="text" name="torrent_dir" id="torrent_dir" value="$sickgear.TORRENT_DIR" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false">
+										<input type="text" name="torrent_dir" id="torrent_dir" data-file-browser="Select .torrent black hole/watch location" value="$sickgear.TORRENT_DIR" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false">
 										<p class="clear-left note"><b>.torrent</b> files are stored at this location for external software to find and use</p>
 									</span>
 								</label>
@@ -672,7 +678,7 @@
 								<label>
 									<span class="component-title">Downloaded files location</span>
 									<span class="component-desc">
-										<input type="text" name="torrent_path" id="torrent_path" value="$sickgear.TORRENT_PATH" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="nope">
+										<input type="text" name="torrent_path" id="torrent_path" data-file-browser="Select .torrent download location" value="$sickgear.TORRENT_PATH" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="nope">
 										<p class="clear-left note">
 											where <span id="torrent-client">the torrent client</span> will save files
 											<span class="qbittorrent">(blank otherwise set will ignore label/category)</span>
@@ -739,13 +745,6 @@
 
 <div></div>
 
-<script charset="utf-8">
-<!--
-	jQuery('#config-components').tabs();
-	jQuery('#nzb_dir').fileBrowser({ title: 'Select .nzb black hole/watch location' });
-	jQuery('#torrent_dir').fileBrowser({ title: 'Select .torrent black hole/watch location' });
-	jQuery('#torrent_path').fileBrowser({ title: 'Select .torrent download location' });
-//-->
-</script>
+<script src="$sg_root/js/page_init.js?v=$sg_pid" data-tabs="#config-components"></script>
 
 #include $os.path.join($sickgear.PROG_DIR, 'gui/slick/interfaces/default/inc_bottom.tmpl')

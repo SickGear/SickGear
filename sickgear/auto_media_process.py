@@ -30,8 +30,11 @@ class MediaProcess(Job):
         return sickgear.PROCESS_AUTOMATICALLY
 
     def job_run(self):
-        if self.is_enabled():
-            self._main()
+        # type: (...) -> bool
+        """
+        :return: False when there was no file to process, the line of the run then goes to debug
+        """
+        return bool(self.is_enabled() and self._main())
 
     @staticmethod
     def _main():
@@ -45,4 +48,6 @@ class MediaProcess(Job):
                          '(and probably not what you really want to process)' % sickgear.TV_DOWNLOAD_DIR)
             return
 
-        processTV.process_dir(sickgear.TV_DOWNLOAD_DIR, is_basedir=True)
+        processor = processTV.ProcessTVShow(None, is_basedir=True, scheduled=True)
+        processor.process_dir(sickgear.TV_DOWNLOAD_DIR)
+        return bool(processor.files_passed or processor.files_failed)

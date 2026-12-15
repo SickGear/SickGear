@@ -25,9 +25,11 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
+from collections.abc import Sequence
 from datetime import datetime, tzinfo
 from os.path import abspath, dirname, isfile, join
 import re
+import threading
 from typing import Any, Optional, Union
 from uuid import uuid4
 
@@ -37,6 +39,8 @@ from .common import (
     NotifyType,
     PersistentStoreMode,
 )
+from .exception import AppriseImproperlyConfigured, AppriseInvalidData
+from .locale import AppriseLocale
 from .manager_plugins import NotificationManager
 from .utils.time import zoneinfo
 
@@ -45,12 +49,11 @@ N_MGR = NotificationManager()
 
 
 class AppriseAsset:
-    """Provides a supplimentary class that can be used to provide extra
-    information and details that can be used by Apprise such as providing an
-    alternate location to where images/icons can be found and the URL masks.
+    """Provide shared application settings, paths, and delivery limits.
 
-    Any variable that starts with an underscore (_) can only be initialized by
-    this class manually and will/can not be parsed from a configuration file.
+    Private attributes are excluded from configuration. Callers use their
+    public constructor arguments; ``_uid`` and ``_recursion`` remain internal
+    compatibility exceptions.
     """
 
     # Application Identifier
@@ -107,7 +110,7 @@ class AppriseAsset:
     )
 
     # Image Path Mask
-    image_path_mask = abspath(
+    _image_path_mask = abspath(
         join(
             dirname(__file__),
             "assets",
@@ -179,6 +182,13 @@ class AppriseAsset:
     # if Persistent Storage was set to `memory`
     pem_autogen = True
 
+    # By default, HTTP redirects (3xx responses) are followed, matching the
+    # behaviour of the underlying requests library. Set this to False to
+    # disable redirect following globally across all plugins without having
+    # to add redirect=no to every individual URL. Individual URLs can still
+    # override this via the redirect= parameter.
+    http_redirects = True
+
     # For more detail see CWE-312 @
     #    https://cwe.mitre.org/data/definitions/312.html
     #
@@ -188,14 +198,7 @@ class AppriseAsset:
     # this cleanup; system owners who run in a very isolated environment may
     # choose to disable this for a slight performance bump. It is recommended
     # that you leave this option as is otherwise.
-    secure_logging = True
-
-    # By default, HTTP redirects (3xx responses) are followed, matching the
-    # behaviour of the underlying requests library. Set this to False to
-    # disable redirect following globally across all plugins without having
-    # to add redirect=no to every individual URL. Individual URLs can still
-    # override this via the redirect= parameter.
-    http_redirects = True
+    _secure_logging = True
 
     # Optionally specify one or more path to attempt to scan for Python modules
     # By default, no paths are scanned.
@@ -217,45 +220,121 @@ class AppriseAsset:
     # Set storage to auto
     __storage_mode = PersistentStoreMode.AUTO
 
-    # All internal/system flags are prefixed with an underscore (_)
-    # These can only be initialized using Python libraries and are not picked
-    # up from (yaml) configuration files (if set)
+    # Internal settings are not loaded from YAML configuration.
 
-    # An internal counter that is used by AppriseAPI
-    # (https://github.com/caronc/apprise-api). The idea is to allow one
-    # instance of AppriseAPI to call another, but to track how many times
-    # this occurs. It's intent is to prevent a loop where an AppriseAPI
-    # Server calls itself (or loops indefinitely)
+    # AppriseAPI passes this internal counter between chained servers to
+    # prevent notification loops. Its constructor support is retained for
+    # compatibility with https://github.com/caronc/apprise-api.
     _recursion = 0
 
-    # A unique identifer we can use to associate our calling source
+    # AppriseAPI preserves this internal source identifier across chained
+    # requests. Its constructor support is retained for compatibility.
     _uid = str(uuid4())
+
+    # AppriseAPI still passes these private arguments. All other internal
+    # settings must use their validated public constructor arguments.
+    _KWARGS_INTERNAL_ALLOWLIST = frozenset({"_recursion", "_uid"})
+
+    # Language for user-facing text. Codes may include a region, such as
+    # en-CA or en_CA. Apprise tries the base language, then English, when a
+    # matching catalog is unavailable. None uses the system language.
+    _language = None
 
     # Default timezone to use (pass in timezone value)
     # A list of timezones can be found here:
     # https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
     # You can specify things such as 'America/Montreal'
     # If no timezone is specified, then the one detected on the system
-    # is uzed
+    # is used
     _tzinfo = None
+
+    # Default budget for one service, including retries and waits. Apprise
+    # reports TIMEOUT after this many seconds; 0 disables the service limit.
+    _service_timeout = 60.0
+
+    # A safety ceiling on the combined title + body character count, checked
+    # before any format conversion or splitting begins. 0 disables the check
+    # entirely, which is the default.
+    _payload_max_size = 0
+
+    # A title or body at or below this length may remain whole when the other
+    # side can retain its minimum.
+    _payload_buffer_threshold = 10
+
+    # Minimum reserved for the other side. If it cannot fit, title and body
+    # share the cap proportionally.
+    _payload_min_buffer = 25
+
+    # Keep result logs in memory unless disk-backed capture is configured.
+    # Apprise reads this setting from its existing asset when it notifies.
+    _result_log_memory_size = 0
+
+    # A zero disk allowance preserves the existing memory-only behavior.
+    # When enabled, both limits cover the complete notification call.
+    _result_log_disk_size = 0
+
+    # Whether YAML may declare and fill ${NAME} values. This internal setting
+    # belongs to the host, not the configuration. When disabled, template
+    # sections are ignored and markers remain ordinary text.
+    _allow_templates = True
 
     def __init__(
         self,
-        plugin_paths: Optional[list[str]] = None,
+        plugin_paths: Optional[Sequence[str]] = None,
         storage_path: Optional[str] = None,
         storage_mode: Optional[Union[str, PersistentStoreMode]] = None,
         storage_salt: Optional[Union[str, bytes]] = None,
         storage_idlen: Optional[int] = None,
         timezone: Optional[Union[str, tzinfo]] = None,
+        language: Optional[str] = None,
+        service_timeout: Optional[Union[int, float]] = None,
+        payload_max_size: Optional[int] = None,
+        allow_templates: Optional[bool] = None,
+        secure_logging: Optional[bool] = None,
+        image_path_mask: Optional[Union[str, bool]] = None,
+        payload_buffer_threshold: Optional[int] = None,
+        payload_min_buffer: Optional[int] = None,
+        result_log_memory_size: Optional[int] = None,
+        result_log_disk_size: Optional[int] = None,
         **kwargs: Any,
     ) -> None:
-        """Asset Initialization."""
+        """Initialize shared settings and delivery limits.
+
+        ``language`` accepts codes such as ``en``, ``en-CA``, or ``en_CA``.
+        ``None`` uses the detected system language.
+        Zero disables ``service_timeout`` and ``payload_max_size``.
+        ``payload_buffer_threshold`` and ``payload_min_buffer`` control how a
+        capped payload is shared between title and body; see
+        ``enforce_payload_max_size()``. Result logs use disk after their memory
+        allowance; a zero disk size keeps them in memory. ``None`` keeps each
+        class default.
+        """
         # Assign default arguments if specified
         for key, value in kwargs.items():
             if not hasattr(AppriseAsset, key):
-                raise AttributeError(
+                raise AppriseImproperlyConfigured(
                     f"AppriseAsset init(): An invalid key {key} was specified."
                 )
+
+            if key.startswith("_") and (
+                key not in self._KWARGS_INTERNAL_ALLOWLIST
+            ):
+                raise AppriseImproperlyConfigured(
+                    f"AppriseAsset init(): {key} can not be set directly; "
+                    "use its dedicated keyword argument instead."
+                )
+
+            # Some keys provide a clean_<key>() check for their value.
+            clean = getattr(AppriseAsset, f"clean_{key}", None)
+            if clean is not None:
+                try:
+                    value = clean(value)
+
+                except AppriseInvalidData as e:
+                    # Report the reason the value was refused.
+                    raise AppriseImproperlyConfigured(
+                        f"AppriseAsset init(): {e}"
+                    ) from None
 
             setattr(self, key, value)
 
@@ -282,13 +361,13 @@ class AppriseAsset:
                     f"An invalid persistent store mode ({storage_mode}) was "
                     "specified."
                 )
-                raise AttributeError(err) from None
+                raise AppriseImproperlyConfigured(err) from None
 
         if isinstance(storage_idlen, int):
             # Define the number of characters utilized from our namespace lengh
             if storage_idlen < 0:
                 # Unsupported type
-                raise ValueError(
+                raise AppriseImproperlyConfigured(
                     "AppriseAsset storage_idlen(): Value must "
                     "be an integer and > 0"
                 )
@@ -302,12 +381,155 @@ class AppriseAsset:
         elif timezone is not None:
             self._tzinfo = zoneinfo(timezone)
             if not self._tzinfo:
-                raise AttributeError(
+                raise AppriseImproperlyConfigured(
                     "AppriseAsset timezone provided is invalid"
                 ) from None
         else:
             # Default our timezone to what is detected on the system
             self._tzinfo = datetime.now().astimezone().tzinfo
+
+        if language is not None:
+            if not isinstance(language, str):
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset language must be a string."
+                ) from None
+
+            if language.strip():
+                # Store the normalized form, such as en_CA
+                self._language = AppriseLocale.normalize_language(language)
+                if not self._language:
+                    raise AppriseImproperlyConfigured(
+                        "AppriseAsset language provided is invalid"
+                    ) from None
+
+        if allow_templates is not None:
+            if not isinstance(allow_templates, bool):
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset allow_templates must be a bool."
+                )
+
+            self._allow_templates = allow_templates
+
+        if secure_logging is not None:
+            if not isinstance(secure_logging, bool):
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset secure_logging must be a bool."
+                )
+
+            self._secure_logging = secure_logging
+
+        if image_path_mask is not None:
+            # False turns local icons off.
+            if image_path_mask is not False and not isinstance(
+                image_path_mask, str
+            ):
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset image_path_mask must be a string, or False"
+                    " to turn icons off."
+                )
+
+            self._image_path_mask = image_path_mask
+
+        if service_timeout is not None:
+            # Store all durations as floats and reject bool values.
+            if not isinstance(service_timeout, (int, float)) or isinstance(
+                service_timeout, bool
+            ):
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset service_timeout must be an int or float."
+                )
+
+            if not 0 <= service_timeout <= threading.TIMEOUT_MAX:
+                # Use 0 for no timeout.  Infinity, or any wait longer than
+                # this platform supports, fails every notification.
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset service_timeout must be between 0 and "
+                    f"{threading.TIMEOUT_MAX:.0f} seconds (0 disables the "
+                    "timeout entirely)."
+                )
+
+            self._service_timeout = float(service_timeout)
+
+        if payload_max_size is not None:
+            # Reject booleans even though ``bool`` subclasses ``int``.
+            if not isinstance(payload_max_size, int) or isinstance(
+                payload_max_size, bool
+            ):
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset payload_max_size must be an int."
+                )
+
+            if payload_max_size < 0:
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset payload_max_size must be >= 0 "
+                    "(0 disables the cap entirely)."
+                )
+
+            self._payload_max_size = payload_max_size
+
+        if payload_buffer_threshold is not None:
+            # Reject booleans even though ``bool`` subclasses ``int``.
+            if not isinstance(payload_buffer_threshold, int) or isinstance(
+                payload_buffer_threshold, bool
+            ):
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset payload_buffer_threshold must be an int."
+                )
+
+            if payload_buffer_threshold < 0:
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset payload_buffer_threshold must be >= 0."
+                )
+
+            self._payload_buffer_threshold = payload_buffer_threshold
+
+        if payload_min_buffer is not None:
+            # Reject booleans even though ``bool`` subclasses ``int``.
+            if not isinstance(payload_min_buffer, int) or isinstance(
+                payload_min_buffer, bool
+            ):
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset payload_min_buffer must be an int."
+                )
+
+            if payload_min_buffer < 0:
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset payload_min_buffer must be >= 0."
+                )
+
+            self._payload_min_buffer = payload_min_buffer
+
+        if result_log_memory_size is not None:
+            # Booleans are integers in Python, but are not valid byte limits.
+            if not isinstance(result_log_memory_size, int) or isinstance(
+                result_log_memory_size, bool
+            ):
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset result_log_memory_size must be an int."
+                )
+
+            if result_log_memory_size < 0:
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset result_log_memory_size must be >= 0."
+                )
+
+            self._result_log_memory_size = result_log_memory_size
+
+        if result_log_disk_size is not None:
+            # Keep this strict so later storage calculations are predictable.
+            if not isinstance(result_log_disk_size, int) or isinstance(
+                result_log_disk_size, bool
+            ):
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset result_log_disk_size must be an int."
+                )
+
+            if result_log_disk_size < 0:
+                raise AppriseImproperlyConfigured(
+                    "AppriseAsset result_log_disk_size must be >= 0."
+                )
+
+            self._result_log_disk_size = result_log_disk_size
 
         if storage_salt is not None:
             # Define the number of characters utilized from our namespace lengh
@@ -321,16 +543,79 @@ class AppriseAsset:
 
                 except UnicodeEncodeError:
                     # Bad data; don't pass it along
-                    raise ValueError(
+                    raise AppriseImproperlyConfigured(
                         "AppriseAsset namespace_salt(): "
                         "Value provided could not be encoded"
                     ) from None
 
             else:  # Unsupported
-                raise ValueError(
+                raise AppriseImproperlyConfigured(
                     "AppriseAsset namespace_salt(): Value provided must be "
                     "string or bytes object"
                 )
+
+    def enforce_payload_max_size(
+        self, title: str, body: str
+    ) -> tuple[str, str]:
+        """Apply the configured input cap to ``title`` and ``body``.
+
+        Checked in order, the first match decides the split:
+
+        1. An absent side never competes for room: an empty title leaves
+           the whole cap for the body, and vice versa.
+        2. A short side (length <= ``payload_buffer_threshold``) is shown
+           whole if the other side can still keep at least
+           ``payload_min_buffer`` characters (or its own full length, if
+           shorter) out of what remains. This is checked for the title
+           first, then the body.
+        3. Otherwise, title and body share the cap in proportion to their
+           original lengths. When the cap allows, each nonempty side keeps
+           at least one character.
+
+        Very small caps may produce short fragments, but proportional sharing
+        avoids dropping one side when space is available for both.
+        """
+        if not self._payload_max_size:
+            return title, body
+
+        cap = self._payload_max_size
+        total = len(title) + len(body)
+        if total <= cap:
+            return title, body
+
+        if not title:
+            return "", body[:cap]
+
+        if not body:
+            return title[:cap], ""
+
+        threshold = self._payload_buffer_threshold
+        min_buffer = self._payload_min_buffer
+
+        if len(title) <= threshold:
+            # A short title is worth showing whole, but only if the body
+            # can still keep its own minimum out of what's left.
+            body_reserve = min(len(body), min_buffer)
+            if len(title) + body_reserve <= cap:
+                return title, body[: cap - len(title)]
+
+        if len(body) <= threshold:
+            # Same guarantee, mirrored for a short body.
+            title_reserve = min(len(title), min_buffer)
+            if len(body) + title_reserve <= cap:
+                return title[: cap - len(body)], body
+
+        # If neither guarantee applies, share the cap proportionally.
+        title_budget = (len(title) * cap) // total
+        body_budget = cap - title_budget
+
+        # Rounding can zero out a small, nonempty title entirely; borrow
+        # one character from body's share when it can spare it.
+        if not title_budget and body_budget > 0:
+            title_budget = 1
+            body_budget -= 1
+
+        return title[:title_budget], body[:body_budget]
 
     def color(
         self,
@@ -363,7 +648,7 @@ class AppriseAsset:
             return AppriseAsset.hex_to_rgb(color)
 
         # Unsupported type
-        raise ValueError(
+        raise AppriseImproperlyConfigured(
             "AppriseAsset html_color(): An invalid color_type was specified."
         )
 
@@ -506,8 +791,49 @@ class AppriseAsset:
         """
         return int(value.lstrip("#"), 16)
 
+    @staticmethod
+    def clean_theme(value: Any) -> str:
+        """Return ``value`` as a theme folder name.
+
+        Raises AppriseInvalidData when it could lead to another folder.
+        """
+        # A theme names one folder, so it may not lead to any other.
+        if not isinstance(value, str):
+            raise AppriseInvalidData(
+                f"theme must be a string, not {type(value).__name__}."
+            )
+
+        value = value.strip()
+        if value in (".", "..") or "/" in value or "\\" in value:
+            raise AppriseInvalidData(
+                f"theme ({value}) must be a folder name, not a path."
+            )
+
+        return value
+
+    @staticmethod
+    def clean_default_extension(value: Any) -> str:
+        """Return ``value`` as a file extension.
+
+        Raises AppriseInvalidData when it would add folders to a file name.
+        """
+        # An extension ends a file name, so it may not add folders to it.
+        if not isinstance(value, str):
+            raise AppriseInvalidData(
+                "default_extension must be a string, not"
+                f" {type(value).__name__}."
+            )
+
+        if "/" in value or "\\" in value:
+            raise AppriseInvalidData(
+                f"default_extension ({value}) can not contain a folder"
+                " separator."
+            )
+
+        return value.strip()
+
     @property
-    def plugin_paths(self) -> list[str]:
+    def plugin_paths(self) -> Sequence[str]:
         """Return the plugin paths defined."""
         return self.__plugin_paths
 
@@ -534,6 +860,39 @@ class AppriseAsset:
         return self.__storage_idlen
 
     @property
+    def allow_templates(self) -> bool:
+        """Return whether a YAML configuration may use template variables."""
+        return self._allow_templates
+
+    @property
+    def secure_logging(self) -> bool:
+        """Return whether secrets are hidden in log output."""
+        # Only the program using Apprise may turn this off.
+        return self._secure_logging
+
+    @property
+    def image_path_mask(self) -> Union[str, bool]:
+        """Return the local icon path mask, or False when icons are off."""
+        # This points at local files, so only the program may change it.
+        return self._image_path_mask
+
+    @property
+    def result_log_memory_size(self) -> int:
+        """Return the result-log memory allowance in bytes."""
+        return self._result_log_memory_size
+
+    @property
+    def result_log_disk_size(self) -> int:
+        """Return the result-log disk allowance in bytes."""
+        return self._result_log_disk_size
+
+    @property
     def tzinfo(self) -> tzinfo:
         """Return the timezone object"""
         return self._tzinfo
+
+    @property
+    def language(self) -> Optional[str]:
+        """Return the language, or None when the system one is used."""
+        # None tells Apprise to detect the system language.
+        return self._language

@@ -1,28 +1,26 @@
 from ..apprise_attachment import AppriseAttachment as AppriseAttachment
 from ..asset import AppriseAsset as AppriseAsset
-from ..exception import ApprisePluginException as ApprisePluginException
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured, ApprisePluginException as ApprisePluginException
 from ..logger import logger as logger
+from ..utils.cwe312 import cwe312_loggable as cwe312_loggable
 from _typeshed import Incomplete
 
 def _ensure_imghdr_shim() -> None:
     """Install a minimal imghdr shim when the module is absent.
 
-    pgpy 0.6.0 imports imghdr, which was removed from the standard
-    library in Python 3.13 (PEP 594). pgpy's only use of imghdr is
-    ImageEncoding.encodingof(), which Apprise never calls. Returning
-    None from what() is the same safe fallback the library uses
-    internally for non-JPEG data.
+    PGPy 0.6.0 still imports this module after Python 3.13 removed it.
+    Apprise does not use PGPy's image detection, so a minimal fallback is
+    sufficient.
     """
 
 PGP_SUPPORT: bool
 
 class ApprisePGPException(ApprisePluginException):
-    """Thrown when there is an error with the Pretty Good Privacy
-    Controller."""
+    """Raised when PGP processing fails."""
     def __init__(self, message, error_code: int = 602) -> None: ...
 
 class ApprisePGPController:
-    """Pretty Good Privacy Controller Tool for the Apprise Library."""
+    """Manage PGP keys, signing, encryption, and discovery."""
     max_pgp_public_key_size: int
     max_pgp_private_key_size: int
     __key_lookup: Incomplete
@@ -33,22 +31,15 @@ class ApprisePGPController:
     _pub_keyfile: Incomplete
     _prv_keyfile: Incomplete
     def __init__(self, path, pub_keyfile=None, prv_keyfile=None, email=None, asset=None, wkd=None, **kwargs) -> None:
-        """Path should be the directory keys can be written and read from such
-        as <notifyobject>.store.path.
+        """Configure PGP key storage and discovery.
 
-        Optionally additionally specify a pub_keyfile and/or prv_keyfile to
-        use explicit key files, and/or an AppriseWKDController to enable Web
-        Key Directory key discovery when no local key is found.
+        ``path`` stores generated keys. Explicit key files and a WKD
+        controller may provide keys from other sources.
         """
     def keygen(self, email=None, name=None, force: bool = False):
         """Generates a set of keys based on email configured."""
     def _pub_key_candidates(self, *emails):
-        """Returns the ordered list of candidate public-key filenames to
-        search, highest priority first.
-
-        Shared by public_keyfile() and the diagnostic warning in public_key()
-        so both always reflect exactly the same search order.
-        """
+        """Return public-key filenames in search order."""
     def _prv_key_candidates(self):
         """Returns the ordered list of candidate private-key filenames to
         search, highest priority first.
@@ -57,32 +48,23 @@ class ApprisePGPController:
         so both always reflect exactly the same search order.
         """
     def public_keyfile(self, *emails):
-        """Returns the first match of a useable public key based emails
-        provided."""
+        """Return the first usable public-key path for these addresses."""
     def private_keyfile(self):
-        """Returns the path to the private key file if one can be found.
+        """Return the selected private-key path.
 
-        Returns the explicit path when prv_keyfile was provided, looks for a
-        matching auto-generated key in self.path otherwise.  Returns False
-        when an explicit keyfile was given but could not be accessed, and
-        None when no key file could be located at all.
+        An inaccessible explicit key returns ``False``. A missing discovered
+        key returns ``None``.
         """
     def private_key(self):
-        """Loads and returns the PGP private key object.
+        """Load an explicit or stored PGP private key.
 
-        Reads from the explicit prv_keyfile if one was provided, otherwise
-        scans the persistent storage path for an auto-generated private key.
-        Returns None when no usable private key could be found or loaded.
-        Passphrase-protected keys are not supported and will be rejected.
+        Returns ``None`` for missing, unusable, or passphrase-protected keys.
         """
     def sign(self, message):
-        """Creates a detached PGP signature for the given message string.
+        """Create a detached PGP signature.
 
-        Returns a (signature_str, micalg) tuple on success where
-        signature_str is the armored PGP signature block and micalg is the
-        MIME hash algorithm label (e.g. 'pgp-sha256') for the
-        Content-Type header of the multipart/signed container.
-        Returns None when signing is not possible.
+        Returns the armored signature and MIME hash label, or ``None`` when
+        signing is unavailable.
         """
     def _fetch_wkd_key(self, *emails):
         """Attempt a Web Key Directory lookup for each email in turn.
@@ -92,14 +74,26 @@ class ApprisePGPController:
         fail.
         """
     def public_key(self, *emails, autogen=None):
-        """Opens a spcified pgp public file and returns the key from it which
-        is used to encrypt the message."""
-    def encrypt(self, message, *emails, autogen=None):
-        """If provided a path to a pgp-key, content is encrypted.
+        """Load the public key used to encrypt a message."""
+    max_autocrypt_header_size: Incomplete
+    autocrypt_fold_width: int
+    @staticmethod
+    def _has_encryption_subkey(key):
+        """Check the exported key's UID and encryption-subkey shape.
 
-        Pass autogen=False to suppress key auto-generation during the
-        public-key lookup.  This is used in sign mode for opportunistic
-        encryption: only encrypt when a pre-existing key is found.
+        It requires one self-signed UID, no user attributes, and one usable
+        encryption subkey. Pass a key parsed from the bytes being advertised.
+        """
+    def autocrypt_header(self):
+        """Build an Autocrypt header advertising our public key.
+
+        Returns ``None`` when the sender address or a usable sender private
+        key is missing, or when the result exceeds Autocrypt's size limit.
+        """
+    def encrypt(self, message, *emails, autogen=None):
+        """Encrypt with the selected public key.
+
+        ``autogen=False`` limits lookup to existing keys.
         """
     def prune(self) -> None:
         """Prunes old entries from the public_key index."""

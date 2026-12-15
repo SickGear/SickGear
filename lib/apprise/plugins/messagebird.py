@@ -34,6 +34,7 @@
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..utils.parse import is_phone_no, parse_phone_no, validate_regex
 from .base import NotifyBase
@@ -126,19 +127,22 @@ class NotifyMessageBird(NotifyBase):
         if not self.apikey:
             msg = f"An invalid MessageBird API Key ({apikey}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         result = is_phone_no(source)
         if not result:
             msg = f"The MessageBird source specified ({source}) is invalid."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Store our source
         self.source = result["full"]
 
         # Parse our targets
         self.targets = []
+
+        # Keep refused phone numbers so url() can write them back
+        self.invalid_targets = []
 
         targets = parse_phone_no(targets)
         if not targets:
@@ -154,6 +158,7 @@ class NotifyMessageBird(NotifyBase):
                 self.logger.warning(
                     f"Dropped invalid phone # ({target}) specified.",
                 )
+                self.invalid_targets.append(target)
                 continue
 
             # store valid phone number
@@ -192,6 +197,11 @@ class NotifyMessageBird(NotifyBase):
         while len(targets):
             # Get our target to notify
             target = targets.pop(0)
+
+            # Skip a target that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(target):
+                continue
 
             # Prepare our user
             payload["recipients"] = f"+{target}"
@@ -291,6 +301,9 @@ class NotifyMessageBird(NotifyBase):
                 has_error = True
                 continue
 
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
+
         return not has_error
 
     @property
@@ -308,12 +321,16 @@ class NotifyMessageBird(NotifyBase):
         # Our URL parameters
         params = self.url_parameters(privacy=privacy, *args, **kwargs)
 
+        # Refused phone numbers are written back after the valid ones
+        # so that loading this URL again still has nobody to notify
+        targets = self.targets + self.invalid_targets
+
         return "{schema}://{apikey}/{source}/{targets}/?{params}".format(
             schema=self.secure_protocol,
             apikey=self.pprint(self.apikey, privacy, safe=""),
             source=self.source,
             targets="/".join(
-                [NotifyMessageBird.quote(x, safe="") for x in self.targets]
+                [NotifyMessageBird.quote(x, safe="") for x in targets]
             ),
             params=NotifyMessageBird.urlencode(params),
         )

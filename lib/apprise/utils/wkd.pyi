@@ -1,6 +1,8 @@
+import types
 from ..asset import AppriseAsset as AppriseAsset
 from ..exception import ApprisePluginException as ApprisePluginException
 from ..logger import logger as logger
+from .http import HTTPPolicy as HTTPPolicy, HTTPPolicySession as HTTPPolicySession, is_public_ip_address as is_public_ip_address, is_secure_http_url as is_secure_http_url
 from .parse import is_hostname as is_hostname
 from _typeshed import Incomplete
 
@@ -24,6 +26,7 @@ class AppriseWKDController:
     _ZB32: str
     max_response_size: int
     default_cache_expiry_sec: Incomplete
+    http_session: Incomplete
     asset: Incomplete
     verify_certificate: Incomplete
     request_timeout: Incomplete
@@ -42,6 +45,14 @@ class AppriseWKDController:
                 this defaults to True.  Set to False to require a direct
                 response from the WKD host.
         """
+    def close(self) -> None:
+        """Close this controller's pooled HTTP connections."""
+    def __enter__(self):
+        """Return this controller for use as a context manager."""
+    def __exit__(self, *_args) -> None:
+        """Close pooled connections when leaving a context."""
+    def __del__(self) -> None:
+        """Release pooled connections if explicit cleanup was missed."""
     @classmethod
     def zb32_encode(cls, data):
         """Return the z-base32 encoding of *data* (bytes).

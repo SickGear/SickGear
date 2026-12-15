@@ -142,6 +142,9 @@ simple_test_cases = {
     },
 
     'season_only': {
+        'Show.Name.S02.NTSC.DVDRip.AAC2.0.x264-NOGRP/6. episode name Part 3':
+            parser.ParseResult('Show.Name.S02.NTSC.DVDRip.AAC2.0.x264-NOGRP/6. episode name Part 3.avi',
+                               'Show Name', 2, [6], 'NTSC.DVDRip.AAC2.0.x264', 'NOGRP'),
         'Show.Name.S02.Source.Quality.Etc-Group':
             parser.ParseResult(None, 'Show Name', 2, [], 'Source.Quality.Etc', 'Group'),
         'Show Name Season 2': parser.ParseResult(None, 'Show Name', 2),
@@ -546,6 +549,27 @@ class EpisodeNameCases(unittest.TestCase):
             self.assertEqual(res, e_t['parse_result'])
 
 
+class SeasonPackFileCases(unittest.TestCase):
+    def test_file_named_by_episode(self):
+        # files in a season pack named "<episode number>. <episode name>" are episodes of the season the folder names,
+        # also when the episode name holds "Part N"
+        sickgear.showList = []
+        sickgear.showDict = {}
+        name_cache.nameCache = {}
+        s = TVShowTest(name='Show Name', prodid=78804, tvid=1)
+        sickgear.showList.append(s)
+        sickgear.showDict[s.sid_int] = s
+        name_cache.add_name_to_cache('Show Name', tvid=1, prodid=78804)
+        folder = normpath('/dl/Show.Name.S02.DVDRip.x264-GRP')
+        for file_name, season, episodes in [
+                ('5. Episode Name Part 1.avi', 2, [5]),
+                ('6. Other Name Part 2.avi', 2, [6]),
+                ('7. Plain Name.avi', 2, [7])]:
+            res = parser.NameParser(True, convert=True).parse(join(folder, file_name), cache_result=False)
+            self.assertEqual((res.show_obj, res.season_number, res.episode_numbers), (s, season, episodes),
+                             msg=file_name)
+
+
 class InvalidCases(unittest.TestCase):
 
     def _test_invalid(self, rls_name, show_name, prodid, tvid, is_anime):
@@ -696,6 +720,17 @@ class BasicTests(unittest.TestCase):
     def test_standard_names(self):
         np = parser.NameParser(False, testing=True)
         self._test_names(np, 'standard')
+
+    def test_bracketed_quality_name(self):
+        # the bracketed rest of a release name parses as the same name without brackets
+        np = parser.NameParser(False, testing=True, show_obj=TVShowTest(name='Bad Monkey', year=2024))
+        for cur_name in ('Bad.Monkey.(2024).S01E07.(2160p.ATVP.WEB-DL.H265.SDR.DDP.Atmos.5.1.English.-.HONE)',
+                         'Bad.Monkey.2024.S01E07.2160p.ATVP.WEB-DL.H265.SDR.DDP.Atmos.5.1.English-HONE'):
+            result = np.parse(cur_name, cache_result=False)
+            self.assertEqual((1, [7], 'HONE', '2160p.ATVP.WEB-DL.H265.SDR.DDP.Atmos.5.1.English',
+                              sickgear.common.Quality.UHD4KWEB),
+                             (result.season_number, result.episode_numbers, result.release_group,
+                              result.extra_info, result.quality), msg=cur_name)
 
     def test_standard_repeat_names(self):
         np = parser.NameParser(False, testing=True)

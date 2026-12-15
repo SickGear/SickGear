@@ -1,5 +1,6 @@
 from ..common import NotifyType as NotifyType
-from ..utils.parse import validate_regex as validate_regex
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import parse_choice as parse_choice, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
 
@@ -30,7 +31,7 @@ class NotifyZoom(NotifyBase):
     webhook_id: Incomplete
     token: Incomplete
     mode: Incomplete
-    def __init__(self, webhook_id, token, mode=None, **kwargs) -> None:
+    def __init__(self, webhook_id=None, token=None, mode=None, **kwargs) -> None:
         """Initialize Zoom Object."""
     def send(self, body, title: str = '', notify_type=..., attach=None, **kwargs):
         """Perform Zoom Team Chat Notification."""

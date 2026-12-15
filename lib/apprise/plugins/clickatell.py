@@ -33,6 +33,7 @@ from itertools import chain
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..utils.parse import is_phone_no, parse_phone_no, validate_regex
 from .base import NotifyBase
@@ -55,6 +56,9 @@ class NotifyClickatell(NotifyBase):
 
     # Clickatell API Endpoint
     notify_url = "https://platform.clickatell.com/messages/http/send"
+
+    # The maximum length of the body
+    body_maxlen = 160
 
     # A title can not be used for SMS Messages.  Setting this to zero will
     # cause any title (if defined) to get placed into the message body.
@@ -116,7 +120,7 @@ class NotifyClickatell(NotifyBase):
         if not self.apikey:
             msg = f"An invalid Clickatell API Token ({apikey}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         self.source = None
         if source:
@@ -128,7 +132,7 @@ class NotifyClickatell(NotifyBase):
                 )
                 self.logger.warning(msg)
 
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
 
             # Tidy source
             self.source = result["full"]
@@ -210,6 +214,11 @@ class NotifyClickatell(NotifyBase):
         has_error = False
 
         for target in self.targets:
+            # Skip a target that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(target):
+                continue
+
             params = params_base.copy()
             params["to"] = target
 
@@ -271,6 +280,9 @@ class NotifyClickatell(NotifyBase):
                 # Mark our failure
                 has_error = True
                 continue
+
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
 
         return not has_error
 

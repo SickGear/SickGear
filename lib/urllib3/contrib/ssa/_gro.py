@@ -12,19 +12,36 @@ from __future__ import annotations
 
 import asyncio
 import errno
+import os
+import select
 import socket
 import struct
 import sys
-from collections import deque
 import typing
+from collections import deque
+from time import monotonic
 
 
-from ..._constant import UDP_LINUX_GRO, UDP_LINUX_SEGMENT
+from ..._constant import UDP_LINUX_GRO, UDP_LINUX_SEGMENT, UDP_MAX_RECV_BURST
+from ...util import wait as socket_wait
+from ...util.wait import wait_for_read
+
+if typing.TYPE_CHECKING:
+    from ._recvmmsg import DatagramBatch
+
+_batch_type: type[DatagramBatch] | None = None
+if sys.platform == "linux":
+    try:
+        from ._recvmmsg import DatagramBatch as _batch_type
+    except (ImportError, AttributeError, OSError):
+        pass
+
 
 __all__ = (
     "create_udp_endpoint",
     "open_dgram_connection",
     "sync_recv_gro",
+    "sync_recv_dgram",
     "sync_sendmsg_gso",
     "sync_send_dgram",
     "GenericSegmentOffloadUnsupported",
@@ -81,6 +98,10 @@ if hasattr(socket, "CMSG_SPACE"):
 else:
     # Conservative fallback (e.g. Windows)
     _ANCBUFSIZE = 64  # type: ignore[misc]
+
+
+# Leave room for timestamps and packet info alongside UDP_GRO on sync sockets.
+_SYNC_ANCBUFSIZE: typing.Final = 512
 
 
 def _sock_has_gro(sock: socket.socket) -> bool:
@@ -212,8 +233,20 @@ def sync_recv_gro(
     Raises ``OSError`` on payload truncation so callers can grow their
     buffer.
     """
-    data, ancdata, flags, _addr = sock.recvmsg(bufsize, _ANCBUFSIZE)
+    data, ancdata, flags, _addr = sock.recvmsg(bufsize, _SYNC_ANCBUFSIZE)
 
+    if not flags and not ancdata:
+        return data
+    return _unpack_gro(data, ancdata, flags, bufsize, gro_segment_size)
+
+
+def _unpack_gro(
+    data: bytes,
+    ancdata: list[tuple[int, int, bytes]],
+    flags: int,
+    bufsize: int,
+    gro_segment_size: int = 1280,
+) -> bytes | list[bytes]:
     if flags & _MSG_TRUNC:
         raise OSError(
             f"recvmsg payload truncated; bufsize={bufsize} too small for "
@@ -222,9 +255,8 @@ def sync_recv_gro(
     if not data:
         return b""
     if flags & _MSG_CTRUNC:
-        # Ancillary truncated -- we may have lost the GRO cmsg. Treat as
-        # a single datagram to avoid mis-splitting.
-        return data
+        # Later records can be truncated even when UDP_GRO arrived intact.
+        ancdata = [record for record in ancdata if len(record[2]) >= _GRO_CMSG.size]
 
     parsed = _parse_gro_segment_size(ancdata)
     if parsed is None:
@@ -284,10 +316,220 @@ _WSAEMSGSIZE_WINERROR: typing.Final = 10040
 
 
 def _is_msg_too_big(exc: OSError) -> bool:
-    """Return True when *exc* means the datagram exceeded the path MTU."""
+    """Return True for a datagram size error reported by the socket."""
     if exc.errno in _MSG_TOO_BIG_ERRNOS:
         return True
     return getattr(exc, "winerror", None) == _WSAEMSGSIZE_WINERROR
+
+
+def _uses_native_receive(sock: socket.socket, gro: bool) -> bool:
+    cls = type(sock)
+    raw = socket.SocketType
+    return (
+        cls is socket.socket
+        and cls.__base__ is raw
+        and (cls.recvmsg is raw.recvmsg if gro else cls.recv is raw.recv)
+        and cls.fileno is raw.fileno
+    )
+
+
+class DatagramReadAhead:
+    """Queued packets and reusable buffers for one sync QUIC connection."""
+
+    def __init__(self, sock: socket.socket) -> None:
+        self.pending: deque[bytes] = deque()
+        self._idle: list[DatagramBatch] = []
+        self.error: OSError | None = None
+        self._batch_socket = (
+            sock
+            if sock.type == socket.SOCK_DGRAM
+            and getattr(sock, "family", None) in (socket.AF_INET, socket.AF_INET6)
+            else None
+        )
+
+    def __bool__(self) -> bool:
+        return bool(self.pending) or self.error is not None
+
+    def _take_idle(self) -> DatagramBatch | None:
+        try:
+            return self._idle.pop()
+        except IndexError:
+            return None
+
+    def close(self) -> None:
+        self._batch_socket = None
+        batch = self._take_idle()
+        if batch is not None:
+            batch.close()
+
+    def recv_into(
+        self, sock: socket.socket, packets: list[bytes], size: int, gro: bool
+    ) -> bool:
+        if (
+            _batch_type is None
+            or sock is not self._batch_socket
+            or not _DEFAULT_GRO_BUF <= size <= _MAX_GRO_BUF
+            or not _uses_native_receive(sock, gro)
+        ):
+            return False
+        # The active read owns the mapping until all bytes have been copied.
+        batch = self._take_idle()
+        if batch is not None and batch.size != size:
+            batch.close()
+            batch = None
+        if batch is None:
+            try:
+                batch = _batch_type(size)
+            except (OSError, MemoryError):
+                self.close()
+                return False
+        try:
+            return batch.recv_into(sock, packets, gro)
+        except NotImplementedError:
+            self._batch_socket = None
+            return len(packets) > 1
+        finally:
+            if batch.reusable and not self._idle:
+                self._idle.append(batch)
+                if self._batch_socket is None:  # Closed during the receive.
+                    self.close()
+            else:
+                batch.close()
+
+
+def sync_recv_dgram(
+    sock: socket.socket,
+    bufsize: int,
+    *,
+    gro: bool,
+    burst: bool = False,
+    read_ahead: DatagramReadAhead | None = None,
+) -> bytes | list[bytes]:
+    """Receive QUIC datagrams, skipping recoverable datagram size errors.
+
+    Reuse read_ahead across bursts to deliver buffered packets before later errors.
+    """
+
+    if read_ahead:
+        if read_ahead.pending:
+            queued = read_ahead.pending
+            if not burst or len(queued) == 1:
+                return queued.popleft()
+            return [
+                queued.popleft() for _ in range(min(len(queued), UDP_MAX_RECV_BURST))
+            ]
+        assert read_ahead.error is not None
+        error, read_ahead.error = read_ahead.error, None
+        raise error
+
+    def receive(timeout: float | None = None) -> bytes | list[bytes] | None:
+        if (
+            timeout is not None
+            and 0 < timeout < 0.001
+            and _uses_native_receive(sock, gro)
+        ):
+            # a 50 µs recv timeout rounds up to 1 ms when CPython uses poll().
+            # select() accepts microseconds, so a quiet socket needn't hold up QUIC.
+            try:
+                ready = bool(select.select((sock,), (), (), timeout)[0])
+            except ValueError:
+                if sock.fileno() < 0:  # Closed meanwhile, as recv would report.
+                    raise OSError(errno.EBADF, os.strerror(errno.EBADF)) from None
+                ready = wait_for_read(sock, timeout)
+            if not ready:
+                raise socket.timeout("timed out")
+        try:
+            return sync_recv_gro(sock, bufsize) if gro else sock.recv(bufsize)
+        except OSError as exc:
+            # Linux can report a previous send's path MTU error here. Winsock
+            # also reports WSAEMSGSIZE after truncating an incoming datagram.
+            if _is_msg_too_big(exc):
+                return None
+            raise
+
+    started = monotonic()
+    timeout = sock.gettimeout()
+    data = receive(timeout)
+    if data is None:
+        remaining = timeout
+        deadline = started + timeout if timeout else None
+        try:
+            while data is None:
+                if deadline is not None:
+                    remaining = deadline - monotonic()
+                    if remaining <= 0:
+                        raise socket.timeout("timed out")
+                    sock.settimeout(remaining)
+                data = receive(remaining)
+        finally:
+            if deadline is not None:
+                sock.settimeout(timeout)
+
+    if not burst or not data:
+        return data
+
+    datagrams = data if isinstance(data, list) else [data]
+    try:
+        # Without recvmmsg, drain queued datagrams without polling before each recv.
+        if _batch_type is None and not gro and _uses_native_receive(sock, gro):
+            try:
+                sock.settimeout(0)
+                for _ in range(UDP_MAX_RECV_BURST - 1):
+                    try:
+                        datagrams.append(sock.recv(bufsize))
+                    except OSError as exc:
+                        if not _is_msg_too_big(exc):
+                            raise
+            finally:
+                sock.settimeout(timeout)
+            return datagrams if len(datagrams) > 1 else data
+
+        poll = None
+        if (
+            len(datagrams) < UDP_MAX_RECV_BURST
+            and sys.platform == "linux"
+            and socket_wait.wait_for_socket is socket_wait.poll_wait_for_socket
+        ):
+            poller = select.poll()
+            poller.register(sock, select.POLLIN)
+            poll = poller.poll
+
+        while len(datagrams) < UDP_MAX_RECV_BURST:
+            if not (poll(0) if poll is not None else wait_for_read(sock, timeout=0)):
+                break
+            # A GRO batch is already coalesced. Read ahead once after a single packet.
+            if len(datagrams) == 1 and read_ahead is not None:
+                if read_ahead.recv_into(sock, datagrams, bufsize, gro):
+                    break
+
+            pending = receive()
+            if pending is None:
+                break
+            if isinstance(pending, list):
+                datagrams.extend(pending)
+            else:
+                datagrams.append(pending)
+    except (socket.timeout, BlockingIOError, InterruptedError):
+        # The queue emptied under us. That says nothing about the next read.
+        pass
+    except ValueError:
+        # select() and poll() reject a closed socket, select() also a high descriptor.
+        # Only the first one is an error, and it must reach callers as recv reports it.
+        if sock.fileno() < 0:
+            closed = OSError(errno.EBADF, os.strerror(errno.EBADF))
+            if read_ahead is None:
+                raise closed from None
+            read_ahead.error = closed
+    except OSError as exc:
+        if read_ahead is None:
+            raise
+        # The first receive succeeded. Report the read-ahead error on the next read.
+        read_ahead.error = exc.with_traceback(None)
+    # One kernel message can contain a whole GRO group.
+    if read_ahead is not None and len(datagrams) > UDP_MAX_RECV_BURST:
+        read_ahead.pending.extend(datagrams[UDP_MAX_RECV_BURST:])
+        del datagrams[UDP_MAX_RECV_BURST:]
+    return datagrams if len(datagrams) > 1 else data
 
 
 def sync_send_dgram(sock: socket.socket, data: bytes) -> None:

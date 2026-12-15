@@ -17,10 +17,12 @@
 # along with SickGear.  If not, see <http://www.gnu.org/licenses/>.
 
 import unittest
+from unittest import mock
+
 import test_lib as test
 from six import integer_types
 
-from sickgear import cache_db, mainDB, failed_db
+from sickgear import cache_db, db, mainDB, failed_db
 
 
 class DBBasicTests(test.SickbeardTestDBCase):
@@ -113,6 +115,70 @@ class DBBasicTests(test.SickbeardTestDBCase):
         for i, f in enumerate(field_list):
             self.assertEqual(str(result[-1][0][f]), str(insert_para[i]),
                              msg=f'Field {f}: {result[-1][0][f]} != {insert_para[i]}')
+
+    def test_mass_action_count_line(self):
+        # the count line is for a logged transaction only, and counts the rows a write changed, not a select
+        queries = [['UPDATE tv_shows SET paused = 0'], ['SELECT * FROM tv_shows'], ['SELECT * FROM tv_shows']]
+        for cur_log, cur_lines in ((False, []),
+                                   (True, ['Transaction with 3 queries executed affected at least 1 row'])):
+            with test.db.DBConnection() as sg_db, mock.patch.object(db.logger, 'debug') as debug, \
+                    mock.patch.object(db.logger, 'log'):
+                sg_db.action('INSERT INTO tv_shows (show_id, indexer_id, indexer) VALUES (1, 2, 1)')
+                sg_db.mass_action(queries, log_transaction=cur_log)
+                sg_db.action('DELETE FROM tv_shows')
+            self.assertEqual(cur_lines, [cur_c.args[0] for cur_c in debug.call_args_list
+                                         if cur_c.args[0].startswith('Transaction')])
+
+    def test_upgrade_check_lines(self):
+        # a database with no upgrade to do logs one line for its checks, not two lines per upgrade step
+        with test.db.DBConnection('cache.db') as sg_db, mock.patch.object(db.logger, 'debug') as debug,                 mock.patch.object(db.logger, 'log'):
+            db.upgrade_database(sg_db, cache_db.InitialSchema)
+        # the line that names the database it checks is at debug too
+        lines = [cur_c.args[0] for cur_c in debug.call_args_list
+                 if not cur_c.args[0].startswith('Checking database structure')]
+        self.assertEqual(1, len(lines), lines)
+        self.assertRegex(lines[0], r'^cache\.db structure is up-to-date, \d+ checks$')
+
+    def test_upgrade_step_whole_or_nothing(self):
+        # a step that fails part way leaves no part of it, a VACUUM waits until the step is saved
+        with test.db.DBConnection('cache.db') as sg_db:
+            with self.assertRaises(ValueError):
+                with sg_db.upgrade_step():
+                    sg_db.action('ALTER TABLE lastUpdate ADD step_col_a NUMERIC')
+                    sg_db.mass_action([['ALTER TABLE lastUpdate ADD step_col_b NUMERIC']])
+                    sg_db.action('VACUUM')
+                    raise ValueError('stop part way')
+            self.assertFalse(sg_db.has_column('lastUpdate', 'step_col_a'))
+            self.assertFalse(sg_db.has_column('lastUpdate', 'step_col_b'))
+            self.assertEqual([], sg_db.after_upgrade_step)
+
+            queries = []
+            sg_db.connection.set_trace_callback(queries.append)
+            with sg_db.upgrade_step():
+                sg_db.action('ALTER TABLE lastUpdate ADD step_col_a NUMERIC')
+                sg_db.action('VACUUM')
+                self.assertTrue(sg_db.connection.in_transaction)
+            sg_db.connection.set_trace_callback(None)
+            self.assertTrue(sg_db.has_column('lastUpdate', 'step_col_a'))
+            self.assertFalse(sg_db.connection.in_transaction)
+            self.assertEqual('VACUUM', queries[-1])
+
+    def test_new_db_made_at_latest_version(self):
+        # a new db is made at the latest version in one go by its InitialSchema, it runs no other upgrade step
+        import os
+        for cur_module, cur_upgrade in ((mainDB, lambda _db: db.migration_code(_db)),
+                                        (cache_db, lambda _db: db.upgrade_database(_db, cache_db.InitialSchema)),
+                                        (failed_db, lambda _db: db.upgrade_database(_db, failed_db.InitialSchema))):
+            cur_file = f'new_{cur_module.__name__.split(".")[-1]}.db'
+            try:
+                with test.db.DBConnection(cur_file) as sg_db, \
+                        mock.patch.object(db.DBConnection, 'upgrade_step', autospec=True,
+                                          side_effect=db.DBConnection.upgrade_step) as step:
+                    cur_upgrade(sg_db)
+                    self.assertEqual(cur_module.MAX_DB_VERSION, sg_db.check_db_version(), cur_file)
+                    self.assertEqual(1, step.call_count, cur_file)
+            finally:
+                os.remove(os.path.join(test.TESTDIR, cur_file))
 
 
 if '__main__' == __name__:

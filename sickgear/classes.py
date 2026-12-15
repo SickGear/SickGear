@@ -48,6 +48,9 @@ class SearchResult(LegacySearchResult):
         # noinspection PyTypeChecker
         self.provider = -1  # type: sickgear.providers.generic.GenericProvider
 
+        # the indexer behind an aggregating provider, e.g. a NZBHydra 2 indexer
+        self.source = ''  # type: AnyStr
+
         # release show object
         self._show_obj = None
 
@@ -104,6 +107,14 @@ class SearchResult(LegacySearchResult):
         # priority of result
         # -1 = low, 0 = normal, 1 = high
         self.priority = 0  # type: int
+
+    @property
+    def provider_label(self):
+        # type: (...) -> AnyStr
+        """
+        :return: the provider name for the log, with the indexer of an aggregating provider, e.g. Hydra::NZBGeek
+        """
+        return f'{self.provider.name}::{self.source}' if self.source else self.provider.name
 
     @property
     def puid_str(self):
@@ -306,6 +317,8 @@ class Proper(LegacyProper):
 
         self.episode_numbers = kwargs.get('episode_numbers', [])  # type: Optional[List[int]]
         self._vc = None  # type: Optional[int]
+        # the indexer behind an aggregating provider that gave the release, for the log of its snatch
+        self.source = kwargs.get('source', '')  # type: AnyStr
 
         super(Proper, self).__init__(**kwargs)
 

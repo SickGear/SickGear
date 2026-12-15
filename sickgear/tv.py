@@ -34,7 +34,7 @@ from functools import reduce
 from itertools import chain
 from weakref import ReferenceType
 
-import imdbpie
+import imdbgql
 import requests
 import subliminal
 from imdbpie import ImdbAPIError
@@ -1336,6 +1336,8 @@ class TVShow(TVShowBase):
         'path',
         'unique_name',
     )
+    # the IMDb API refused a request (403), no IMDb info is fetched until a restart
+    imdb_refused = False
 
     def __init__(self, tvid, prodid, lang='', show_result=None, imdb_info_result=None):
         # type: (int, int, Text, Optional[Row], Optional[Union[Row, Dict]]) -> None
@@ -1358,6 +1360,7 @@ class TVShow(TVShowBase):
         self._network_id = None  # type: Optional[int]
         self._network_is_stream = None  # type: Optional[bool]
         self._not_found_count = None  # type: None or int
+        self._prev_name = ''  # type: AnyStr
         self._paused = 0
         self._src_update_time = None  # type: Optional[integer_types]
 
@@ -1693,6 +1696,139 @@ class TVShow(TVShowBase):
             raise exceptions_helper.NoNFOException('Invalid folder for the show!')
 
     location = property(_get_location, _set_location)
+
+    @property
+    def prev_name(self):
+        # type: (...) -> AnyStr
+        """
+        :return: the name before the tv info source renamed the show, while its folder has that name, else ''
+        """
+        return self._prev_name
+
+    def folder_after_rename(self):
+        # type: (...) -> Optional[AnyStr]
+        """
+        :return: the folder named after the new name of the show, beside its folder of the old name
+        """
+        if not self._location:
+            return None
+        return os.path.join(os.path.dirname(os.path.normpath(self._location)),
+                            helpers.generate_show_dir_name(None, self._name))
+
+    def folder_has_prev_name(self):
+        # type: (...) -> bool
+        """
+        :return: True while the folder of a show renamed at its tv info source still has the old name
+        """
+        folder = os.path.basename(os.path.normpath(self._location or ''))
+        return bool(folder and self._prev_name
+                    and folder.lower() == helpers.generate_show_dir_name(None, self._prev_name).lower())
+
+    def add_old_name(self, old_name):
+        # type: (AnyStr) -> None
+        """
+        the name before the tv info source renamed the show becomes another name of the show, so a release named after
+        it still matches and searches try it too; it is removed like any other name on the edit show page
+        """
+        from . import scene_exceptions
+        if not old_name or old_name.lower() == (self._name or '').lower():
+            return
+        if any(old_name.lower() == _n.lower()
+               for _names in scene_exceptions.ReleaseMap().get_show_exceptions(self.tvid_prodid).values()
+               for _n in _names):
+            return
+        with db.DBConnection() as my_db:
+            my_db.action('INSERT INTO [scene_exceptions] (indexer, indexer_id, show_name, season) VALUES (?,?,?,?)',
+                         [self.tvid, self.prodid, old_name, -1])
+        # the other names of the show load again from the db
+        scene_exceptions.MEMCACHE.get('release_map', {}).pop((self.tvid, self.prodid), None)
+        name_cache.build_name_cache(update_only_scene=True)
+        logger.log(f'{self.tvid_prodid}: Added [{old_name}] to the other names of [{self._name}]')
+
+    def note_rename(self, old_name):
+        # type: (AnyStr) -> None
+        """
+        the tv info source renamed the show; while its folder has the old name, the old name is kept so the show page
+        offers to rename the folder, or with SHOW_FOLDER_RENAME_AUTO a show with no aired episode and no file gets the
+        folder of its new name now; a folder named otherwise by the user is left alone
+        """
+        folder = os.path.basename(os.path.normpath(self._location or ''))
+        if not folder or folder.lower() != helpers.generate_show_dir_name(None, old_name).lower():
+            return
+        self.dirty_setter('_prev_name')(self, old_name)
+        logger.log(f'{self.tvid_prodid}: {sickgear.TVInfoAPI(self.tvid).name} renamed [{old_name}] to [{self._name}],'
+                   f' the folder is still {folder}')
+        if sickgear.SHOW_FOLDER_RENAME_AUTO and not self.has_aired_or_files():
+            refused = self.rename_folder(updating=True)
+            if refused:
+                logger.log(f'{self.tvid_prodid}: Not renaming the folder of [{self._name}], {refused}')
+
+    def has_aired_or_files(self):
+        # type: (...) -> bool
+        """
+        :return: True if an episode of the show has aired or has a file
+        """
+        with db.DBConnection() as my_db:
+            return bool(my_db.select(
+                'SELECT 1 FROM tv_episodes WHERE indexer = ? AND showid = ?'
+                " AND ((1 < airdate AND airdate <= ?) OR location != '') LIMIT 1",
+                [self.tvid, self.prodid, datetime.date.today().toordinal()]))
+
+    def folder_rename_refused(self, updating=False):
+        # type: (bool) -> AnyStr
+        """
+        :param updating: True from the update of the show, its own task is then no reason to wait
+        :return: why the folder can not be renamed now, '' when it can
+        """
+        old_path, new_path = os.path.normpath(self._location or ''), self.folder_after_rename()
+        if not self.folder_has_prev_name() or not new_path:
+            return 'the folder does not have the old name of the show'
+        if not os.path.isdir(old_path):
+            return f'the folder {old_path} is missing'
+        if os.path.normcase(new_path) == os.path.normcase(old_path):
+            return 'the folder already has the new name'
+        if os.path.exists(new_path):
+            return f'a folder {new_path} exists'
+        if any(_s is not self and os.path.normcase(os.path.normpath(_s._location or '')) == os.path.normcase(new_path)
+               for _s in sickgear.showList):
+            return f'another show uses {new_path}'
+        if not updating and sickgear.show_queue_scheduler.action.is_show_queued(self):
+            return 'a task of the show is queued or running, try again once it is done'
+        try:
+            if os.stat(old_path).st_dev != os.stat(os.path.dirname(new_path)).st_dev:
+                return 'the new folder would be on another drive'
+        except OSError as e:
+            return f'the folder can not be read ({ex(e)})'
+        return ''
+
+    def rename_folder(self, updating=False):
+        # type: (bool) -> AnyStr
+        """
+        rename the folder of a show renamed at its tv info source to the new name, with the paths of its episode files
+
+        :param updating: True from the update of the show
+        :return: '' when renamed, else why not
+        """
+        refused = self.folder_rename_refused(updating)
+        if refused:
+            return refused
+        old_path, new_path = os.path.normpath(self._location), self.folder_after_rename()
+        try:
+            os.rename(old_path, new_path)
+        except OSError as e:
+            return f'the folder could not be renamed ({ex(e)})'
+        with db.DBConnection() as my_db:
+            my_db.action(
+                'UPDATE tv_episodes SET location = ? || substr(location, ?) WHERE indexer = ? AND showid = ?'
+                ' AND substr(location, 1, ?) = ?',
+                [new_path, len(old_path) + 1, self.tvid, self.prodid, len(old_path) + 1, old_path + os.sep])
+        # the episodes load again from the db with the new paths
+        self.release_episodes()
+        self.location = new_path
+        self.dirty_setter('_prev_name')(self, '')
+        self.save_to_db()
+        logger.log(f'{self.tvid_prodid}: Renamed the folder of [{self._name}] from {old_path} to {new_path}')
+        return ''
 
     def release_episodes(self):
         # type: (...) -> int
@@ -2777,6 +2913,7 @@ class TVShow(TVShowBase):
         self._lang = self._lang or show_result['lang'] or ''
         self._last_update_indexer = show_result['last_update_indexer']
         self._name = self._name or show_result['show_name'] or ''
+        self._prev_name = ('prev_name' in show_result.keys() and show_result['prev_name']) or ''
         self._network_country = show_result['network_country']
         self._network_country_code = show_result['network_country_code']
         self._network_id = show_result['network_id']
@@ -2961,7 +3098,11 @@ class TVShow(TVShowBase):
         self.reset_not_found_count()
 
         try:
+            old_name = self._name
             self.name = show_info['seriesname'].strip()
+            if old_name and old_name != self._name:
+                self.add_old_name(old_name)
+                self.note_rename(old_name)
         except AttributeError:
             raise BaseTVinfoAttributenotfound(
                 f'Found {self.tvid_prodid}, but attribute "seriesname" was empty.')
@@ -3182,7 +3323,7 @@ class TVShow(TVShowBase):
 
     def load_imdb_info(self):
 
-        if not sickgear.USE_IMDB_INFO:
+        if not sickgear.USE_IMDB_INFO or TVShow.imdb_refused:
             return
 
         logger.debug(f'Retrieving show info [{self._name}] from IMDb')
@@ -3193,25 +3334,43 @@ class TVShow(TVShowBase):
             logger.error(f'{traceback.format_exc()}')
 
     @staticmethod
-    def check_imdb_redirect(imdb_id):
-        # type: (Union[AnyStr, integer_types]) -> Optional[AnyStr]
+    def _imdb_graphql(imdb_id):
+        # type: (AnyStr) -> Tuple[AnyStr, Dict, Dict, Dict, Dict]
         """
+        the IMDb app API of imdbpie refuses requests, its GraphQL API gives the same show info in one request
 
-        :param imdb_id: imdb id
+        :param imdb_id: imdb id, e.g. tt0903747
+        :return: the id IMDb has for it now, then ratings, akas, show and certificates, in the form the imdbpie calls
+        gave them
         """
-        try:
-            if (actual_id := imdbpie.Imdb(cachedir=os.path.join(sickgear.CACHE_DIR, 'imdb-pie')).get_real_title_id(
-                    imdb_id)) != imdb_id and actual_id:
-                return actual_id
-        except (BaseException, Exception):
-            pass
-        # page_url = 'https://www.imdb.com/title/{0}/'.format(imdb_id)
-        # try:
-        #     response = requests.head(page_url, allow_redirects=True)
-        #     if response.history and any(_h for _h in response.history if 301 == _h.status_code):
-        #         return helpers.parse_imdb_id(response.url)
-        # except (BaseException, Exception):
-        #     pass
+        resp = imdbgql.graphql.fetch_title(imdb_id)
+        if None is resp:
+            raise ImdbAPIError('no answer from the IMDb API')
+        title = (resp.get('data') or {}).get('title') or {}
+        if not (title.get('titleText') or {}).get('text'):
+            raise LookupError('Title not found')
+        if 'tvEpisode' == (title.get('titleType') or {}).get('id'):
+            raise LookupError('Title was an episode')
+
+        def nodes(name):
+            return [cur_edge['node'] for cur_edge in (title.get(name) or {}).get('edges') or []]
+
+        ratings = title.get('ratingsSummary') or {}
+        certificates = {}
+        for cur_cert in nodes('certificates'):
+            certificates.setdefault((cur_cert.get('country') or {}).get('id'), []).append(
+                {'certificate': cur_cert.get('rating'),
+                 'attributes': [_a['text'] for _a in cur_cert.get('attributes') or []] or None})
+        return (title.get('id'), {'rating': ratings.get('aggregateRating'), 'ratingCount': ratings.get('voteCount')},
+                {'alternateTitles': [{'title': _n.get('text'), 'region': (_n.get('country') or {}).get('id')}
+                                     for _n in nodes('akas')]},
+                {'title': title['titleText']['text'], 'year': (title.get('releaseYear') or {}).get('year'),
+                 'runningTimes': [{'timeMinutes': title['runtime']['seconds'] // 60}] if title.get('runtime') else [],
+                 'titleType': (title.get('titleType') or {}).get('id'),
+                 'numberOfEpisodes': ((title.get('episodes') or {}).get('episodes') or {}).get('total'),
+                 'genres': [_g['text'] for _g in (title.get('genres') or {}).get('genres') or []],
+                 'origins': [_c['id'] for _c in (title.get('countriesOfOrigin') or {}).get('countries') or []]},
+                {'certificates': certificates})
 
     def _get_imdb_info(self, retry=False):
         # type: (bool) -> None
@@ -3238,25 +3397,15 @@ class TVShow(TVShowBase):
         imdb_certificates = None
         try:
             imdb_id = str(self._imdbid or 'tt%07d' % self.ids[indexermapper.TVINFO_IMDB]['id'])
-            redirect_check = self.check_imdb_redirect(imdb_id)
-            if redirect_check:
-                self._imdbid = redirect_check
-                imdb_id = redirect_check
-                imdb_info['imdb_id'] = self.imdbid
-            i = imdbpie.Imdb(exclude_episodes=True, cachedir=os.path.join(sickgear.CACHE_DIR, 'imdb-pie'))
             if not helpers.parse_imdb_id(imdb_id):
                 logger.warning(f'Not a valid imdbid: {imdb_id} for show: {self._name}')
                 return
-            imdb_ratings = i.get_title_ratings(imdb_id=imdb_id)
-            imdb_akas = i.get_title_versions(imdb_id=imdb_id)
-            imdb_tv = i.get_title_auxiliary(imdb_id=imdb_id)
-            ipie = getattr(imdbpie.__dict__.get('imdbpie'), '_SIMPLE_GET_ENDPOINTS', None)
-            if ipie:
-                ipie.update({
-                    'get_title_certificates': '/title/{imdb_id}/certificates',
-                    'get_title_parentalguide': '/title/{imdb_id}/parentalguide',
-                })
-                imdb_certificates = i.get_title_certificates(imdb_id=imdb_id)
+            actual_id, imdb_ratings, imdb_akas, imdb_tv, imdb_certificates = self._imdb_graphql(imdb_id)
+            # IMDb answers with the id an old id now points to
+            if actual_id and actual_id != imdb_id:
+                self._imdbid = actual_id
+                imdb_id = actual_id
+                imdb_info['imdb_id'] = self.imdbid
         except LookupError as e:
             if 'Title was an episode' in ex(e) and imdb_id == 'tt%07d' % self.ids[indexermapper.TVINFO_IMDB]['id']:
                 self.ids[indexermapper.TVINFO_IMDB]['id'] = 0
@@ -3271,8 +3420,13 @@ class TVShow(TVShowBase):
                         return
             logger.warning(f'imdbid: {imdb_id} not found. Error: {ex(e)}')
             return
-        except ImdbAPIError as e:
-            logger.warning(f'Imdb API Error: {ex(e)}')
+        except (ImdbAPIError, requests.exceptions.HTTPError) as e:
+            if not ex(e).startswith('403'):
+                logger.warning(f'Imdb API Error: {ex(e)}')
+            elif not TVShow.imdb_refused:
+                TVShow.imdb_refused = True
+                logger.warning(f'IMDb info is not available, its API refuses requests ({ex(e)}),'
+                               f' no show IMDb info updates until a restart')
             return
         except (BaseException, Exception) as e:
             logger.warning(f'Error: {ex(e)} retrieving imdb id: {imdb_id}')
@@ -3415,6 +3569,9 @@ class TVShow(TVShowBase):
 
         with db.DBConnection() as sg_db:
             sg_db.mass_action(sql_l)
+        # the releases of the show kept by the snatch cache
+        with db.DBConnection('snatch.db') as sg_db:
+            sg_db.action('DELETE FROM release_cache WHERE indexer = ? AND indexerid = ?', [self.tvid, self.prodid])
         self.remove_character_images()
 
         name_cache.remove_from_namecache(self.tvid, self.prodid)
@@ -3693,6 +3850,10 @@ class TVShow(TVShowBase):
             with db.DBConnection('failed.db') as sg_db:
                 sg_db.action('UPDATE history SET indexer = ?, showid = ? WHERE indexer = ? AND showid = ?',
                              [self.tvid, self.prodid, old_tvid, old_prodid])
+            # the releases kept by the snatch cache are of the show at its new source
+            with db.DBConnection('snatch.db') as sg_db:
+                sg_db.action('UPDATE release_cache SET indexer = ?, indexerid = ? WHERE indexer = ? AND indexerid = ?',
+                             [self.tvid, self.prodid, old_tvid, old_prodid])
             del_mapping(old_tvid, old_prodid)
             try:
                 for cur_cast in self.cast_list:  # type: Character
@@ -3773,6 +3934,7 @@ class TVShow(TVShowBase):
             lang=self._lang, imdb_id=self._imdbid,
             last_update_indexer=self._last_update_indexer,
             location=self._location,
+            prev_name=self._prev_name,
             network=self.internal_network,
             network_country=self._network_country,
             network_country_code=self._network_country_code,
@@ -4650,10 +4812,6 @@ class TVEpisode(TVEpisodeBase):
                            ' not bothering to change the episode statuses since it\'d probably be invalid')
             return
 
-        if self._location:
-            logger.debug(f'{self._show_obj.tvid_prodid}: Setting status for {season}x{episode}'
-                         f' based on status {statusStrings[self._status]} and existence of {self._location}')
-
         # if we don't have the file
         if not os.path.isfile(self._location):
 
@@ -5252,7 +5410,6 @@ class TVEpisode(TVEpisodeBase):
 
             result_name = result_name.replace('%RG', 'SickGear')
             result_name = result_name.replace('%rg', 'SickGear')
-            logger.debug(f'Episode has no release name, replacing it with a generic one: {result_name}')
 
         if not replace_map['%RT']:
             result_name = re.sub('([ _.-]*)%RT([ _.-]*)', r'\2', result_name)
@@ -5366,8 +5523,6 @@ class TVEpisode(TVEpisodeBase):
                 result_name = result_name.replace(cur_name_group, cur_name_group_result)
 
         result_name = self._format_string(result_name, replace_map)
-
-        logger.debug(f'formatting pattern: {pattern} -> {result_name}')
 
         return result_name
 

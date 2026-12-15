@@ -53,6 +53,7 @@ from json import dumps
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..utils.parse import is_phone_no, parse_phone_no, validate_regex
 from .base import NotifyBase
@@ -158,14 +159,14 @@ class NotifyEight00com(NotifyBase):
         if not self.token:
             msg = "An 800.com Personal Access Token must be specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Validate the from (source) phone number
         result = is_phone_no(source)
         if not result:
             msg = "The 800.com from phone # ({}) is invalid.".format(source)
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Store our source number as digits only
         self.source = result["full"]
@@ -174,7 +175,8 @@ class NotifyEight00com(NotifyBase):
         self.targets = []
 
         # Track if we encountered any error parsing targets
-        has_error = False
+        # Keep refused phone numbers so url() can write them back
+        self.invalid_targets = []
         for target in parse_phone_no(targets):
             # Validate each target phone number
             result = is_phone_no(target)
@@ -182,13 +184,15 @@ class NotifyEight00com(NotifyBase):
                 self.targets.append(result["full"])
                 continue
 
-            has_error = True
+            self.invalid_targets.append(target)
             self.logger.warning(
                 "Dropped invalid 800.com phone # (%s).",
                 target,
             )
 
-        if not targets and not has_error:
+        # Fall back to ourselves only when no phone numbers were given.
+        # If every number given was refused, there is nobody to notify
+        if not self.targets and not self.invalid_targets:
             # Default: send to ourselves when no target is provided
             self.targets.append(self.source)
 
@@ -224,6 +228,11 @@ class NotifyEight00com(NotifyBase):
             # Pop the next recipient
             target = targets.pop(0)
 
+            # Skip a target that already accepted this message so a
+            # retry does not deliver it twice.
+            if self.is_delivered(target):
+                continue
+
             # Build the E.164-style sender and recipient strings
             sender = "+{}".format(self.source)
             recipient = "+{}".format(target)
@@ -240,11 +249,15 @@ class NotifyEight00com(NotifyBase):
                     sender, recipient, body, attach, headers
                 ):
                     has_error = True
+                    continue
 
-            else:
+            elif not self._send_sms(sender, recipient, body, headers):
                 # Send as a plain SMS
-                if not self._send_sms(sender, recipient, body, headers):
-                    has_error = True
+                has_error = True
+                continue
+
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
 
         return not has_error
 
@@ -436,10 +449,12 @@ class NotifyEight00com(NotifyBase):
         params = self.url_parameters(privacy=privacy, *args, **kwargs)
 
         # Omit the target list when the only target is ourselves
+        # Refused phone numbers are written back after the valid ones
+        # so that loading this URL again still has nobody to notify
         targets = (
             []
-            if len(self.targets) == 1 and self.targets[0] == self.source
-            else self.targets
+            if self.targets == [self.source] and not self.invalid_targets
+            else self.targets + self.invalid_targets
         )
 
         return "{schema}://{token}@{source}/{targets}?{params}".format(

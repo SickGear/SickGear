@@ -28,6 +28,7 @@ if typing.TYPE_CHECKING:
     from typing_extensions import Literal
 
 from qh3 import (
+    __version__ as qh3_version,
     H3Connection,
     H3Error,
     ProtocolError,
@@ -61,6 +62,10 @@ from ...events import (
     StreamStopSendingReceived,
 )
 from .._protocols import HTTP3Protocol
+
+
+_QH3_REQUIRES_BYTES = tuple(map(int, qh3_version.split(".")[:2])) < (2, 1)
+_QH3_HAS_CANCEL_STREAM = hasattr(H3Connection, "cancel_stream")
 
 
 QUIC_RELEVANT_EVENT_TYPES = {
@@ -235,38 +240,52 @@ class HTTP3ProtocolAioQuicImpl(HTTP3Protocol):
         self._http.send_headers(stream_id, headers, end_stream)  # type: ignore[arg-type]
 
     def submit_data(
-        self, stream_id: int, data: bytes, end_stream: bool = False
+        self,
+        stream_id: int,
+        data: bytes | bytearray | memoryview,
+        end_stream: bool = False,
     ) -> None:
         assert self._http is not None
         # STOP_SENDING may finish this direction before extension cleanup sends FIN.
-        if end_stream and not data and stream_id not in self._sending_streams:
+        if (
+            end_stream
+            and stream_id not in self._sending_streams
+            and memoryview(data).nbytes == 0
+        ):
             return
+        if _QH3_REQUIRES_BYTES and not isinstance(data, bytes):
+            data = bytes(data)
+        elif isinstance(data, memoryview) and not data.c_contiguous:
+            data = data.tobytes()
         self._http.send_data(stream_id, data, end_stream)
         if end_stream:
             self._sending_streams.discard(stream_id)
 
     def submit_stream_reset(self, stream_id: int, error_code: int = 0x10C) -> None:
-        """Discard local events and cancel unfinished directions (H3_REQUEST_CANCELLED)."""
+        """Discard local events and cancel the HTTP/3 stream."""
         self._events.discard(stream_id)
         assert self._http is not None
-        stream = self._http._stream.get(stream_id)
-        if stream_id in self._open_streams:
-            self._open_streams.discard(stream_id)
+        if _QH3_HAS_CANCEL_STREAM:
+            self._http.cancel_stream(stream_id, error_code)
+        else:  # Defensive: qh3 < 2.1.2 workaround
+            stream = self._http._stream.get(stream_id)
             # FIN may already have arrived while HTTP/3 is decoding trailers.
-            if stream is None or not getattr(stream, "receiving_ended", stream.ended):
+            if stream_id in self._open_streams and (
+                stream is None or not getattr(stream, "receiving_ended", stream.ended)
+            ):
                 self._quic.stop_stream(stream_id, error_code)
-        if stream_id in self._sending_streams:
-            self._sending_streams.discard(stream_id)
-            self._quic.reset_stream(stream_id, error_code)
-        if stream is not None and stream.blocked:
-            # QPACK may still need this context to finish decoding trailers.
-            # Keep its bookkeeping, but release payload and never deliver its events.
-            stream.buffer = type(stream.buffer)()
-            stream.ended = True
-            stream.receiving_ended = True
-            stream.sending_ended = True
-        else:
-            self._http._stream.pop(stream_id, None)
+            if stream_id in self._sending_streams:
+                self._quic.reset_stream(stream_id, error_code)
+            if stream is not None and stream.blocked:
+                # QPACK still needs this context to finish decoding trailers.
+                stream.buffer = type(stream.buffer)()
+                stream.ended = True
+                stream.receiving_ended = True
+                stream.sending_ended = True
+            else:
+                self._http._stream.pop(stream_id, None)
+        self._open_streams.discard(stream_id)
+        self._sending_streams.discard(stream_id)
 
     def next_event(self, stream_id: int | None = None) -> Event | None:
         return self._events.popleft(stream_id)
@@ -276,8 +295,11 @@ class HTTP3ProtocolAioQuicImpl(HTTP3Protocol):
         *,
         stream_id: int | None = None,
         excl_event: tuple[type[Event], ...] | None = None,
+        ignore_connection_events: bool = False,
     ) -> bool:
-        return self._events.has(stream_id=stream_id, excl_event=excl_event)
+        return self._events.has(
+            stream_id, excl_event, ignore_connection_events=ignore_connection_events
+        )
 
     def connection_lost(self) -> None:
         self._terminated = True
@@ -330,7 +352,8 @@ class HTTP3ProtocolAioQuicImpl(HTTP3Protocol):
             # the QUIC state machine returns datagrams (addr, packet)
             # the client never have to worry about the destination
             # unless server yield a preferred address?
-            self._packets.extend(e[0] for e in self._quic.datagrams_to_send(now=now))
+            for datagram, _ in self._quic.datagrams_to_send(now=now):
+                self._packets.append(datagram)
             self._next_timer = self._quic.get_timer()
 
         if not self._packets:
@@ -346,13 +369,13 @@ class HTTP3ProtocolAioQuicImpl(HTTP3Protocol):
 
         for quic_event in iter(self._quic.next_event, None):
             if (
-                isinstance(quic_event, quic_events.StreamDataReceived)
+                not _QH3_HAS_CANCEL_STREAM
+                and isinstance(quic_event, quic_events.StreamDataReceived)
                 and quic_event.stream_id % 4 == 0
                 and quic_event.stream_id not in self._open_streams
             ):
-                # QUIC still processes transport/flow control; abandoned payload
-                # must not recreate HTTP/3 stream buffers or application events.
-                continue
+                # Newer qh3 needs the peer's FIN to retire a cancelled stream.
+                continue  # Defensive: older qh3 would recreate the stream.
             qe = self._map_quic_event(quic_event)
 
             if qe is not None:
@@ -473,7 +496,7 @@ class HTTP3ProtocolAioQuicImpl(HTTP3Protocol):
 
         if event_type is h3_events.HeadersReceived:
             if h3_event.stream_id not in self._open_streams:  # type: ignore[attr-defined]
-                return None
+                return None  # Defensive: older qh3 may unblock cancelled trailers.
             stream_ended = h3_event.stream_ended  # type: ignore[attr-defined]
             if stream_ended:
                 self._open_streams.discard(h3_event.stream_id)  # type: ignore[attr-defined]

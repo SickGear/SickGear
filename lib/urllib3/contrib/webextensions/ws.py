@@ -3,6 +3,7 @@ from __future__ import annotations
 import socket
 import sys
 import time
+import zlib
 from threading import Lock
 from contextlib import nullcontext
 import typing
@@ -23,22 +24,117 @@ from wsproto.events import (
     TextMessage,
 )
 from wsproto.extensions import PerMessageDeflate
+from wsproto.frame_protocol import (
+    CloseReason,
+    FrameDecoder,
+    FrameProtocol,
+    Opcode,
+    RsvBits,
+)
 from wsproto.utilities import ProtocolError as WebSocketProtocolError
+from wsproto.utilities import RemoteProtocolError
 
+from ... import _constant
 from ...backend import HttpVersion
 from ...exceptions import ProtocolError, ReadTimeoutError
 from ...util.wait import wait_for_read
+from ..bulkio import met_ahead
 from ...util.ssltransport import SSLTransport
 from ...util.traffic_police import UnavailableTraffic
 from .protocol import ExtensionFromHTTP
+
+
+class _BoundedDeflate(PerMessageDeflate):
+    """Bound decompression and count plain messages when compression is declined."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.remaining = _constant.WEBSOCKET_MAX_MESSAGE_SIZE
+        self.pending_text: list[str] = []
+        self.control = self.compressed = False
+        self.decoder: zlib._Decompress | None = None
+
+    def check_size(self, event: TextMessage | BytesMessage) -> None:
+        if self.enabled():
+            return
+        data = event.data
+        size = len(data)
+        # UTF-8 needs at most four bytes per character. Only encode near the limit.
+        if isinstance(data, str) and not data.isascii():
+            size *= 4
+            if not event.message_finished or size > self.remaining:
+                self.pending_text.append(data)
+        if size > self.remaining:
+            for part in self.pending_text:
+                self.remaining += 4 * len(part) - len(part.encode("utf-8"))
+            self.pending_text.clear()
+        self._consume(size)
+        if event.message_finished:
+            self.remaining = _constant.WEBSOCKET_MAX_MESSAGE_SIZE
+            self.pending_text.clear()
+
+    def frame_inbound_header(
+        self,
+        proto: FrameDecoder | FrameProtocol,
+        opcode: Opcode,
+        rsv: RsvBits,
+        payload_length: int,
+    ) -> RsvBits:
+        self.control = opcode.iscontrol()
+        start = opcode in (Opcode.TEXT, Opcode.BINARY)
+        if start:
+            self.remaining = _constant.WEBSOCKET_MAX_MESSAGE_SIZE
+            self.compressed = rsv.rsv1
+            if self.compressed and self.decoder is None:
+                self.decoder = zlib.decompressobj(-self.server_max_window_bits)
+        if not self.control and not self.compressed:
+            self._consume(payload_length)
+        return RsvBits(start, False, False)
+
+    def _consume(self, size: int) -> None:
+        self.remaining -= size
+        if self.remaining < 0:
+            raise RemoteProtocolError(
+                "Incoming WebSocket message exceeds the limit of "
+                f"{_constant.WEBSOCKET_MAX_MESSAGE_SIZE:,} bytes (close code 1009).",
+                event_hint=CloseConnection(CloseReason.MESSAGE_TOO_BIG),
+            )
+
+    def frame_inbound_payload_data(
+        self, proto: FrameDecoder | FrameProtocol, data: bytes
+    ) -> bytes | CloseReason:
+        if self.control or not self.compressed:
+            return data
+        assert self.decoder is not None
+        try:
+            # Ask for one extra byte. Zero means unlimited to zlib.
+            data = self.decoder.decompress(data, self.remaining + 1)
+        except zlib.error:
+            return CloseReason.INVALID_FRAME_PAYLOAD_DATA
+        self._consume(len(data))
+        return data
+
+    def frame_inbound_complete(
+        self, proto: FrameDecoder | FrameProtocol, fin: bool
+    ) -> bytes | CloseReason | None:
+        if not fin or self.control or not self.compressed:
+            return None
+        # Restore the DEFLATE sync marker under the same output limit.
+        tail = self.frame_inbound_payload_data(proto, b"\x00\x00\xff\xff")
+        self.compressed = False
+        if self.server_no_context_takeover:
+            self.decoder = None
+        return tail
 
 
 class WebSocketExtensionFromHTTP(ExtensionFromHTTP):
     def __init__(self) -> None:
         super().__init__()
         self._protocol: WSConnection | Connection = WSConnection(ConnectionType.CLIENT)
+        self._deflate = _BoundedDeflate()
         self._request_headers: dict[str, str] | None = None
         self._remote_shutdown: bool = False
+        self._close_code: int = 1000
         self._read_closed = False
         self._read_lock = Lock()
         self._read_wait_lock = (
@@ -108,9 +204,7 @@ class WebSocketExtensionFromHTTP(ExtensionFromHTTP):
 
         try:
             raw_data_to_socket = self._protocol.send(
-                Request(
-                    host="example.com", target="/", extensions=(PerMessageDeflate(),)
-                )
+                Request(host="example.com", target="/", extensions=(self._deflate,))
             )
         except (
             WebSocketProtocolError
@@ -137,6 +231,7 @@ class WebSocketExtensionFromHTTP(ExtensionFromHTTP):
     def close(self) -> None:
         """End the WebSocket and release its transport ownership."""
         self._read_closed = True
+        self._deflate.pending_text.clear()
         response, police = self._response, self._police_officer
         if self._dsa is not None and police is not None:
             try:
@@ -146,7 +241,9 @@ class WebSocketExtensionFromHTTP(ExtensionFromHTTP):
                         return
                     if not self._remote_shutdown:
                         try:
-                            data_to_send = self._protocol.send(CloseConnection(0))
+                            data_to_send = self._protocol.send(
+                                CloseConnection(self._close_code)
+                            )
                             dsa.sendall(data_to_send)
                         except (WebSocketProtocolError, OSError, AssertionError):
                             pass
@@ -194,7 +291,7 @@ class WebSocketExtensionFromHTTP(ExtensionFromHTTP):
             if self._read_closed:
                 return None
             text_buf: list[str] = []
-            bytes_buf: list[bytes] = []
+            bytes_buf: list[bytes | bytearray] = []
             before_pick = None
             self._read_deadline = None
             self._ready_socket = None
@@ -220,14 +317,16 @@ class WebSocketExtensionFromHTTP(ExtensionFromHTTP):
                     try:
                         for event in self._protocol.events():
                             if isinstance(event, TextMessage):
+                                self._deflate.check_size(event)
                                 if event.message_finished and not text_buf:
                                     return event.data
                                 text_buf.append(event.data)
                                 if event.message_finished:
                                     return "".join(text_buf)
                             elif isinstance(event, BytesMessage):
+                                self._deflate.check_size(event)
                                 if event.message_finished and not bytes_buf:
-                                    return event.data
+                                    return bytes(event.data)
                                 bytes_buf.append(event.data)
                                 if event.message_finished:
                                     return b"".join(bytes_buf)
@@ -285,14 +384,16 @@ class WebSocketExtensionFromHTTP(ExtensionFromHTTP):
                         try:
                             for event in self._protocol.events():
                                 if isinstance(event, TextMessage):
+                                    self._deflate.check_size(event)
                                     if event.message_finished and not text_buf:
                                         return event.data
                                     text_buf.append(event.data)
                                     if event.message_finished:
                                         return "".join(text_buf)
                                 elif isinstance(event, BytesMessage):
+                                    self._deflate.check_size(event)
                                     if event.message_finished and not bytes_buf:
-                                        return event.data
+                                        return bytes(event.data)
                                     bytes_buf.append(event.data)
                                     if event.message_finished:
                                         return b"".join(bytes_buf)
@@ -318,6 +419,11 @@ class WebSocketExtensionFromHTTP(ExtensionFromHTTP):
                         if cooperative:
                             break
                 before_pick = self._before_read_pick
+        except RemoteProtocolError as e:
+            if isinstance(e.event_hint, CloseConnection):
+                self._close_code = e.event_hint.code
+            self.close()
+            raise ProtocolError(str(e)) from None
         except (socket.timeout, TimeoutError) as e:
             # Queue and socket timeouts are distinct before Python 3.10.
             pool = self._response._pool if self._response is not None else None
@@ -342,6 +448,9 @@ class WebSocketExtensionFromHTTP(ExtensionFromHTTP):
         sock = conn.sock
         if sock is self._ready_socket:
             return None
+        # QUIC datagrams a previous burst read ahead never show up as readable.
+        if conn._dgram_read_ahead:
+            return None
         pending_sock = sock
         while isinstance(pending_sock, SSLTransport):
             if pending_sock.sslobj.pending() or pending_sock.incoming.pending:
@@ -349,6 +458,9 @@ class WebSocketExtensionFromHTTP(ExtensionFromHTTP):
             pending_sock = pending_sock.socket
         pending = getattr(pending_sock, "pending", None)
         if pending is not None and pending():
+            return None
+        # a read ahead may have taken the end of the stream already.
+        if met_ahead(sock):
             return None
         if self._read_deadline is None:
             self._read_timeout = sock.gettimeout()

@@ -135,7 +135,11 @@ class WebServer(threading.Thread):
         self.app.add_handlers(self.re_host_pattern, [
             (rf"{self.options['web_root']}/api(/?.*)", webapi.ApiServerLoading),
             (rf"{self.options['web_root']}/home/is-alive(/?.*)", webserve.IsAliveHandler),
+            # the stream of notifications, before the ui route that would take it
+            (rf"{self.options['web_root']}/ui/notify-stream/?", webserve.NotifyStreamHandler),
             (rf"{self.options['web_root']}/ui(/?.*)", webserve.UI),
+            # the stream of new log lines of the view-log page, so the page tries again until SickGear is up
+            (rf"{self.options['web_root']}/events/view-log-stream/?", webserve.LogStreamLoadingHandler),
             (rf"{self.options['web_root']}(/?.*)", webserve.LoadingWebHandler),
             # ----------------------------------------------------------------------------------------------------------
             # legacy deprecated Aug 2019
@@ -193,10 +197,13 @@ class WebServer(threading.Thread):
 
         # Main Handler
         self.app.add_handlers(self.re_host_pattern, [
+            # the stream of notifications, before the ui route that would take it
+            (rf"{self.options['web_root']}/ui/notify-stream/?", webserve.NotifyStreamHandler),
             (rf"{self.options['web_root']}/ui(/?.*)", webserve.UI),
             (rf"{self.options['web_root']}/home/is-alive(/?.*)", webserve.IsAliveHandler),
             (rf"{self.options['web_root']}/imagecache(/?.*)", webserve.CachedImages),
             (rf"{self.options['web_root']}/cache(/?.*)", webserve.Cache),
+            (rf"{self.options['web_root']}/csp-report/?", webserve.CspReportHandler),
             (rf"{self.options['web_root']}(/?update-watched-state-kodi/?)", webserve.NoXSRFHandler),
             (rf"{self.options['web_root']}(/?update-watched-state-kodi-legacy/?)", webserve.NoXSRFHandler,
              {'legacy': True}),
@@ -221,6 +228,8 @@ class WebServer(threading.Thread):
             (rf"{self.options['web_root']}/manage/(/?.*)", webserve.Manage),
             (rf"{self.options['web_root']}/config(/?.*)", webserve.Config),
             (rf"{self.options['web_root']}/browser(/?.*)", webserve.WebFileBrowser),
+            # the stream of new log lines of the view-log page, before the events route that would take it
+            (rf"{self.options['web_root']}/events/view-log-stream/?", webserve.LogStreamHandler),
             (rf"{self.options['web_root']}/errors(/?.*)", webserve.EventLogs),
             (rf"{self.options['web_root']}/events(/?.*)", webserve.EventLogs),
             (rf"{self.options['web_root']}/history(/?.*)", webserve.History),

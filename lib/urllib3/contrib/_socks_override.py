@@ -45,13 +45,10 @@ class Resolver(abc.AsyncResolver):
             type=socket.SOCK_STREAM,
         )
 
-        if not infos:  # Defensive:
-            raise OSError(f"Can`t resolve address {host}:{port} [{family}]")
-
-        infos = sorted(infos, key=lambda info: info[0])
-
-        family, _, _, _, address = infos[0]
-        return family, address[0]
+        for family, _, _, _, address in sorted(infos, key=lambda info: info[0]):
+            if isinstance(address[0], str):
+                return family, address[0]
+        raise OSError(f"Can`t resolve address {host}:{port} [{family}]")
 
 
 def create_connector(

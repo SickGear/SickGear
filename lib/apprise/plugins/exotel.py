@@ -31,11 +31,13 @@ import re
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..url import PrivacyMode
 from ..utils.parse import (
     is_phone_no,
     parse_bool,
+    parse_choice,
     parse_phone_no,
     validate_regex,
 )
@@ -268,7 +270,7 @@ class NotifyExotel(NotifyBase):
         if not self.sid:
             msg = "An invalid Exotel SID ({}) was specified.".format(sid)
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # API Token (associated with account)
         self.token = validate_regex(token)
@@ -277,7 +279,7 @@ class NotifyExotel(NotifyBase):
                 token
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # API Key used as the HTTP Basic Auth username. Older URLs did not
         # carry this separately, so default it to the account SID.
@@ -287,7 +289,7 @@ class NotifyExotel(NotifyBase):
                 apikey
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Used for URL generation afterwards only
         self.invalid_targets = []
@@ -309,7 +311,7 @@ class NotifyExotel(NotifyBase):
                 region_name
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Define whether or not we should set the unicode flag
         self.unicode = (
@@ -340,18 +342,7 @@ class NotifyExotel(NotifyBase):
             # Allow partial matching against supported priorities:
             # normal, norma, norm, nor, no, n (for normal)
             # high, hig, hi, h (for high)
-            result = (
-                next(
-                    (
-                        key
-                        for key in EXOTEL_PRIORITY_MAP
-                        if key.startswith(self.priority)
-                    ),
-                    None,
-                )
-                if self.priority
-                else None
-            )
+            result = parse_choice(self.priority, EXOTEL_PRIORITY_MAP)
 
             # Now test to see if we got a match
             if not result:
@@ -359,7 +350,7 @@ class NotifyExotel(NotifyBase):
                     priority
                 )
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
 
             # store our successfully looked up priority
             self.priority = EXOTEL_PRIORITY_MAP[result]
@@ -374,7 +365,7 @@ class NotifyExotel(NotifyBase):
                 "({}) is invalid.".format(source)
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Store our parsed value
         self.source = result
@@ -453,6 +444,11 @@ class NotifyExotel(NotifyBase):
             # Get our target to notify
             target = targets.pop(0)
 
+            # Skip a target that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(target):
+                continue
+
             # Prepare our user(s)
             payload["To"] = target
 
@@ -524,6 +520,9 @@ class NotifyExotel(NotifyBase):
                 # Mark our failure
                 has_error = True
                 continue
+
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
 
         return not has_error
 

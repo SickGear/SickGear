@@ -7,8 +7,9 @@ import re
 import sys
 import typing
 import warnings
-from contextlib import contextmanager
+from contextlib import nullcontext
 from socket import timeout as SocketTimeout
+from types import TracebackType
 
 try:
     import zlib
@@ -76,6 +77,7 @@ except ImportError:
     from .util.response import BytesQueueBuffer
 
 if typing.TYPE_CHECKING:
+    from .backend._async._base import AsyncLowLevelResponse
     from email.message import Message
 
     from typing_extensions import Literal
@@ -461,6 +463,71 @@ def _get_decoder(mode: str) -> ContentDecoder:
     raise DecodeError(
         f"Unsupported content encoding: {mode}"
     )  # Defensive: no matching decoder and zlib is unavailable.
+
+
+class _ErrorCatcher:
+    """What surrounds every read of a response, see :meth:`HTTPResponse._error_catcher`.
+
+    A plain object rather than a generator: it is entered once per read."""
+
+    __slots__ = ("_response",)
+
+    def __init__(self, response: HTTPResponse) -> None:
+        self._response = response
+
+    def __enter__(self) -> None:
+        return None
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> typing.Literal[False]:
+        response = self._response
+
+        try:
+            if exc is not None:
+                if isinstance(exc, SocketTimeout):
+                    # FIXME: Ideally we'd like to include the url in the ReadTimeoutError but
+                    # there is yet no clean way to get at it from this context.
+                    pool = response._pool
+                    raise ReadTimeoutError(pool, None, "Read timed out.") from exc  # type: ignore[arg-type]
+
+                if isinstance(exc, BaseSSLError):
+                    # FIXME: Is there a better way to differentiate between SSLErrors?
+                    if "read operation timed out" not in str(exc):
+                        # SSL errors related to framing/MAC get wrapped and reraised here
+                        raise SSLError(exc) from exc
+
+                    pool = response._pool
+                    raise ReadTimeoutError(pool, None, "Read timed out.") from exc  # type: ignore[arg-type]
+
+                if isinstance(exc, (OSError, MustRedialError)):
+                    # This includes IncompleteRead.
+                    raise ProtocolError(f"Connection broken: {exc!r}", exc) from exc
+        finally:
+            # If we didn't terminate cleanly, we need to throw away our
+            # connection.
+            if exc is not None:
+                # The response may not be closed but we're not going to use it
+                # anymore so close it now to ensure that the connection is
+                # released back to the pool.
+                if response._original_response:
+                    response._original_response.close()
+
+                # Closing the response may not actually be sufficient to close
+                # everything, so if we have a hold of the connection close that
+                # too.
+                if response._connection:
+                    response._connection.close()
+
+            # If we hold the original response but it's closed now, we should
+            # return the connection back to the pool.
+            if response._original_response and response._original_response.isclosed():
+                response.release_conn()
+
+        return False
 
 
 class HTTPResponse(io.IOBase):
@@ -899,8 +966,7 @@ class HTTPResponse(io.IOBase):
 
         return length
 
-    @contextmanager
-    def _error_catcher(self) -> typing.Generator[None, None, None]:
+    def _error_catcher(self) -> _ErrorCatcher:
         """
         Catch low-level python exceptions, instead re-raising urllib3
         variants, so that low-level exceptions are not leaked in the
@@ -908,52 +974,7 @@ class HTTPResponse(io.IOBase):
 
         On exit, release the connection back to the pool.
         """
-        clean_exit = False
-
-        try:
-            try:
-                yield
-
-            except SocketTimeout as e:
-                # FIXME: Ideally we'd like to include the url in the ReadTimeoutError but
-                # there is yet no clean way to get at it from this context.
-                raise ReadTimeoutError(self._pool, None, "Read timed out.") from e  # type: ignore[arg-type]
-
-            except BaseSSLError as e:
-                # FIXME: Is there a better way to differentiate between SSLErrors?
-                if "read operation timed out" not in str(e):
-                    # SSL errors related to framing/MAC get wrapped and reraised here
-                    raise SSLError(e) from e
-
-                raise ReadTimeoutError(self._pool, None, "Read timed out.") from e  # type: ignore[arg-type]
-
-            except (OSError, MustRedialError) as e:
-                # This includes IncompleteRead.
-                raise ProtocolError(f"Connection broken: {e!r}", e) from e
-
-            # If no exception is thrown, we should avoid cleaning up
-            # unnecessarily.
-            clean_exit = True
-        finally:
-            # If we didn't terminate cleanly, we need to throw away our
-            # connection.
-            if not clean_exit:
-                # The response may not be closed but we're not going to use it
-                # anymore so close it now to ensure that the connection is
-                # released back to the pool.
-                if self._original_response:
-                    self._original_response.close()
-
-                # Closing the response may not actually be sufficient to close
-                # everything, so if we have a hold of the connection close that
-                # too.
-                if self._connection:
-                    self._connection.close()
-
-            # If we hold the original response but it's closed now, we should
-            # return the connection back to the pool.
-            if self._original_response and self._original_response.isclosed():
-                self.release_conn()
+        return _ErrorCatcher(self)
 
     def _fp_read(self, amt: int | None = None, *, read1: bool = False) -> bytes:
         """
@@ -1108,6 +1129,8 @@ class HTTPResponse(io.IOBase):
 
         return data
 
+    _default_read1 = read1
+
     def read(
         self,
         amt: int | None = None,
@@ -1220,7 +1243,14 @@ class HTTPResponse(io.IOBase):
                         )
                         self._decoded_buffer.put(decoded_data)
 
-                    if amt <= len(self._decoded_buffer):
+                    # The decoded tail is ready even if the peer sends FIN separately.
+                    buffered = len(self._decoded_buffer)
+                    if amt <= buffered or (
+                        read1
+                        and buffered
+                        and self.length_remaining == 0
+                        and hasattr(self._fp, "_eot")
+                    ):
                         return self._decoded_buffer.get(amt)  # type: ignore[no-any-return]
 
             if self._police_officer is not None:
@@ -1318,13 +1348,46 @@ class HTTPResponse(io.IOBase):
                     self._police_officer.forget(self)
                     self._police_officer = None
 
+    def _stream_block_size(
+        self,
+        fp: LowLevelResponse | AsyncLowLevelResponse | None,
+        amt: int | None,
+        decode_content: bool | None,
+    ) -> int:
+        """Size of a full raw block we can deliver, or zero for an incremental read."""
+        if (
+            fp is None
+            or fp.closed
+            or fp._dsa is not None
+            or not fp.length
+            or not self.length_remaining
+            or amt is None
+            or amt <= 0
+            or getattr(self.read1, "__func__", None) is not type(self)._default_read1
+        ):
+            return 0
+        self._init_decoder()
+        if decode_content is None:
+            decode_content = self.decode_content
+        if (
+            self._has_decoded_content
+            or self._decoded_buffer
+            or (self._decoder and (decode_content or self._decoder.has_unconsumed_tail))
+        ):
+            return 0
+        if sys.version_info < (3, 10) and (
+            amt > C_INT_MAX or self.length_remaining > C_INT_MAX
+        ):
+            amt = min(amt, CHUNK_AMT_MAX)
+        return amt if amt <= fp.length else 0
+
     def stream(
         self, amt: int | None = 2**16, decode_content: bool | None = None
     ) -> typing.Generator[bytes, None, None]:
         """
-        A generator wrapper for the read() method. A call will block until
-        ``amt`` bytes have been read from the connection or until the
-        connection is closed.
+        For a fixed-length raw body, collect a full block when enough bytes
+        remain. Yield early for another ready stream or a short final block.
+        Decoded bodies and bodies of unknown length are delivered incrementally.
 
         :param amt:
             How much of the content to read. The generator will return up to
@@ -1337,19 +1400,46 @@ class HTTPResponse(io.IOBase):
             If True, will attempt to decode the body based on the
             'content-encoding' header.
         """
-        if amt == 0:
+        fp = self._fp
+        if amt == 0 or fp is None:
             return
-        if self._fp is None:
-            return
+        native = fp if type(fp) is LowLevelResponse else None
         while (
-            not is_fp_closed(self._fp)
-            or len(self._decoded_buffer) > 0
+            not is_fp_closed(fp)
+            or self._decoded_buffer
             or (self._decoder and self._decoder.has_unconsumed_tail)
         ):
-            data = self.read1(amt=amt, decode_content=decode_content)
-
+            size = self._stream_block_size(native, amt, decode_content)
+            error = None
+            if native is not None and size:
+                data = b""
+                lease = (
+                    self._police_officer.borrow(self)
+                    if self._police_officer is not None
+                    else nullcontext()
+                )
+                try:
+                    with lease, self._error_catcher(), native._buffer_stream_block(
+                        size
+                    ):
+                        data = self._raw_read(size, read1=True)
+                        self._uncached_read_occurred = True
+                except IncompleteRead as exc:
+                    if not data:
+                        raise
+                    error = exc
+                finally:
+                    if (
+                        native.closed or native._eot
+                    ) and self._police_officer is not None:
+                        self._police_officer.forget(self)
+                        self._police_officer = None
+            else:
+                data = self.read1(amt=amt, decode_content=decode_content)
             if data:
                 yield data
+            if error is not None:
+                raise error
 
     def _handle_chunk(
         self, amt: int | None, decode_content: bool | None = None

@@ -1,9 +1,11 @@
 from .. import __version__ as __version__
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import is_call_sign as is_call_sign, parse_call_sign as parse_call_sign
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
+from typing import Any
 
 APRS_LOCALES: Incomplete
 APRS_BAD_CHARMAP: Incomplete
@@ -48,7 +50,7 @@ class NotifyAprs(NotifyBase):
         """Resets the socket's buffer."""
     def socket_receive(self, rx_len):
         '''Generic "Receive data from a socket".'''
-    def send(self, body, title: str = '', notify_type=..., **kwargs):
+    def send(self, body: str, title: str = '', notify_type: NotifyType = ..., **kwargs: Any) -> bool:
         """Perform APRS Notification."""
     def url(self, privacy: bool = False, *args, **kwargs):
         """Returns the URL built dynamically based on specified arguments."""

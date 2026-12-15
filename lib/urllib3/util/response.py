@@ -91,9 +91,11 @@ class BytesQueueBuffer:
         elif n < 0:
             raise ValueError("n should be > 0")
 
-        if len(self.buffer[0]) == n and isinstance(self.buffer[0], bytes):
+        head = self.buffer[0]
+        if len(head) == n and isinstance(head, bytes):
             self._size -= n
-            return self.buffer.popleft()
+            self.buffer.popleft()
+            return head
 
         fetched = 0
         ret = io.BytesIO()

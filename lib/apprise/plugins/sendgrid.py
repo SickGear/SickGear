@@ -52,6 +52,7 @@ import requests
 
 from .. import exception
 from ..common import NotifyFormat, NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..utils.parse import is_email, parse_list, validate_regex
 from ..utils.sanitize import sanitize_payload
@@ -121,12 +122,12 @@ class NotifySendGrid(NotifyBase):
             },
             "from_email": {
                 "name": _("Source Email"),
-                "type": "string",
+                "type": "email",
                 "required": True,
             },
             "target_email": {
                 "name": _("Target Email"),
-                "type": "string",
+                "type": "email",
                 "map_to": "targets",
             },
             "targets": {
@@ -189,19 +190,22 @@ class NotifySendGrid(NotifyBase):
         if not self.apikey:
             msg = f"An invalid SendGrid API Key ({apikey}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         result = is_email(from_email)
         if not result:
             msg = f"Invalid ~From~ email specified: {from_email}"
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Store email address
         self.from_email = result["full_email"]
 
         # Acquire Targets (To Emails)
         self.targets = []
+
+        # Recipients that are not valid email addresses, kept for url()
+        self.invalid_targets = []
 
         # Acquire Carbon Copies
         self.cc = set()
@@ -217,17 +221,23 @@ class NotifySendGrid(NotifyBase):
             template_data if isinstance(template_data, dict) else {}
         )
 
+        # Text holding only separators (such as ;) names nobody, and counts
+        # the same as giving no recipients at all
+        recipients = parse_list(targets)
+
         # Validate recipients (to:) and drop bad ones:
-        if targets:
-            for recipient in parse_list(targets):
+        if recipients:
+            for recipient in recipients:
                 result = is_email(recipient)
                 if result:
                     self.targets.append(result["full_email"])
                     continue
 
                 self.logger.warning(
-                    f"Dropped invalid email ({recipient}) specified.",
+                    "Dropped invalid email (%s) specified.", recipient
                 )
+                self.invalid_targets.append(recipient)
+
         else:
             # add ourselves
             self.targets.append(self.from_email)
@@ -289,7 +299,7 @@ class NotifySendGrid(NotifyBase):
 
         # a simple boolean check as to whether we display our target emails
         # or not
-        has_targets = not (
+        has_targets = self.invalid_targets or not (
             len(self.targets) == 1 and self.targets[0] == self.from_email
         )
 
@@ -303,6 +313,13 @@ class NotifySendGrid(NotifyBase):
                 if not has_targets
                 else "/".join(
                     [NotifySendGrid.quote(x, safe="") for x in self.targets]
+                    # Recipients that were dropped are written back too, so
+                    # the URL still reads as having recipients rather than
+                    # falling back to the sender's own address
+                    + [
+                        NotifySendGrid.quote(x, safe="")
+                        for x in self.invalid_targets
+                    ]
                 )
             ),
             params=NotifySendGrid.urlencode(params),
@@ -425,6 +442,11 @@ class NotifySendGrid(NotifyBase):
         while len(targets) > 0:
             target = targets.pop(0)
 
+            # Skip a target that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(target):
+                continue
+
             # Create a copy of our template
             payload = payload_.copy()
 
@@ -516,6 +538,9 @@ class NotifySendGrid(NotifyBase):
                 # Mark our failure
                 has_error = True
                 continue
+
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
 
         return not has_error
 

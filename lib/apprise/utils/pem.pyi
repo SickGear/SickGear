@@ -3,6 +3,7 @@ from ..asset import AppriseAsset as AppriseAsset
 from ..exception import ApprisePluginException as ApprisePluginException
 from ..logger import logger as logger
 from ..utils.base64 import base64_urldecode as base64_urldecode, base64_urlencode as base64_urlencode
+from ..utils.cwe312 import cwe312_loggable as cwe312_loggable
 from _typeshed import Incomplete
 from cryptography.hazmat.primitives.asymmetric import ec
 

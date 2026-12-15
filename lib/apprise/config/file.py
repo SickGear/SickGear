@@ -142,6 +142,15 @@ class ConfigFile(ConfigBase):
             self.logger.error(f"File can not be opened for read: {self.path}")
             return None
 
+        # Detect config format based on file extension if it isn't already
+        # enforced
+        if (
+            self.config_format is None
+            and re.match(r"^.*\.ya?ml\s*$", self.path, re.I) is not None
+        ):
+            # YAML Filename Detected
+            self.default_config_format = ConfigFormat.YAML
+
         # Return our response object
         return response
 

@@ -1,6 +1,6 @@
 from ..common import NotifyFormat as NotifyFormat, NotifyType as NotifyType
-from ..logger import logger as logger
-from ..utils.parse import is_email as is_email, parse_bool as parse_bool, parse_emails as parse_emails, validate_regex as validate_regex
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import formataddr as formataddr, is_email as is_email, parse_bool as parse_bool, parse_emails as parse_emails, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
 
@@ -29,6 +29,7 @@ class NotifyMailgun(NotifyBase):
     template_kwargs: Incomplete
     apikey: Incomplete
     targets: Incomplete
+    invalid_targets: Incomplete
     cc: Incomplete
     bcc: Incomplete
     names: Incomplete

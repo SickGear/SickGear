@@ -15,15 +15,13 @@
 #set global $title = 'Person'
 #end if
 #set global $header = 'Person'
-#set global $sbPath = '../..'
 #set global $topmenu = 'person'
 #set $css = $getVar('css', 'reg')
 #set global $page_body_attr = 'cast-person" class="' + $css
 ##
 #import os.path
-#set global $inc_ofi = True
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_top.tmpl')
-<script src="$sbRoot/js/cast.js?v=$sbPID"></script>
+<script src="$sg_root/js/cast.js?v=$sg_pid"></script>
 
 #if $varExists('header')
 	<h1 class="header">$header</h1>
@@ -95,8 +93,8 @@ def param(visible=True, rid=None, cache_person=None, cache_char=None, person=Non
 					<ul class="links">
     #for ($cur_src, $cur_api) in $src
         #if $person.ids.get($cur_src)
-						<img alt="$TVInfoAPI($cur_src).name" height="16" width="16" src="$sbRoot/images/$TVInfoAPI($cur_src).config['icon']">#slurp
-						<li><a href="$sbRoot/add-shows/${cur_api}-person?person_${cur_api}_id=$person.ids.get($cur_src)">$TVInfoAPI($cur_src).name</a></li>
+						<img alt="$TVInfoAPI($cur_src).name" height="16" width="16" src="$sg_root/images/$TVInfoAPI($cur_src).config['icon']">#slurp
+						<li><a href="$sg_root/add-shows/${cur_api}-person?person_${cur_api}_id=$person.ids.get($cur_src)">$TVInfoAPI($cur_src).name</a></li>
         #end if
     #end for
 					</ul>
@@ -105,7 +103,7 @@ def param(visible=True, rid=None, cache_person=None, cache_char=None, person=Non
 #end if
 
 			<div class="main-image cast">
-				<a class="thumb" href="$sbRoot/$param(rid=$person.ref_id(), cache_person=True, thumb=0, oid=$person.id)" rel="dialog"><img src="$sbRoot/$param(False, rid=$person.id, cache_person=True)" class="cast-bg"></a>
+				<a class="thumb" href="$sg_root/$param(rid=$person.ref_id(), cache_person=True, thumb=0, oid=$person.id)" rel="dialog"><img src="$sg_root/$param(False, rid=$person.id, cache_person=True)" class="cast-bg"></a>
 			</div>
 
 <style>
@@ -133,7 +131,7 @@ def param(visible=True, rid=None, cache_person=None, cache_char=None, person=Non
 
 				<div class="role-panel">
 					<div class="main-image cast">
-						<a class="thumb" href="$sbRoot/$param(rid=$cur_char['character_id'], cache_char=$cur_char['show_obj'], thumb=0, oid=$cur_char['character_id'])" rel="dialog"><img class="cast-bg" src="$sbRoot/$param(False, $cur_char['character_id'], cache_char=$cur_char['show_obj'])"></a>
+						<a class="thumb" href="$sg_root/$param(rid=$cur_char['character_id'], cache_char=$cur_char['show_obj'], thumb=0, oid=$cur_char['character_id'])" rel="dialog"><img class="cast-bg" src="$sg_root/$param(False, $cur_char['character_id'], cache_char=$cur_char['show_obj'])"></a>
 					</div>
 					<div class="name$max_width">
         #set $gender = 'themself'
@@ -143,10 +141,10 @@ def param(visible=True, rid=None, cache_person=None, cache_char=None, person=Non
             #set $gender = 'Himself'
         #end if#
         #set $name = ($cur_char['character_name'], $gender)[$rc_clean.sub('', $cur_char['character_name'].lower()) == $rc_clean.sub('', $person.name.lower())]
-						<a href="$sbRoot/home/role?$param(rid=$cur_char['character_rid'] or $cur_char['character_id'], role=$cur_char['show_obj'], oid=$cur_char['character_id'])" title="$name" class="addQTip">$name</a>
+						<a href="$sg_root/home/role?$param(rid=$cur_char['character_rid'] or $cur_char['character_id'], role=$cur_char['show_obj'], oid=$cur_char['character_id'])" title="$name" class="addQTip">$name</a>
 					</div>
 					<div class="show-name">
-						(<a href="$sbRoot/home/view-show?tvid_prodid=$cur_char['show_obj'].tvid_prodid">$cur_char['show_obj'].name</a>)
+						(<a href="$sg_root/home/view-show?tvid_prodid=$cur_char['show_obj'].tvid_prodid">$cur_char['show_obj'].name</a>)
 					</div>
         #set $from_age = None if not $cur_char["start_year"] else $person.calc_age($datetime.date($cur_char["start_year"], 1, 1))
         #set $to_age = None if not $cur_char["end_year"] else $person.calc_age($datetime.date($cur_char["end_year"], *((12, 31), ($current_date.month, $current_date.day))[$cur_char["end_year"] >= $current_date.year]))
@@ -219,7 +217,7 @@ def param(visible=True, rid=None, cache_person=None, cache_char=None, person=Non
         #end if
 							<li>
         #if $TVInfoAPI($cur_src).config.get('icon')##slurp
-						<img alt="$TVInfoAPI($cur_src).name" height="16" width="16" src="$sbRoot/images/$TVInfoAPI($cur_src).config['icon']">#slurp
+						<img alt="$TVInfoAPI($cur_src).name" height="16" width="16" src="$sg_root/images/$TVInfoAPI($cur_src).config['icon']">#slurp
         #end if#
 								<a href="$anon_url($TVInfoAPI($cur_src).config['people_url'] % $cur_sid)" target="_blank">$TVInfoAPI($cur_src).name</a>
 							</li>

@@ -44,11 +44,10 @@ import requests
 from ..attachment.base import AttachBase
 from ..attachment.memory import AttachMemory
 from ..common import NotifyFormat, NotifyImageSize, NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
-from ..url import PrivacyMode
 from ..utils.parse import (
     is_hostname,
-    is_ipaddr,
     parse_bool,
     parse_list,
     validate_regex,
@@ -335,17 +334,27 @@ class NotifyNtfy(NotifyBase):
         """Initialize ntfy Object."""
         super().__init__(**kwargs)
 
-        # Prepare our mode
-        self.mode = (
-            mode.strip().lower()
-            if isinstance(mode, str)
-            else self.template_args["mode"]["default"]
-        )
+        # Infer the mode from whether a private host was supplied.
+        if isinstance(mode, str):
+            self.mode = mode.strip().lower()
+
+        elif self.host:
+            self.mode = self.template_args["mode"]["default"]
+
+        else:
+            self.mode = NtfyMode.CLOUD
 
         if self.mode not in NTFY_MODES:
             msg = f"An invalid ntfy Mode ({mode}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
+
+        if self.mode == NtfyMode.PRIVATE and not self.host:
+            # A self-hosted server can't be reached without its address.
+            # Its URL would otherwise read the first topic as the server
+            msg = "A self-hosted (private) ntfy server requires a host."
+            self.logger.warning(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Show image associated with notification
         self.include_image = include_image
@@ -362,7 +371,7 @@ class NotifyNtfy(NotifyBase):
                 f"An invalid ntfy Authentication type ({auth}) was specified."
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Attach a file (URL supported)
         self.attach = attach
@@ -464,10 +473,24 @@ class NotifyNtfy(NotifyBase):
             # Retrieve our topic
             topic = topics.pop()
 
+            # Skip a topic that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(topic):
+                continue
+
             if attach and self.attachment_support:
+                # Tracks whether every attachment made it out
+                attach_ok = True
+
                 # We need to upload our payload first so that we can source it
                 # in remaining messages
                 for no, attachment in enumerate(attach):
+                    # Skip an attachment that already went out so a retry
+                    # does not deliver it twice.
+                    attachment_key = ("attachment", topic, no)
+                    if self.is_delivered(attachment_key):
+                        continue
+
                     # First message only includes the text (if defined)
                     body_ = body if not no and body else None
                     title_ = title if not no and title else None
@@ -479,7 +502,9 @@ class NotifyNtfy(NotifyBase):
                             "Could not access attachment"
                             f" {attachment.url(privacy=True)}."
                         )
-                        return False
+                        has_error = True
+                        attach_ok = False
+                        break
 
                     self.logger.debug(
                         "Preparing ntfy attachment"
@@ -494,8 +519,19 @@ class NotifyNtfy(NotifyBase):
                         attach=attachment,
                     )
                     if not okay:
-                        # We can't post our attachment; abort immediately
-                        return False
+                        # Leave remaining attachments for a retry and
+                        # continue to any other topics
+                        has_error = True
+                        attach_ok = False
+                        break
+
+                    # Delivered; a retry can safely skip this attachment.
+                    self.mark_delivered(attachment_key)
+
+                if not attach_ok:
+                    # Leave this topic unmarked so a retry tries again
+                    continue
+
             else:
                 # Send our Notification Message
                 okay, _response = self._send(
@@ -504,6 +540,10 @@ class NotifyNtfy(NotifyBase):
                 if not okay:
                     # Mark our failure, but contiue to move on
                     has_error = True
+                    continue
+
+            # Delivered; a retry can safely skip this topic.
+            self.mark_delivered(topic)
 
         return not has_error
 
@@ -530,23 +570,23 @@ class NotifyNtfy(NotifyBase):
         params = {}
 
         auth = None
+        if self.auth == NtfyAuth.BASIC:
+            # Basic Auth support handling for request
+            auth = self.request_auth
+
+        else:  # NtfyAuth.TOKEN
+            if not self.token:
+                self.logger.warning("No Ntfy Token was specified")
+                return False, None
+
+            # Set Token
+            headers["Authorization"] = f"Bearer {self.token}"
+
         if self.mode == NtfyMode.CLOUD:
             # Cloud Service
             notify_url = self.cloud_notify_url
 
-        else:  # NotifyNtfy.PRVATE
-            # Allow more settings to be applied now
-            if self.auth == NtfyAuth.BASIC and self.user:
-                auth = (self.user, self.password)
-
-            elif self.auth == NtfyAuth.TOKEN:
-                if not self.token:
-                    self.logger.warning("No Ntfy Token was specified")
-                    return False, None
-
-                # Set Token
-                headers["Authorization"] = f"Bearer {self.token}"
-
+        else:  # NotifyNtfy.PRIVATE
             # Prepare our ntfy Template URL
             schema = "https" if self.secure else "http"
 
@@ -733,6 +773,14 @@ class NotifyNtfy(NotifyBase):
         return False, response
 
     @property
+    def request_rate_per_sec(self) -> float:
+        """Seconds to wait between requests for the active mode."""
+        # ntfy.sh lets each visitor burst 60 requests, then refills one
+        # every 5 seconds, so pace ourselves on the shared public service.
+        # A private server is the user's own and needs no pause.
+        return 1.0 if self.mode == NtfyMode.CLOUD else 0.0
+
+    @property
     def url_identifier(self):
         """Returns all of the identifiers that make this URL unique from
         another simliar one.
@@ -754,17 +802,16 @@ class NotifyNtfy(NotifyBase):
             ),
         ]
 
-        if self.mode == NtfyMode.PRIVATE:
-            if self.auth == NtfyAuth.BASIC:
-                kwargs.extend(
-                    [
-                        self.user if self.user else None,
-                        self.password if self.password else None,
-                    ]
-                )
+        if self.auth == NtfyAuth.BASIC:
+            kwargs.extend(
+                [
+                    self.user if self.user else None,
+                    self.password if self.password else None,
+                ]
+            )
 
-            elif self.token:  # NtfyAuth.TOKEN also
-                kwargs.append(self.token)
+        elif self.token:  # NtfyAuth.TOKEN also
+            kwargs.append(self.token)
 
         return kwargs
 
@@ -786,6 +833,10 @@ class NotifyNtfy(NotifyBase):
         if self.attach is not None:
             params["attach"] = self.attach
 
+            # Keep our filename so it survives a url() round trip
+            if self.filename:
+                params["filename"] = self.filename
+
         if self.click is not None:
             params["click"] = self.click
 
@@ -806,20 +857,7 @@ class NotifyNtfy(NotifyBase):
         # Determine Authentication
         auth = ""
         if self.auth == NtfyAuth.BASIC:
-            if self.user and self.password:
-                auth = "{user}:{password}@".format(
-                    user=NotifyNtfy.quote(self.user, safe=""),
-                    password=self.pprint(
-                        self.password,
-                        privacy,
-                        mode=PrivacyMode.Secret,
-                        safe="",
-                    ),
-                )
-            elif self.user:
-                auth = "{user}@".format(
-                    user=NotifyNtfy.quote(self.user, safe=""),
-                )
+            auth = self.url_auth(privacy)
 
         elif self.token:  # NtfyAuth.TOKEN also
             auth = "{token}@".format(
@@ -843,8 +881,9 @@ class NotifyNtfy(NotifyBase):
             )
 
         else:  # Cloud mode
-            return "{schema}://{targets}?{params}".format(
+            return "{schema}://{auth}{targets}?{params}".format(
                 schema=self.secure_protocol,
+                auth=auth,
                 targets="/".join(
                     [NotifyNtfy.quote(x, safe="") for x in self.topics]
                 ),
@@ -874,10 +913,10 @@ class NotifyNtfy(NotifyBase):
             results["attach"] = NotifyNtfy.unquote(results["qsd"]["attach"])
             results_ = NotifyBase.parse_url(results["attach"])
             if results_:
+                # Use the last element of the attachment path as our
+                # filename.
                 results["filename"] = (
-                    None
-                    if results_["fullpath"]
-                    else basename(results_["fullpath"])
+                    basename(results_["fullpath"] or "") or None
                 )
 
             if "filename" in results["qsd"] and len(
@@ -924,6 +963,13 @@ class NotifyNtfy(NotifyBase):
         # Acquire our targets/topics
         results["targets"] = NotifyNtfy.split_path(results["fullpath"])
 
+        # Only path topics affect automatic mode detection.
+        path_topics = bool(results["targets"])
+
+        # A login (user, password or token) written before the host always
+        # means a self-hosted server
+        login = bool(results["user"] or results["password"])
+
         # The 'to' makes it easier to use yaml configuration
         if "to" in results["qsd"] and len(results["qsd"]["to"]):
             results["targets"] += NotifyNtfy.parse_list(results["qsd"]["to"])
@@ -957,13 +1003,17 @@ class NotifyNtfy(NotifyBase):
             )
 
         if results.get("auth") == NtfyAuth.TOKEN and not results.get("token"):
+            # A token is sent on its own, so the user or password it was
+            # written as is not kept as well (it would read twice)
             if results["user"] and not results["password"]:
                 # Make sure we properly set our token
                 results["token"] = NotifyNtfy.unquote(results["user"])
+                results["user"] = None
 
             elif results["password"]:
                 # Make sure we properly set our token
                 results["token"] = NotifyNtfy.unquote(results["password"])
+                results["password"] = None
 
         # Mode override
         if "mode" in results["qsd"] and results["qsd"]["mode"]:
@@ -977,15 +1027,14 @@ class NotifyNtfy(NotifyBase):
             #
             # This isn't a surfire way to do things though; it's best to
             # specify the mode= flag
+            #
+            # A login is never moved over to ntfy.sh, so a server address
+            # that is not valid is refused below instead of the login
+            # being sent to the public service.
             results["mode"] = (
                 NtfyMode.PRIVATE
-                if (
-                    (
-                        is_hostname(results["host"])
-                        or is_ipaddr(results["host"])
-                    )
-                    and results["targets"]
-                )
+                # is_hostname() accepts an IP address too
+                if login or (is_hostname(results["host"]) and path_topics)
                 else NtfyMode.CLOUD
             )
 
@@ -998,10 +1047,14 @@ class NotifyNtfy(NotifyBase):
                 # Add it to the front of the list for consistency
                 results["targets"].insert(0, results["host"])
 
-        elif results["mode"] == NtfyMode.PRIVATE and not (
-            is_hostname(results["host"] or is_ipaddr(results["host"]))
+            # Cloud mode always posts to ntfy.sh, so there is no host of
+            # our own; reporting one would read the first topic twice
+            results["host"] = None
+
+        elif results["mode"] == NtfyMode.PRIVATE and not is_hostname(
+            results["host"]
         ):
-            # Invalid Host for NtfyMode.PRIVATE
+            # Invalid Host (or IP address) for NtfyMode.PRIVATE
             return None
 
         return results

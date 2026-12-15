@@ -253,6 +253,29 @@ class HTTPHeaderDict(typing.MutableMapping[str, str]):
         if kwargs:
             self.extend(kwargs)
 
+    @classmethod
+    def _from_response_headers(
+        cls, raw_headers: typing.Iterable[tuple[bytes, bytes]]
+    ) -> tuple[HTTPHeaderDict, int | None]:
+        """Unpack an hface header block, preserving the first spelling and all values."""
+        headers = cls()
+        container = headers._container
+        status = None
+        for name, value in raw_headers:
+            if status is None and name[0] == 0x3A:
+                if name == b":status":
+                    status = int(value)
+                continue
+            key = name.decode("ascii")
+            val = value.decode("latin-1")
+            folded = key.lower()
+            existing = container.get(folded)
+            if existing is None:
+                container[folded] = [key, val]
+            else:
+                existing.append(val)
+        return headers, status
+
     def __setitem__(self, key: str, val: str) -> None:
         # avoid a bytes/str comparison by decoding before httplib
         self._container[key.lower()] = [key, val]
@@ -261,6 +284,24 @@ class HTTPHeaderDict(typing.MutableMapping[str, str]):
         if isinstance(key, bytes):
             key = key.decode("latin-1")
         val = self._container[key.lower()]
+        if len(val) == 2 and type(val[1]) is str:
+            return val[1]
+        return ", ".join(val[1:])
+
+    @typing.overload
+    def get(self, key: str) -> str | None: ...
+
+    @typing.overload
+    def get(self, key: str, default: _DT) -> str | _DT: ...
+
+    def get(self, key: str, default: _DT | None = None) -> str | _DT | None:
+        if type(self) is not HTTPHeaderDict or type(key) is not str:
+            return super().get(key, default)
+        val = self._container.get(key.lower())
+        if val is None:
+            return default
+        if len(val) == 2 and type(val[1]) is str:
+            return val[1]
         return ", ".join(val[1:])
 
     def __delitem__(self, key: str) -> None:

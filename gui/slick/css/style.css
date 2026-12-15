@@ -939,18 +939,107 @@ inc_bottom.tmpl
 
 .footer{
 	width:100%;
-	padding:20px 0;
+	/* room at the bottom for the fixed back to top arrow over the right corner */
+	padding:6px 12px 20px;
+	line-height:1.35;
 	text-align:center;
 	clear:both;
-	font-size:12px
+	font-size:12px;
+	color:var(--footer-label)
 }
 
-.footerhighlight{
-	display:inline
+/* the library and search lines lead, free space follows, credits and page time are smaller and dimmer */
+.footer-stats,
+.footer-next{
+	font-size:13px
 }
 
-#history-table thead th .icon-glyph,
-.footer .icon-glyph{
+.footer p{
+	margin:2px 0 0 !important;
+	font-size:11px;
+	color:var(--footer-dim)
+}
+
+/* an item never splits over two lines, so a value stays with its unit and label */
+.footer-item,
+.footer-part,
+.footer-label{
+	display:inline-block;
+	max-width:100%
+}
+
+/* items wrap as whole pieces with one gap between them, the space between tags in the page plays no part */
+.footer-stats,
+.footer-next,
+.footer-free,
+.footer p{
+	display:flex;
+	flex-wrap:wrap;
+	justify-content:center;
+	align-items:baseline;
+	column-gap:0.4em
+}
+
+/* the one separator, made here so it starts a wrapped line and never dangles at a line end; the gap before it and
+   its margin after it are the same */
+.footer-item + .footer-item::before{
+	content:"|";
+	margin-right:0.4em
+}
+
+/* a narrow footer wraps its lines, a pipe would then start a line, so items are set apart by a wide space alone */
+@media (max-width:767px){
+	.footer-item + .footer-item::before{
+		content:none
+	}
+
+	.footer-item{
+		margin:0 0.75em
+	}
+
+	/* a link of the footer is a 24 px target on a touch screen */
+	.footer a{
+		display:inline-block;
+		min-height:24px;
+		padding:4px 0
+	}
+}
+
+/* the downloaded count keeps its snatched count with it on one line */
+.footer-part{
+	white-space:nowrap
+}
+
+/* values in the text colour, blue is for links only */
+.footer-value{
+	color:var(--text);
+	font-weight:600;
+	white-space:nowrap
+}
+
+/* a link of the footer is blue and underlined, the values around it are not */
+.footer a{
+	color:var(--link-footer);
+	text-decoration:underline;
+	text-underline-offset:2px
+}
+
+.footer a:hover,
+.footer a:focus{
+	color:var(--link-footer-hover)
+}
+
+/* a search that is stopped or a drive that is low or unreadable, tinted text only so NoGlare has no bright fill */
+.footer .footer-warn{
+	color:var(--footer-warn)
+}
+
+#footer-note{
+	margin-left:4px;
+	color:var(--text)
+}
+
+#history-table thead th .icon-glyph{
 	opacity:0.4;filter:alpha(opacity=40);
 	float:none;
 	display:inline-block;
@@ -959,25 +1048,47 @@ inc_bottom.tmpl
 	width:14px
 }
 #history-table thead th .icon-glyph:hover,
-#history-table tfoot th .icon-glyph:hover,
-.footer .icon-glyph:hover{
+#history-table tfoot th .icon-glyph:hover{
 	opacity:0.6;filter:alpha(opacity=60)
 }
-#history-table thead th .icon-glyph:hover,
-.footer .icon-glyph:hover{
+#history-table thead th .icon-glyph:hover{
 	cursor:pointer
 }
 #history-table thead th .icon-glyph.age,
 #history-table thead th .icon-glyph.date:hover,
-.footer .icon-glyph.timeleft,
-.footer .icon-glyph.time:hover{
+.footer-layout .icon-glyph{
 	background-position:-49px -25px
 }
 #history-table thead th .icon-glyph.date,
-#history-table thead th .icon-glyph.age:hover,
-.footer .icon-glyph.time,
-.footer .icon-glyph.timeleft:hover{
+#history-table thead th .icon-glyph.age:hover{
 	background-position:-193px -121px
+}
+
+/* the time layout switch, a 24 px target, its glyph 5:1 or more on the footer */
+.footer-layout{
+	min-width:24px;
+	min-height:24px;
+	margin:0 0 0 2px;
+	padding:0;
+	border:0;
+	background:none;
+	line-height:1;
+	vertical-align:middle;
+	cursor:pointer
+}
+
+.footer-layout .icon-glyph{
+	opacity:0.6;
+	float:none;
+	display:inline-block;
+	height:13px;
+	width:14px;
+	vertical-align:middle
+}
+
+.footer-layout:hover .icon-glyph,
+.footer-layout:focus .icon-glyph{
+	opacity:1
 }
 
 /* =======================================================================
@@ -1970,7 +2081,7 @@ body.back-art.translucent .background-rem:after{
 #episode-view.daybyday.landscape #portrait,
 #episode-view.daybyday.portrait #landscape{display:block}
 
-body.back-art .footer{padding:20px 0}
+body.back-art .footer{padding:20px 12px}
 
 #edit-show.back-art .header,
 #showCol{
@@ -3206,8 +3317,44 @@ history.tmpl
 cache.tmpl
 ========================================================================== */
 
+/* the page fits a narrow window */
+#cache #content{
+	min-width:0
+}
+
+/* set column widths, the release name has the rest: no column moves while the rows arrive or when the sorter starts */
 #cacheTable{
+	table-layout:fixed;
 	text-align:center
+}
+
+#cacheTable td{
+	overflow-wrap:anywhere
+}
+
+#cacheTable th.col-prov{width:80px}
+#cacheTable th.col-show{width:170px}
+#cacheTable th.col-sn{width:84px}
+#cacheTable th.col-tvinfo{width:84px}
+#cacheTable th.col-age{width:45px}
+#cacheTable th.col-quality{width:72px}
+#cacheTable th.col-group{width:80px}
+#cacheTable th.col-ver{width:78px}
+#cacheTable th.col-size{width:80px}
+
+/* room for the sort arrows beside a short heading, set before the sorter starts so no column moves when it does */
+#cacheTable thead th:not(.sorter-false){
+	padding-right:16px
+}
+
+#cacheTable th.col-show{
+	text-align:left
+}
+
+#cacheTable th.col-tvinfo,
+#cacheTable td.col-tvinfo{
+	text-align:left;
+	white-space:nowrap
 }
 
 th.col-name-cache,
@@ -3215,15 +3362,486 @@ td.col-name-cache{
 	text-align:left
 }
 
-th.col-episodes,
-td.col-episodes{
-	max-width:250px;
-	word-wrap:break-word
+/* a show name on one line, a long one cut with its whole name in the tip */
+#cacheTable td.col-show{
+	text-align:left;
+	overflow:hidden;
+	white-space:nowrap;
+	text-overflow:ellipsis
 }
 
 th.col-cache,
 td.col-cache{
 	width:20px
+}
+
+#cacheTable td.col-age,
+#cacheTable td.col-size{
+	white-space:nowrap;
+	font-variant-numeric:tabular-nums
+}
+
+#cacheTable td.col-size{
+	text-align:right
+}
+
+/* a group on one line, a long one cut with its whole name in the tip */
+#cacheTable td.col-group{
+	overflow:hidden;
+	white-space:nowrap;
+	text-overflow:ellipsis
+}
+
+#cacheTable td.col-sn{
+	white-space:nowrap;
+	font-variant-numeric:tabular-nums
+}
+
+#cacheTable img.addQTip,
+#cacheTable span.addQTip{
+	cursor:help
+}
+
+/* a filter box takes the width its column has and asks for none, so the columns are the same before the sorter starts */
+#cacheTable .tablesorter-filter{
+	width:0;
+	min-width:100%
+}
+
+/* the room of the filter row, held until the sorter adds it, so no row moves when it does */
+#cacheTable:not(.hasFilters) thead::after{
+	display:table-row;
+	height:33px;
+	content:""
+}
+
+/* a column with no filter has no box */
+#cacheTable .tablesorter-filter.disabled{
+	display:none
+}
+
+/* the release name is the button that copies its link, it reads as the name */
+#cacheTable .cache-name{
+	padding:0;
+	border:0;
+	background:none;
+	color:inherit;
+	font:inherit;
+	text-align:left;
+	cursor:copy
+}
+
+#cacheTable .cache-name:focus-visible,
+#cacheTable .cache-grp-btn:focus-visible,
+#cacheTable .cache-grp-all:focus-visible,
+#cacheTable td a:focus-visible{
+	outline:2px solid currentColor;
+	outline-offset:2px
+}
+
+#cacheTable .cache-name:hover,
+#cacheTable .cache-grp-btn:hover{
+	text-decoration:underline
+}
+
+/* a release name copies its link, a dotted underline and the copy pointer say so */
+#cacheTable .cache-name:hover,
+#cacheTable .cache-name:focus-visible{
+	text-decoration:underline dotted;
+	text-underline-offset:3px;
+	cursor:copy
+}
+
+/* the line of an episode opens its releases under it, a mark shows which way */
+#cacheTable .cache-grp-btn{
+	padding:0;
+	border:0;
+	background:none;
+	color:inherit;
+	font:inherit;
+	text-align:left
+}
+
+#cacheTable .cache-grp-btn::before{
+	display:inline-block;
+	margin-right:6px;
+	border-top:4px solid transparent;
+	border-bottom:4px solid transparent;
+	border-left:6px solid currentColor;
+	vertical-align:0;
+	content:""
+}
+
+#cacheTable .cache-grp-btn[aria-expanded="true"]::before{
+	transform:rotate(90deg)
+}
+
+#cacheTable tr.cache-shut{
+	display:none
+}
+
+/* the name of a reject, and each note of a release, in italics */
+#cacheTable tr.cache-ignored .cache-name,
+#cacheTable .cache-ignored-note,
+#cacheTable .cache-wanted-note{
+	font-style:italic
+}
+
+/* the place a search takes a release in among those of its episode */
+#cacheTable .cache-pick{
+	white-space:nowrap;
+	font-weight:bold
+}
+
+/* one show picked: its column is left out, and a note all its candidates share is said once over the table */
+#cacheTable.cache-one-show tr > :nth-child(2),
+#cacheTable.cache-note-shared .cache-wanted-note{
+	display:none
+}
+
+.cache-shared-note{
+	margin:0 0 6px
+}
+
+/* the status of an episode said once on its line, not on each of its releases */
+#cacheTable tr.cache-note-up .cache-wanted-note{
+	display:none
+}
+
+/* the second line of an episode line, its status, the candidates it shows and its 1st pick, quieter than its counts */
+#cacheTable .cache-grp-sub{
+	display:block;
+	font-size:12px
+}
+
+/* a note of a release, why it is rejected, the status of its episode, or its snatch, on one line and underlined as
+   a link */
+#cacheTable .cache-ignored-note,
+#cacheTable .cache-wanted-note,
+#cacheTable .cache-snatched-note{
+	white-space:nowrap;
+	text-decoration:underline
+}
+
+/* a click anywhere on a line opens or shuts it */
+#cacheTable tr.cache-grp{
+	cursor:pointer
+}
+
+#cacheTable tr.tablesorter-childRow td.col-name-cache{
+	padding-left:20px
+}
+
+/* a release under an episode line under a show line, one step further in */
+#cacheTable tr.cache-sub td.col-name-cache{
+	padding-left:40px
+}
+
+#cacheTable tr.cache-in-show td.col-show > *{
+	visibility:hidden
+}
+
+.cache-match{
+	margin:0 0 10px
+}
+
+.cache-note{
+	margin:0 0 10px;
+	text-wrap:pretty
+}
+
+.cache-match .cache-reset{
+	margin-left:4px
+}
+
+/* the chip of a show filter, a button that clears it */
+.cache-chips{
+	margin:0 0 6px
+}
+
+.cache-chip svg{
+	margin-left:2px;
+	vertical-align:baseline
+}
+
+/* hidden: a button of the count line or of the empty note, the display of .btn would show it, the rejects toggle
+   while rejects show anyway, the chips, the filtered word of a tab, and the pickers of the tabs not shown */
+.cache-tab [hidden],
+.cache-chips[hidden],
+.cache-match .btn[hidden],
+.cache-match .btn.cache-auto-off,
+.cache-none .btn[hidden],
+.cache-top > [hidden]{
+	display:none
+}
+
+.cache-providers{
+	display:flex;
+	flex-wrap:wrap;
+	gap:6px 8px;
+	margin:0 0 10px
+}
+
+/* no fill, the border and the line under a pressed one carry the state in every theme */
+.cache-provider{
+	padding:2px 8px;
+	border:1px solid rgba(128, 128, 128, 0.5);
+	border-radius:3px;
+	background:none;
+	color:inherit;
+	font:inherit;
+	line-height:20px;
+	white-space:nowrap
+}
+
+.cache-provider img{
+	margin:-2px 3px 0 0
+}
+
+/* the off mark of a provider recent search does not use, in italics */
+.cache-off{
+	font-style:italic
+}
+
+/* a provider turned off: its border dashed, its icon and text dimmed, the text 4.5:1 or more on the page */
+.cache-provider-off{
+	border-style:dashed;
+	color:#767676
+}
+
+.cache-provider-off img{
+	opacity:0.5
+}
+
+.cache-provider:hover,
+.cache-provider[aria-pressed="true"]{
+	border-color:currentColor
+}
+
+.cache-provider[aria-pressed="true"],
+.cache-tab[aria-selected="true"]{
+	color:#000;
+	box-shadow:inset 0 -2px 0 currentColor
+}
+
+/* the tabs over the table, as the providers, no fill, the line under the one shown carries the state; they wrap on a
+   narrow screen */
+.cache-tabs{
+	display:flex;
+	flex-wrap:wrap;
+	margin:10px 0;
+	border-bottom:1px solid rgba(128, 128, 128, 0.5)
+}
+
+.cache-tab{
+	padding:4px 12px;
+	border:0;
+	background:none;
+	color:inherit;
+	font:inherit;
+	line-height:20px;
+	white-space:nowrap
+}
+
+.cache-tab:hover{
+	box-shadow:inset 0 -2px 0 rgba(128, 128, 128, 0.8)
+}
+
+.cache-tab:focus-visible{
+	outline:2px solid currentColor;
+	outline-offset:-2px
+}
+
+/* a check mark tells a pressed provider from one under the pointer, with no fill */
+.cache-provider[aria-pressed="true"]::before{
+	content:"\2713";
+	margin-right:4px
+}
+
+.cache-none,
+.cache-hint{
+	padding:8px 0
+}
+
+.cache-provider:focus-visible,
+.cache-reset:focus-visible{
+	outline:2px solid currentColor;
+	outline-offset:2px
+}
+
+/* a quality on one line keeps the rows one height, where the table has the room */
+@media (min-width:1300px){
+	#cacheTable th.col-quality{
+		width:128px
+	}
+
+	#cacheTable .quality{
+		white-space:nowrap
+	}
+}
+
+@media (max-width:1200px){
+	#cacheTable .col-xwide{
+		display:none
+	}
+}
+
+/* the table scrolls in a pane as tall as the rest of the window, its heading and filters stay at its top */
+#cache-pane{
+	overflow-y:auto;
+	height:max(200px, calc(100vh - 330px))
+}
+
+/* a short window scrolls the page, not a pane in it */
+#cache-pane.cache-pane-off{
+	height:auto;
+	overflow-y:visible
+}
+
+/* the heading stays under the fixed menu bar as the page scrolls */
+#cache-pane.cache-pane-off > #cacheTable > thead{
+	top:50px
+}
+
+#cache-pane > #cacheTable > thead{
+	position:sticky;
+	top:0;
+	z-index:2
+}
+
+/* the clear button inside a text filter of the cache table, as in the find box of view-log */
+#cacheTable .cache-filter-box{
+	position:relative;
+	display:block
+}
+
+#cacheTable .cache-filter-box input.tablesorter-filter{
+	padding-right:24px
+}
+
+#cacheTable .cache-filter-clear{
+	position:absolute;
+	top:50%;
+	right:3px;
+	display:flex;
+	align-items:center;
+	justify-content:center;
+	width:20px;
+	height:20px;
+	padding:0;
+	border:0;
+	border-radius:3px;
+	background:none;
+	color:inherit;
+	opacity:0.7;
+	transform:translateY(-50%)
+}
+
+#cacheTable .cache-filter-clear:hover,
+#cacheTable .cache-filter-clear:focus-visible{
+	background-color:rgba(128, 128, 128, 0.25);
+	opacity:1
+}
+
+#cacheTable .cache-filter-clear[hidden]{
+	display:none
+}
+
+/* the list of shows over the table, a pick narrows the table to one */
+.cache-groups{
+	margin:10px 0
+}
+
+.cache-groups label{
+	margin:0 8px 0 0;
+	font-weight:normal
+}
+
+/* the chosen show inside the box, select2 gives its line the height of the whole box, borders too, which puts the
+   text on the bottom edge; the box insets it on each side */
+body .cache-groups .select2-container--default .select2-selection--single{
+	padding:3px 0
+}
+
+body .cache-groups .select2-container--default .select2-selection--single .select2-selection__rendered{
+	padding-left:10px;
+	line-height:20px
+}
+
+.cache-group-box{
+	display:inline-block;
+	width:420px;
+	max-width:100%;
+	vertical-align:middle
+}
+
+/* the provider heading in short on a phone */
+#cacheTable .cache-head-short{
+	display:none
+}
+
+@media (max-width:767px){
+	#cacheTable .cache-head-long{
+		display:none
+	}
+
+	#cacheTable .cache-head-short{
+		display:inline
+	}
+}
+
+/* the show of a release under its name, where the show column is hidden */
+.cache-show-under{
+	display:none
+}
+
+@media (max-width:900px){
+	#cacheTable .col-wide{
+		display:none
+	}
+
+	#cacheTable .cache-show-under{
+		display:block
+	}
+}
+
+@media (max-width:767px){
+	.cache-newest{
+		display:none
+	}
+
+	/* a tab and a button of the count line are a finger high on a phone, the tabs in two lines, each count with its
+	   word */
+	.cache-tab,
+	.cache-match .btn,
+	.cache-chips .btn,
+	.cache-none .btn{
+		min-height:44px
+	}
+
+	.cache-tab{
+		padding:4px 8px
+	}
+
+	/* a note under a release name wraps to the width of the cell */
+	#cacheTable .cache-ignored-note,
+	#cacheTable .cache-wanted-note,
+	#cacheTable .cache-snatched-note{
+		white-space:normal
+	}
+
+	/* the cache age and size line waits for a wider screen, the releases come first */
+	#cache-use .cache-about{
+		display:none
+	}
+
+	/* the provider column as narrow as its icons and its short heading, the name has the room */
+	#cacheTable th.col-prov{
+		width:40px;
+		padding-right:0;
+		padding-left:0;
+		font-size:11px
+	}
 }
 
 /* =======================================================================
@@ -4033,7 +4651,9 @@ span.UHD2160p{
 	background-color:#be2625 /*#7500ff*/
 }
 
-span.RawHD{
+/* RawHD TV takes the class RawHD720p of get_quality_css, the HD TV part of its name read as HD720p */
+span.RawHD,
+span.RawHD720p{
 	background-color:#a05a00
 }
 
@@ -4551,6 +5171,25 @@ fieldset[disabled] .navbar-default .btn-link:focus{
 	text-decoration:none;
 	background-color:#f5f5f5
 }
+
+/* the field to type in of a box of tokens, as the subtitle languages, looks as the other fields, with a border, across
+   the box, so it shows where to type; the script that sizes it to the text it holds is overruled */
+ul.token-input-list li.token-input-input-token{
+	float:none
+}
+
+ul.token-input-list li.token-input-input-token input{
+	box-sizing:border-box;
+	width:calc(100% - 6px) !important;
+	margin:3px;
+	border:1px solid #ccc;
+	border-radius:3px
+}
+
+/* the theme menu item, two lines beside its icon */
+.dropdown-menu .theme-item-text{display:inline-block; vertical-align:middle; line-height:1.2}
+/* the theme in use, the small line, the colour of the item text, a little lighter, so it follows the item on hover */
+.dropdown-menu .theme-item-text small{opacity:0.75}
 
 .dropdown-menu li.menu-item-noicon{
 	padding:0 0 0 20px
@@ -5187,6 +5826,895 @@ pre{
 	margin:6px auto 0;
 	border-radius:1px;
 	background-color:currentColor
+}
+
+/* view log, the page fits a narrow window, its pane scrolls sideways, not the page */
+#view-log #content{
+	min-width:0
+}
+
+/* view log, a small heading, the room goes to the pane */
+#view-log h1.header{
+	margin:4px 0 6px;
+	font-size:24px;
+	line-height:1.25
+}
+
+/* view log, the pane scrolls on its own and holds an entry, a line with its traceback, per block */
+/* the bar starts under the level menu, which floats right, so on a narrow window it gets the whole width */
+#log-bar{
+	clear:both;
+	display:flex;
+	flex-wrap:wrap;
+	align-items:flex-start;
+	gap:8px 18px;
+	margin:0 0 8px
+}
+
+/* the groups of the top row line up on their first line, the height of a box, also when the filter group wraps to two
+   lines, as with the source shown */
+#log-bar .log-bar-live,
+#log-bar .log-bar-find,
+#log-bar .log-bar-filter{
+	min-height:30px
+}
+
+#log-bar #minLevel{
+	width:auto
+}
+
+/* the jumps, the state and the download on a row of their own, a change of a count does not move the pane */
+/* no jump to show, the group takes no room */
+#log-bar .log-bar-jumps:not(:has(.log-jump:not([hidden]))){
+	display:none
+}
+
+#log-bar .log-bar-break{
+	flex-basis:100%;
+	height:0
+}
+
+/* More opens a row of its own, the source, the keys, the download and the FAQ, the row above does not change */
+#log-bar:not(.log-more-open) .log-more{
+	display:none
+}
+
+#log-bar .log-bar-group.log-bar-extra{
+	flex-basis:100%;
+	gap:8px 18px
+}
+
+/* find, its steps and its count on one row, the count does not drop under the box */
+@media (min-width:601px){
+	#log-bar .log-bar-group.log-bar-find{
+		flex-wrap:nowrap
+	}
+}
+
+/* a narrow window: the find count has a row of its own from the start, so a count does not add one */
+@media (max-width:600px){
+	#log-bar #log-find-count{
+		min-width:18ch
+	}
+
+	#log-bar .log-bar-find .log-find-box{
+		flex-basis:100%
+	}
+
+	/* the jumps have a row of their own from the first paint, so chips that come do not push the state to a new row */
+	#log-bar .log-bar-group.log-bar-jumps.log-bar-jumps{
+		display:inline-flex;
+		flex-basis:100%;
+		min-height:22px
+	}
+}
+
+/* a narrow window: the date of a line goes, its time stays; the date is clipped off the front of the time, so the time
+   is one text for find to match across */
+@media (max-width:600px){
+	#log-pane .log-time{
+		display:inline-block;
+		width:8ch;
+		overflow:hidden;
+		text-indent:-11ch;
+		white-space:nowrap;
+		vertical-align:top
+	}
+}
+
+/* the state, live, paused or a failure, as a pill with a dot */
+#log-bar #log-state{
+	display:inline-flex;
+	align-items:center;
+	gap:6px;
+	padding:0 8px;
+	border:1px solid currentColor;
+	border-radius:10px;
+	line-height:20px
+}
+
+#log-bar #log-state::before{
+	content:"";
+	width:7px;
+	height:7px;
+	border-radius:50%;
+	background-color:currentColor
+}
+
+#log-bar #log-state:empty{
+	display:none
+}
+
+#log-bar #log-state.log-is-live{
+	color:var(--log-snatch)
+}
+
+#log-bar #log-state.log-is-failed{
+	color:var(--log-error)
+}
+
+/* the pane does not hand its scroll on to the page at its top or bottom */
+#log-pane{
+	overscroll-behavior:contain
+}
+
+#log-bar .log-bar-group{
+	display:inline-flex;
+	flex-wrap:wrap;
+	align-items:center;
+	gap:8px;
+	min-width:0
+}
+
+/* the find group takes a row of its own on a narrow window, its parts on one line as far as they fit */
+#log-bar .log-bar-find{
+	flex:1 1 auto
+}
+
+/* find and source shrink on a narrow window, so the bar wraps and the page does not scroll sideways */
+#log-bar .log-find-box{
+	position:relative;
+	display:inline-flex;
+	flex:1 1 200px;
+	min-width:120px;
+	max-width:min(360px, 100%)
+}
+
+@media (min-width:601px){
+	#log-bar .log-bar-group.log-bar-filter{
+		justify-content:flex-end
+	}
+
+	#log-bar .log-bar-filter .log-bar-events{
+		max-width:520px
+	}
+}
+
+#log-bar #log-find{
+	width:100%;
+	padding-right:28px
+}
+
+/* the clear button inside the find box, at its right end */
+#log-bar #log-find-clear{
+	position:absolute;
+	top:50%;
+	right:4px;
+	display:flex;
+	align-items:center;
+	justify-content:center;
+	width:22px;
+	height:22px;
+	margin-top:-11px;
+	padding:0;
+	border:0;
+	border-radius:3px;
+	background:transparent;
+	color:var(--log-dim);
+	cursor:pointer
+}
+
+#log-bar #log-find-clear:hover,
+#log-bar #log-find-clear:focus-visible{
+	background-color:rgba(128, 128, 128, 0.25);
+	color:inherit
+}
+
+#log-bar #log-find-clear[hidden]{
+	display:none
+}
+
+#log-bar #log-find-count{
+	min-width:26ch;
+	white-space:nowrap;
+	font-variant-numeric:tabular-nums
+}
+
+
+#log-bar #log-find-count.log-find-none{
+	color:var(--log-dim)
+}
+
+#log-bar .log-find-only{
+	margin:0;
+	font-weight:normal;
+	white-space:nowrap;
+	cursor:pointer
+}
+
+#log-bar .log-find-only input{
+	margin:0 4px 0 0;
+	vertical-align:-2px
+}
+
+/* no text to find, the box waits for one */
+#log-bar .log-find-only:has(input:disabled){
+	opacity:0.55;
+	cursor:default
+}
+
+/* the lines of one download alone, a note over the pane with the way back to all lines */
+/* the note of the lines shown, in the row of the state, a band of its own colour */
+#log-bar #log-related{
+	/* the note gives way before the count of lines does, on one line, its tip has all of it */
+	flex:1 1 0;
+	flex-wrap:nowrap;
+	min-width:12em;
+	padding-top:0;
+	padding-bottom:0;
+	line-height:22px;
+	gap:6px 12px;
+	padding:2px 4px 2px 10px;
+	border-radius:4px;
+	background-color:var(--log-snatch-bg)
+}
+
+#log-bar #log-related[hidden]{
+	display:none
+}
+
+#log-related-text{
+	overflow:hidden;
+	text-overflow:ellipsis;
+	white-space:nowrap
+}
+
+#log-bar #log-related > span:first-child{
+	display:flex;
+	gap:0.3em;
+	min-width:0;
+	white-space:nowrap
+}
+
+@media (min-width:601px){
+	#log-bar .log-bar-group.log-bar-status{
+		flex:0 0 auto
+	}
+}
+
+/* the rows of a flow already are the lines of their download */
+#log-pane.log-flow .log-related-btn{
+	display:none
+}
+
+/* the groups of the bar, apart from each other more than their parts are */
+#log-bar{
+	column-gap:28px
+}
+
+/* the filter group takes the room the bar has left, the events menu the most of it */
+#log-bar .log-bar-filter{
+	flex:1 1 420px
+}
+
+#log-bar .log-bar-events{
+	flex:1 1 220px;
+	min-width:0
+}
+
+/* the steps of find, two chevrons side by side as the buttons over the pane */
+#log-bar .log-step{
+	display:inline-flex;
+	gap:2px
+}
+
+#log-bar .log-step .btn[disabled]{
+	border:1px solid #8a8a8a;
+	background:#ececec none;
+	color:#6b6b6b
+}
+
+/* a filter that leaves no line says why */
+#log-pane.log-none::before{
+	content:attr(data-none);
+	padding:24px 12px;
+	color:var(--log-dim);
+	font-style:italic;
+	white-space:normal;
+	word-break:normal;
+	overflow-wrap:normal
+}
+
+#log-bar .log-step .btn{
+	display:inline-flex;
+	align-items:center;
+	justify-content:center;
+	width:28px;
+	height:24px;
+	padding:0
+}
+
+#log-bar .log-bar-events .select2-container{
+	min-width:0
+}
+
+/* the events box as tall as find and the level, its text on their line and in their font; the picks on one line,
+   each shorter when they are many, their tips have all of each, so the bar does not grow a row as they come */
+#log-bar .log-bar-events .select2-selection--multiple{
+	display:flex;
+	flex-wrap:nowrap;
+	align-items:center;
+	gap:4px;
+	min-height:30px;
+	padding:3px 9px
+}
+
+#log-bar .log-bar-events .select2-selection__rendered{
+	display:contents
+}
+
+#log-bar .log-bar-events .select2-selection__choice{
+	display:flex;
+	flex:0 1 auto;
+	min-width:0;
+	max-width:calc(100% - 3em);
+	margin:0;
+	font-size:12px
+}
+
+#log-bar .log-bar-events .select2-selection__choice__display{
+	overflow:hidden;
+	text-overflow:ellipsis;
+	white-space:nowrap
+}
+
+#log-bar .log-bar-events .select2-search--inline{
+	display:flex;
+	flex:1 1 2em;
+	min-width:2em
+}
+
+/* the parts of the filter group stay at its top line when the events box has more than one line of picks */
+#log-bar .log-bar-group.log-bar-filter{
+	align-items:flex-start
+}
+
+#log-bar .log-bar-events .select2-search__field{
+	height:22px;
+	margin:0;
+	font:inherit;
+	font-size:12px;
+	line-height:22px;
+	vertical-align:middle
+}
+
+#log-bar .log-bar-events .select2-search__field::placeholder{
+	line-height:22px
+}
+
+/* the page keeps its layout from the first paint to when the scripts have run: the events menu before select2 takes
+   the room of its box, not of a list; the state row and the note of the event index have their line; the pane is about
+   the height it fits to, so no page scroll bar comes and goes */
+#log-bar #log-event:not(.select2-hidden-accessible){
+	display:block;
+	width:100%;
+	height:30px;
+	overflow:hidden;
+	visibility:hidden
+}
+
+#log-bar .log-bar-status{
+	flex:1 1 220px;
+	flex-wrap:nowrap;
+	min-width:0;
+	min-height:22px
+}
+
+/* a longer state word cuts the count short, the row does not wrap */
+#log-bar #log-count{
+	min-width:0;
+	overflow:hidden;
+	text-overflow:ellipsis;
+	white-space:nowrap
+}
+
+#log-bar #log-state,
+#log-bar #log-fresh,
+#log-bar #log-retry{
+	flex:none;
+	white-space:nowrap
+}
+
+#log-pane{
+	height:max(200px, calc(100vh - 314px))
+}
+
+@media (max-width:600px){
+	#log-pane{
+		height:max(200px, calc(100vh - 452px))
+	}
+}
+
+/* a long event wraps in the menu, no scroll sideways; the menu is as tall as half the window, select2.css loads after
+   this file and its 200px of the same weight took over, so the rule names the select2 theme too */
+.select2-container--default .log-event-results .select2-results > .select2-results__options{
+	overflow-x:hidden;
+	max-height:min(50vh, 480px)
+}
+
+.log-event-results .select2-results__option{
+	white-space:normal;
+	overflow-wrap:anywhere
+}
+
+#log-window{
+	min-height:17px;
+	margin:-4px 0 6px;
+	font-size:12px;
+	line-height:17px
+}
+
+/* the buttons to move to the first and last line, and to the start of an event, in a column beside the pane at its
+   foot, so they cover no line of it */
+#log-pane-wrap{
+	display:flex;
+	align-items:flex-end;
+	gap:6px
+}
+
+/* the pane leaves the column of the buttons from the first paint, the buttons come after it in the page */
+#log-pane-wrap > #log-pane{
+	flex:1 1 auto;
+	min-width:0;
+	max-width:calc(100% - 36px)
+}
+
+#log-nav{
+	--log-nav-edge:#1d5a91;
+	--log-nav-off:#6b6b6b;
+	--log-nav-off-bg:#ececec;
+	--log-nav-off-edge:#8a8a8a;
+	display:flex;
+	flex:0 0 auto;
+	flex-direction:column;
+	gap:4px;
+	margin-bottom:18px
+}
+
+#log-nav .btn{
+	display:flex;
+	align-items:center;
+	justify-content:center;
+	width:30px;
+	height:26px;
+	padding:0;
+	border:1px solid var(--log-nav-edge)
+}
+
+#log-nav .btn[disabled]{
+	border-color:var(--log-nav-off-edge);
+	background:var(--log-nav-off-bg) none;
+	color:var(--log-nav-off)
+}
+
+/* the note over the first line of the log file */
+#log-pane .log-edge{
+	display:block;
+	margin:0 0 6px;
+	padding:0 0 4px;
+	border-bottom:1px dashed var(--log-dim);
+	color:var(--log-dim);
+	font-style:italic
+}
+
+/* the line of an event picked in the events menu */
+/* the mark of a picked event, at the edge of the pane in the padding of the line, and a tint, the strongest mark of a
+   flow, over the band of a snatch */
+#log-pane .log-anchor,
+#log-pane .log-entry.log-anchor{
+	box-shadow:inset 4px 0 0 var(--log-source);
+	background-color:var(--log-anchor-bg)
+}
+
+#log-bar,
+#log-pane{
+	--log-anchor-bg:rgba(42, 106, 168, 0.1)
+}
+
+/* a narrow window: short words */
+@media (max-width:600px){
+	body > .select2-container--open:has(.log-event-results){
+		left:16px !important;
+		width:calc(100vw - 32px) !important
+	}
+
+	.select2-container--open .select2-dropdown.log-event-results{
+		width:100% !important
+	}
+
+	/* the note of the lines shown has a row of its own, so it is not cut where there is room */
+	/* room for two lines of the note from the first paint, so a note that wraps does not move the log down */
+	#log-bar #log-related{
+		flex-basis:100%;
+		min-height:48px;
+		align-items:center
+	}
+
+	/* where the picks are cut short, the note is the one full statement of them, it wraps rather than ends in ... */
+	#log-bar #log-related > span:first-child,
+	#log-related-text{
+		white-space:normal;
+		overflow:visible
+	}
+
+	#log-bar .log-wide{
+		display:none
+	}
+
+}
+
+/* a button that toggles its word is as wide as its longer word, so a toggle does not move the bar or wrap the picks */
+#log-bar #log-follow{
+	min-width:4.2em
+}
+
+#log-bar #log-wrap{
+	min-width:4.8em
+}
+
+#log-bar #log-more{
+	min-width:3.6em
+}
+
+/* the buttons of the bar that are not the state: plain, so Pause or Follow is the one filled button */
+#log-bar #log-more,
+#log-bar #log-keys-hint,
+#log-bar #log-wrap,
+#log-bar #log-download{
+	border:1px solid currentColor;
+	background:transparent none;
+	color:var(--log-source);
+	text-shadow:none;
+	box-shadow:none
+}
+
+#log-bar #log-more:hover,
+#log-bar #log-keys-hint:hover,
+#log-bar #log-keys-hint:focus-visible,
+#log-bar #log-wrap:hover,
+#log-bar #log-download:hover,
+#log-bar #log-more:focus-visible,
+#log-bar #log-wrap:focus-visible,
+#log-bar #log-download:focus-visible{
+	background-color:rgba(128, 128, 128, 0.2)
+}
+
+#log-bar .log-faq{
+	color:var(--log-source);
+	font-size:14px
+}
+
+/* a narrow window: the level and the events on one row, and the foot of the page its first line only */
+@media (max-width:600px){
+	#log-bar .log-bar-group.log-bar-filter{
+		flex-wrap:nowrap
+	}
+
+	#log-bar .log-bar-filter #minLevel{
+		flex:0 0 auto;
+		max-width:45%
+	}
+
+	#log-bar .log-bar-filter .log-bar-events{
+		flex:1 1 0;
+		min-width:0
+	}
+}
+
+/* the join of older lines loaded and the lines before them */
+#log-pane .log-run.log-older{
+	color:var(--log-source)
+}
+
+#log-bar .log-keys.log-flash{
+	animation:log-flash 1.2s ease-out;
+	outline:0
+}
+
+#log-bar #log-keys-hint{
+	min-width:2em;
+	font-weight:bold
+}
+
+#log-bar .log-keys{
+	font-size:12px;
+	white-space:nowrap
+}
+
+/* a disabled button beside the pane or of find is dim, it does not look like a button of the bar that works */
+#log-nav .btn[disabled],
+#log-bar .log-step .btn[disabled]{
+	opacity:0.45
+}
+
+/* the label of a restart stays at the left of the pane when the lines are not wrapped and scroll sideways */
+#log-pane:not(.wrap) .log-run::before{
+	flex:0 0 24px
+}
+
+#log-pane:not(.wrap) .log-run > span{
+	position:sticky;
+	left:9px
+}
+
+/* the field to type in after a picked event, no box or focus mark of its own, the box shows the focus */
+#log-bar .log-bar-events .select2-search__field,
+#log-bar .log-bar-events .select2-search__field:focus,
+#log-bar .log-bar-events .select2-search__field:focus-visible{
+	border:0;
+	outline:0;
+	background:transparent;
+	box-shadow:none
+}
+
+html #log-bar .log-bar-events .select2-search__field:focus-visible{
+	outline:0 !important
+}
+
+/* with picks in the box, its field to type in takes only the room left on their line, so it does not wrap */
+#log-bar .log-bar-events .select2-selection--multiple:has(.select2-selection__choice) .select2-search--inline{
+	flex:1 1 0;
+	min-width:1px
+}
+
+#log-bar .log-bar-events .select2-selection--multiple:has(.select2-selection__choice) .select2-search__field{
+	width:100% !important
+}
+
+#log-bar .log-bar-events .select2-container--focus .select2-selection{
+	outline:2px solid var(--log-source);
+	outline-offset:1px
+}
+
+#log-bar #log-source{
+	flex:1 1 140px;
+	width:auto;
+	max-width:min(200px, 100%)
+}
+
+#log-pane .log-entry.log-hide,
+#log-pane.log-filtered .log-run{
+	display:none
+}
+
+/* the start of today after lines of yesterday, also when a filter hides the restarts */
+#log-pane.log-filtered .log-run.log-day{
+	display:flex
+}
+
+/* the colours of a level, a snatch and the parts of a line start, light theme; the dark theme sets its own */
+#log-bar,
+#log-related,
+#log-pane{
+	--log-dim:#5f5f5f;
+	--log-source:#2a6aa8;
+	--log-error:#b3261e;
+	--log-error-bg:rgba(179, 38, 30, 0.08);
+	--log-warning:#8a5300;
+	--log-warning-bg:rgba(200, 140, 0, 0.11);
+	--log-snatch:#1e7a34;
+	--log-snatch-bg:rgba(30, 122, 52, 0.1);
+	--log-flash:rgba(42, 106, 168, 0.4);
+	--log-hit:rgba(255, 200, 0, 0.45);
+	--log-hit-now:#e8720c;
+	--log-hit-now-text:#1a1000;
+	--log-hit-text:#1a1000;
+	--log-btn-bg:#e6f2e9
+}
+
+#log-pane .log-time,
+#log-pane .log-thread,
+#log-pane .log-debug,
+#log-pane .log-db{
+	color:var(--log-dim)
+}
+
+#log-pane .log-source{
+	color:var(--log-source)
+}
+
+#log-pane .log-error{
+	background-color:var(--log-error-bg)
+}
+
+#log-pane .log-error .log-level{
+	color:var(--log-error);
+	font-weight:bold
+}
+
+#log-pane .log-warning{
+	background-color:var(--log-warning-bg)
+}
+
+#log-pane .log-warning .log-level{
+	color:var(--log-warning);
+	font-weight:bold
+}
+
+#log-pane .log-snatch{
+	background-color:var(--log-snatch-bg)
+}
+
+#log-pane .log-snatch .log-level{
+	color:var(--log-snatch);
+	font-weight:bold
+}
+
+/* the button on a snatch row that shows the lines of that download alone; it stays at the right edge of the pane when
+   the line is longer than the pane, so it is in view without a scroll sideways */
+#log-pane .log-related-btn{
+	position:sticky;
+	right:6px;
+	margin-left:2em;
+	padding:0 6px;
+	border:1px solid currentColor;
+	border-radius:3px;
+	background-color:var(--log-btn-bg);
+	color:var(--log-snatch);
+	font:inherit;
+	font-size:0.85em;
+	line-height:1.4;
+	cursor:pointer
+}
+
+#log-pane .log-related-btn::after{
+	content:"lines of this download"
+}
+
+#log-pane .log-related-btn:hover,
+#log-pane .log-related-btn:focus-visible{
+	background-color:var(--log-snatch);
+	color:var(--log-snatch-on, #fff)
+}
+
+/* a find match, the current one stronger */
+#log-pane mark.log-hit{
+	padding:0;
+	border-radius:2px;
+	background-color:var(--log-hit);
+	color:var(--log-hit-text, inherit)
+}
+
+#log-pane mark.log-hit-now{
+	background-color:var(--log-hit-now);
+	color:var(--log-hit-now-text);
+	box-shadow:0 0 0 1px var(--log-hit-now)
+}
+
+#log-bar .log-jump-error{
+	color:#fff;
+	background:#a3261e none
+}
+
+#log-bar .log-jump-warning{
+	color:#1d1300;
+	background:#e0a92e none
+}
+
+#log-bar .log-jump-snatch{
+	color:#fff;
+	background:#1e7a34 none
+}
+
+#log-bar .log-jump-anchor{
+	color:#fff;
+	background:#2a6aa8 none
+}
+
+/* the line jumped to, marked for a moment */
+#log-pane .log-flash{
+	animation:log-flash 1.8s cubic-bezier(0.16, 1, 0.3, 1)
+}
+
+@keyframes log-flash{
+	from{box-shadow:inset 0 0 0 999px var(--log-flash)}
+	to{box-shadow:inset 0 0 0 999px transparent}
+}
+
+@media (prefers-reduced-motion:reduce){
+	#log-pane .log-flash{
+		animation:none;
+		outline:2px solid var(--log-source);
+		outline-offset:-2px
+	}
+}
+
+/* each entry as wide as the widest line, so the band of a shutdown and a divider reach across a line scrolled to */
+#log-pane{
+	display:grid;
+	grid-template-columns:max-content;
+	align-content:start;
+	container-type:inline-size;
+	overflow:auto;
+	margin:0;
+	text-align:left
+}
+
+#log-pane .log-entry{
+	display:block
+}
+
+/* an entry or divider at least as wide as the pane, the widest line sets the width of them all */
+#log-pane > *{
+	min-width:100cqw
+}
+
+/* the band of a level, a snatch or a shutdown reaches the edges of the pane, its padding as well, the text stays */
+#log-pane{
+	padding:9px
+}
+
+#log-pane > .log-entry{
+	min-width:calc(100cqw + 18px);
+	margin:0 -9px;
+	padding:0 9px
+}
+
+/* wrapped, a long line breaks at the pane edge, anywhere in a long word, and nothing scrolls sideways */
+#log-pane.wrap,
+.log-wrap-first #log-pane{
+	grid-template-columns:100%;
+	overflow-x:hidden
+}
+
+/* a wrapped line hangs under its start, its time and level stay a column */
+#log-pane{
+	--log-hang:21ch
+}
+
+@media (max-width:600px){
+	#log-pane{
+		/* a narrow pane keeps its width for the text, the time is short there */
+		--log-hang:2ch
+	}
+}
+
+#log-pane.wrap > .log-entry,
+.log-wrap-first #log-pane > .log-entry{
+	padding-left:calc(9px + var(--log-hang));
+	text-indent:calc(0px - var(--log-hang))
+}
+
+/* the band of a shutdown line reaches the pane edge over the hanging indent of a wrapped line */
+#log-pane.wrap > .log-entry .log-start,
+#log-pane.wrap > .log-entry .log-stop,
+.log-wrap-first #log-pane > .log-entry .log-start,
+.log-wrap-first #log-pane > .log-entry .log-stop{
+	margin-left:calc(-9px - var(--log-hang));
+	padding-left:calc(9px + var(--log-hang))
+}
+
+#log-pane.wrap > *,
+.log-wrap-first #log-pane > *{
+	min-width:0;
+	white-space:pre-wrap;
+	/* a line breaks at a space, a word longer than the pane, as a link, breaks where it must */
+	overflow-wrap:break-word;
+	word-break:normal
+}
+
+#log-bar .btn[hidden]{
+	display:none
 }
 
 /* view log, the start of a run, the lines of the shutdown before it, and a divider between the two */
@@ -6268,4 +7796,56 @@ Video codec CSS
 
 .vc-vvc{
 	background-color:#3b3fa8
+}
+
+/* a restart from the menu: the page stays in view under a partly clear layer, the steps in a box in the middle */
+#restart-overlay{
+	position:fixed;
+	inset:0;
+	z-index:100100;
+	display:flex;
+	overflow:auto;
+	padding:16px;
+	background:var(--restart-overlay-bg, rgba(0, 0, 0, 0.55))
+}
+
+/* centred by its margin, or from the top with the layer to scroll when the steps are taller than the window; not the
+   place of a dialog of the site, that is fixed at the middle of the window by its own size */
+#restart-overlay .modal-dialog{
+	position:relative;
+	left:auto;
+	top:auto;
+	width:100%;
+	max-width:420px;
+	margin:auto
+}
+
+#restart-overlay .modal-content:focus{
+	outline:none
+}
+
+#restart-overlay .restart-step{
+	padding:2px 0
+}
+
+#restart-overlay .restart-step i img{
+	display:none;
+	width:16px;
+	height:16px;
+	vertical-align:-3px
+}
+
+/* the spinner of a step under way, the tick of a step done, the icons are in the page from the start */
+#restart-overlay .restart-step.is-busy .restart-spin,
+#restart-overlay .restart-step.is-done .restart-done{
+	display:inline
+}
+
+#restart-overlay .restart-note{
+	padding-top:8px
+}
+
+/* the steps of the start, under its row, as the loading page lists them */
+#restart-overlay .restart-phase-steps{
+	padding-left:16px
 }

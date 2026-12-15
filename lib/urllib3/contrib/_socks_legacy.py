@@ -114,7 +114,7 @@ class SOCKSConnection(HTTPConnection):
                 proxy_username=self._socks_options["username"],
                 proxy_password=self._socks_options["password"],
                 proxy_rdns=self._socks_options["rdns"],
-                timeout=self.timeout,  # type: ignore[arg-type]
+                timeout=self.timeout,
                 **extra_kw,
             )
 

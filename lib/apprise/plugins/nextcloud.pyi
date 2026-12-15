@@ -1,5 +1,5 @@
 from ..common import NotifyType as NotifyType, PersistentStoreMode as PersistentStoreMode
-from ..exception import AppriseException as AppriseException
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured, ApprisePluginException as ApprisePluginException
 from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import parse_list as parse_list
 from .base import NotifyBase as NotifyBase
@@ -8,7 +8,7 @@ from _typeshed import Incomplete
 IS_GROUP: Incomplete
 IS_USER: Incomplete
 
-class NextcloudGroupDiscoveryException(AppriseException):
+class NextcloudGroupDiscoveryException(ApprisePluginException):
     """Apprise Nextcloud Group Discovery Exception Class."""
 
 class NotifyNextcloud(NotifyBase):

@@ -4,29 +4,19 @@
 ##
 #set global $title = 'Import' if not $kwargs.get('hash_dir') else 'Path conflict'
 #set global $header = $title
-#set global $sbPath = '../..'
-#set global $statpath = '../..'
 #set global $topmenu = 'tools'
 #set global $page_body_attr = 'import-shows" class="'
 ##
 #import os.path
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_top.tmpl')
 
-<script charset="utf-8">
-<!--
-var config = { sortArticle: #echo ['!1','!0'][$sg_var('SORT_ARTICLE')]# }
-\$.sgSid = '$kwargs.get('tvid_prodid', '')';
-\$.sgHashDir = '$kwargs.get('hash_dir', '')';
-\$.sgRenameSuggest = '$kwargs.get('rename_suggest', '')';
-\$(document).ready(function(){
-	\$('#tabs').tabs({ collapsible: !0, selected: #echo ('0', '-1')[any($sg_str('ROOT_DIRS'))]# });
-});
-//-->
-</script>
-<script src="$sbRoot/js/qualityChooser.js?v=$sbPID"></script>
-<script src="$sbRoot/js/addExistingShow.js?v=$sbPID"></script>
-<script src="$sbRoot/js/rootDirs.js?v=$sbPID"></script>
-<script src="$sbRoot/js/addShowOptions.js?v=$sbPID"></script>
+<script type="application/json">$sg_json({'config': {'sortArticle': bool($sg_var('SORT_ARTICLE'))}, 'jq': {'sgSid': $kwargs.get('tvid_prodid', ''), 'sgHashDir': $kwargs.get('hash_dir', ''), 'sgRenameSuggest': $kwargs.get('rename_suggest', '')}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/page_init.js?v=$sg_pid" data-tabs="#tabs" data-tabs-options='{"collapsible": true, "selected": #echo ('0', '-1')[any($sg_str('ROOT_DIRS'))]#}'></script>
+<script src="$sg_root/js/qualityChooser.js?v=$sg_pid"></script>
+<script src="$sg_root/js/addExistingShow.js?v=$sg_pid"></script>
+<script src="$sg_root/js/rootDirs.js?v=$sg_pid"></script>
+<script src="$sg_root/js/addShowOptions.js?v=$sg_pid"></script>
 
 #if $varExists('header')
 	<h1 class="header">$header</h1>
@@ -34,10 +24,10 @@ var config = { sortArticle: #echo ['!1','!0'][$sg_var('SORT_ARTICLE')]# }
 	<h1 class="title">$title</h1>
 #end if
 
-<img class="preload-image" style="position:absolute;top:-999px" src="$sbRoot/images/loading32#echo ('', '-dark')['dark' == $sg_str('THEME_NAME', 'dark')]#.gif" width="32" height="32" border="0">
+<img class="preload-image" style="position:absolute;top:-999px" src="$sg_root/images/loading32#echo ('', '-dark')[($sg_str('THEME_NAME', 'dark') or '').startswith('dark')]#.gif" width="32" height="32" border="0">
 
 <h3>Existing show folders</h3>
-<form id="addShowForm" method="post" action="$sbRoot/add-shows/add-new-show" accept-charset="utf-8">
+<form id="addShowForm" method="post" action="$sg_root/add-shows/add-new-show" accept-charset="utf-8">
 	$xsrf_form_html
 
 	<span#if $kwargs.get('hash_dir', None)# class="hide"#end if#>

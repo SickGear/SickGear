@@ -16,7 +16,6 @@
 ##
 #set global $title  = 'Config - General'
 #set global $header = 'General Settings'
-#set global $sbPath = '../..'
 #set global $topmenu = 'config'
 ##
 #import os.path
@@ -32,8 +31,8 @@
 #set $selected = ' selected="selected"'
 ##
 
-<script src="$sbRoot/js/config.js?v=$sbPID"></script>
-<script src="$sbRoot/js/rootDirs.js?v=$sbPID"></script>
+<script src="$sg_root/js/config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/rootDirs.js?v=$sg_pid"></script>
 
 <div id="config">
 	<div id="config-content">
@@ -109,7 +108,7 @@
 							<label for="log_dir">
 								<span class="component-title">Log file folder location</span>
 								<span class="component-desc">
-									<input type="text" name="log_dir" id="log_dir" value="$sg_str('ACTUAL_LOG_DIR')" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false">
+									<input type="text" name="log_dir" id="log_dir" data-file-browser="Select log file folder location" value="$sg_str('ACTUAL_LOG_DIR')" class="form-control input-sm input350" autocorrect="off" autocapitalize="off" spellcheck="false">
 								</span>
 							</label>
 						</div>
@@ -169,6 +168,16 @@
 								<span class="component-desc">
 									<input type="checkbox" name="show_dirs_with_dots" id="show_dirs_with_dots"#echo ('', $checked)[$sg_var('SHOW_DIRS_WITH_DOTS')]#>
 									<p>or use space i.e. "show name" (default:unset)</p>
+								</span>
+							</label>
+						</div>
+
+						<div class="field-pair">
+							<label for="show_folder_rename_auto">
+								<span class="component-title">Rename folder of renamed show</span>
+								<span class="component-desc">
+									<input type="checkbox" name="show_folder_rename_auto" id="show_folder_rename_auto"#echo ('', $checked)[$sg_var('SHOW_FOLDER_RENAME_AUTO')]#>
+									<p>when a show is renamed at its TV info source before any episode aired or was downloaded, its update renames its folder too; a show with episodes gets a note on its page to rename the folder (default:unset)</p>
 								</span>
 							</label>
 						</div>
@@ -280,7 +289,7 @@
     #for $item in $installed
 												<tr><td class="package-col">$item[0].lower()</td><td class="center">#echo $item[1] or '-'#</td><td class="info-col">#echo $sg_var('UPDATES_TODO', {}).get($item[0]) and 'update ready' or $extra_info.get($item[0], 'filled optional')#</td></tr>
     #end for
-    #set $update_link = '<a href="%s/home/check-update">check update (clear failed)</a>' % $sbRoot
+    #set $update_link = '<a href="%s/home/check-update">check update (clear failed)</a>' % $sg_root
     #for $item in $known_failed
 												<tr class="grey-text"><td>$item.lower()</td><td class="center">failed</td><td class="info-col">$update_link</td></tr>
         #set $update_link = ''
@@ -336,8 +345,9 @@
 									<select id="theme_name" name="theme_name" class="form-control input-sm">
 										<option value="dark"#echo ('', $selected)['dark' == $sg_str('THEME_NAME', 'dark')]#>Dark</option>
 										<option value="light"#echo ('', $selected)['light' == $sg_str('THEME_NAME')]#>Light</option>
+										<option value="dark-noglare"#echo ('', $selected)['dark-noglare' == $sg_str('THEME_NAME')]#>NoGlare</option>
 									</select>
-									<span class="red-text">for appearance to take effect, save then refresh your browser</span>
+									<span class="red-text">save, then refresh the page to apply</span>
 								</span>
 							</label>
 						</div>
@@ -365,6 +375,19 @@
 								</span>
 							</label>
 						</div>
+						<div class="field-pair">
+							<label for="fanart_refresh">
+								<span class="component-title">Look for new fanart</span>
+								<span class="component-desc">
+									<select id="fanart_refresh" name="fanart_refresh" class="form-control input-sm">
+										<option value="0"#echo ('', $selected)[0 == $sg_var('FANART_REFRESH', 7)]#>Off</option>
+										<option value="7"#echo ('', $selected)[7 == $sg_var('FANART_REFRESH', 7)]#>Weekly</option>
+										<option value="30"#echo ('', $selected)[30 == $sg_var('FANART_REFRESH', 7)]#>Monthly</option>
+									</select>
+									<span>per show, when full a new image replaces the oldest unrated one</span>
+								</span>
+							</label>
+						</div>
 #end if
 						<div class="field-pair adv">
 							<label for="showlist_tagview">
@@ -389,7 +412,7 @@
 								<span class="component-desc">
 									<input type="text" name="show_tags" id="show_tags" value="$show_tags" class="form-control input-sm input300" autocorrect="off" autocapitalize="off" spellcheck="false">
 									<span>comma separated names</span>
-									<p class="clear-left note">group shows to the order of this custom list (add shows to groups with <a href="$sbRoot/manage/">mass edit</a>)</p>
+									<p class="clear-left note">group shows to the order of this custom list (add shows to groups with <a href="$sg_root/manage/">mass edit</a>)</p>
 								</span>
 							</label>
 						</div>
@@ -438,7 +461,7 @@
 									<input type="text" id="imdb-url" value="" class="form-control input-sm input250" autocorrect="off" autocapitalize="off" spellcheck="false">
 									<input type="button" class="btn btn-inline" value="Enable" id="imdb-list-onoff">
 									<div class="clear-left">
-									<p><code>imdb.com/user/ur64552276</code> or <code>ur64552276</code> to <span id="view-list">view list</span><a class="hide" id="link-list" href="$sbRoot/add-shows/browse_imdb?api_method=watchlist&account=64552276">view list</a> at "Add from IMDb"
+									<p><code>imdb.com/user/ur64552276</code> or <code>ur64552276</code> to <span id="view-list">view list</span><a class="hide" id="link-list" href="$sg_root/add-shows/browse_imdb?api_method=watchlist&account=64552276">view list</a> at "Add from IMDb"
 									</p></div>
 #end if
 								</span>
@@ -706,7 +729,7 @@
 								<span class="component-title">Send security headers</span>
 								<span class="component-desc">
 									<input type="checkbox" name="send_security_headers" id="send_security_headers"#echo ('', $checked)[$sg_var('SEND_SECURITY_HEADERS')]#>
-									<p>send the following headers to increase browser security...<br>(X-Frame-Options:SAMEORIGIN)</p>
+									<p>send the following headers to increase browser security...<br>(X-Frame-Options, Content-Security-Policy, Cross-Origin-Resource-Policy)</p>
 								</span>
 							</label>
 						</div>
@@ -906,11 +929,6 @@
 
 <div></div>
 
-<script charset="utf-8">
-<!--
-	jQuery('#log_dir').fileBrowser({ title: 'Select log file folder location' });
-	jQuery('#config-components').tabs();
-//-->
-</script>
+<script src="$sg_root/js/page_init.js?v=$sg_pid" data-tabs="#config-components"></script>
 
 #include $os.path.join($sg_str('PROG_DIR'), 'gui/slick/interfaces/default/inc_bottom.tmpl')

@@ -389,7 +389,7 @@ def should_recheck_update_ids(show_obj):
 
 
 def load_mapped_ids(**kwargs):
-    logger.log('Start loading TV info mappings...')
+    logger.debug('Start loading TV info mappings...')
     if 'load_all' in kwargs:
         del kwargs['load_all']
         with db.DBConnection() as sg_db:

@@ -1,5 +1,7 @@
 /** @namespace $.SickGear.Root */
 /** @namespace config.defaultHost */
+var sgRoot = $.SickGear.Root;
+
 $(document).ready(function(){
 
 	// the blocked provider notice links here, the setting is advanced, so show advanced settings and go to it,
@@ -21,7 +23,7 @@ $(document).ready(function(){
 		$(this).remove();
 	});
 
-	var loading = '<img src="' + $.SickGear.Root + '/images/loading16' + themeSpinner + '.gif" height="16" width="16">',
+	var loading = '<img src="' + sgRoot + '/images/loading16' + $.SickGear.themeSpinner + '.gif" height="16" width="16">',
 		handleSCGI = function() {
 			var opts$ = $('#torrent-username-option,#torrent-password-option');
 			$('#torrent_username,#torrent_password').each(function() {$(this).val(
@@ -43,7 +45,7 @@ $(document).ready(function(){
 		host$.removeClass('warning');
 		$(this).prop('disabled', !0);
 		result$.html(loading);
-		$.get(sbRoot + '/home/test-flaresolverr',
+		$.get(sgRoot + '/home/test-flaresolverr',
 			{host: host})
 			.done(function (data) {
 				$('#test-flaresolverr-result').html(data);
@@ -203,7 +205,7 @@ $(document).ready(function(){
 		$('#test-torrent-result').html(loading);
 		var method = $('#torrent_method').find(':selected').val();
 		(('rtorrent' === method) && handleSCGI());
-		$.get(sbRoot + '/home/test-torrent',
+		$.get(sgRoot + '/home/test-torrent',
 			{'torrent_method': method, 'host': $('#torrent_host').val(),
 				'username': $('#torrent_username').val(), 'password': $('#torrent_password').val()},
 				function(data) { $(this).testResult(data, '#test-torrent-result'); });
@@ -211,7 +213,7 @@ $(document).ready(function(){
 
 	$('#test_nzbget').click(function() {
 		$('#test-nzb-result').html(loading);
-		$.get(sbRoot + '/home/test-nzbget',
+		$.get(sgRoot + '/home/test-nzbget',
 			{'host': $('#nzbget_host').val(), 'use_https': $('#nzbget_use_https').prop('checked'),
 				'username': $('#nzbget_username').val(), 'password': $('#nzbget_password').val()},
 			function(data) { $(this).testResult(data, '#test-nzb-result'); });
@@ -219,7 +221,7 @@ $(document).ready(function(){
 
 	$('#test_sabnzbd').click(function() {
 		$('#test-nzb-result').html(loading);
-		$.get(sbRoot + '/home/test-sabnzbd',
+		$.get(sgRoot + '/home/test-sabnzbd',
 			{'host': $('#sab_host').val(), 'username': $('#sab_username').val(),
 				'password': $('#sab_password').val(), 'apikey': $('#sab_apikey').val()},
 			function(data) { $(this).testResult(data, '#test-nzb-result'); });

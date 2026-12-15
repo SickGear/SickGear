@@ -14,6 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with SickGear.  If not, see <http://www.gnu.org/licenses/>.
 
+import contextlib
 import datetime
 import itertools
 import os.path
@@ -154,6 +155,9 @@ class DBConnection(object):
         # type: (AnyStr, Optional[AnyStr], Dict) -> None
 
         self.new_db = False
+        # True while an upgrade step runs in one transaction, see upgrade_step
+        self.in_upgrade_step = False
+        self.after_upgrade_step = []
         db_src = db_filename(filename)
 
         self.filename = filename
@@ -276,20 +280,24 @@ class DBConnection(object):
                     if not log_transaction:
                         for cur_query in queries:
                             sql_result.append(cursor.execute(*tuple(cur_query)).fetchall())
-                            affected += abs(cursor.rowcount)
+                            affected += max(0, cursor.rowcount)  # a select gives -1
                     else:
                         for cur_query in queries:
                             logger.log(cur_query[0] if 1 == len(cur_query)
                                        else '%s with args %s' % tuple(cur_query), logger.DB)
                             sql_result.append(cursor.execute(*tuple(cur_query)).fetchall())
-                            affected += abs(cursor.rowcount)
+                            affected += max(0, cursor.rowcount)  # a select gives -1
 
-                    self.connection.commit()
-                    if 0 < affected:
+                    if not self.in_upgrade_step:
+                        self.connection.commit()
+                    if log_transaction and 0 < affected:
                         logger.debug(f'Transaction with {len(queries)} queries executed affected at least {affected:d}'
                                      f' row{helpers.maybe_plural(affected)}')
                     return sql_result
                 except sqlite3.OperationalError as e:
+                    if self.in_upgrade_step:
+                        # a retry of the queries alone would leave the step half done, upgrade_step rolls it all back
+                        raise
                     sql_result = []
                     if self.connection:
                         self.connection.rollback()
@@ -297,7 +305,7 @@ class DBConnection(object):
                         raise
                     attempt += 1
                 except sqlite3.DatabaseError as e:
-                    if self.connection:
+                    if self.connection and not self.in_upgrade_step:
                         self.connection.rollback()
                     logger.error(f'Fatal error executing query: {ex(e)}')
                     raise
@@ -321,6 +329,11 @@ class DBConnection(object):
             if None is query:
                 return
 
+            if self.in_upgrade_step and query.strip().upper().startswith('VACUUM'):
+                # VACUUM can't run inside a transaction, upgrade_step runs it once the step is saved
+                self.after_upgrade_step.append(query)
+                return
+
             args = db_args(args)
 
             sql_result = None
@@ -334,7 +347,8 @@ class DBConnection(object):
                     else:
                         logger.log(f'{self.filename}: {query} with args {args!s}', logger.DB)
                         sql_result = self.connection.execute(query, args)
-                    self.connection.commit()
+                    if not self.in_upgrade_step:
+                        self.connection.commit()
                     # get out of the connection attempt loop since we were successful
                     break
                 except sqlite3.OperationalError as e:
@@ -464,6 +478,38 @@ class DBConnection(object):
         # type: (AnyStr, int) -> None
         logger.load_log(f'Upgrading {self.filename}', to_log, log_level)
 
+    @contextlib.contextmanager
+    def upgrade_step(self):
+        """
+        Run one upgrade step, its execute(), as one transaction. A step either saves whole or not at all, so a stop part
+        way, e.g. a power cut, a killed process, or a container stopped before the step ends, leaves the db as it was
+        before the step, and the next start runs the step again from its start.
+
+        Inside a step, action() and mass_action() do not commit, an error raises and rolls back the whole step, and a
+        VACUUM waits until the step is saved. A step must not commit itself, nor run work on this db file through
+        another connection, as that waits on the lock this step holds.
+        """
+        with db_lock:
+            if self.connection.in_transaction:
+                self.connection.commit()
+            self.connection.execute('BEGIN')
+        self.in_upgrade_step = True
+        try:
+            yield
+            with db_lock:
+                self.connection.commit()
+        except (BaseException, Exception):
+            if self.connection:
+                with db_lock:
+                    self.connection.rollback()
+            self.after_upgrade_step = []
+            raise
+        finally:
+            self.in_upgrade_step = False
+        for cur_query in dict.fromkeys(self.after_upgrade_step):
+            self.action(cur_query)
+        self.after_upgrade_step = []
+
 
 def sanity_check_db(connection, sanity_check):
     sanity_check(connection).check()
@@ -478,12 +524,14 @@ class DBSanityCheck(object):
 
 
 def upgrade_database(connection, schema):
-    logger.log('Checking database structure...', logger.MESSAGE)
+    logger.debug(f'Checking database structure of {os.path.basename(connection.filename)}...')
     connection.is_upgrading = False
     connection.new_db = 0 == connection.check_db_version()
-    _process_upgrade(connection, schema)
+    checks = _process_upgrade(connection, schema)
     if connection.is_upgrading:
         connection.upgrade_log('Finished')
+    else:
+        logger.debug(f'{os.path.basename(connection.filename)} structure is up-to-date, {checks} checks')
 
 
 def _pretty_name(class_name):
@@ -500,8 +548,11 @@ def _restore_database(filename, version):
 
 
 def _process_upgrade(connection, upgrade_class):
+    # type: (...) -> int
+    """
+    :return: number of upgrade steps checked, a step is logged only when it runs
+    """
     instance = upgrade_class(connection)
-    logger.debug(f'Checking "{_pretty_name(upgrade_class.__name__)}" database upgrade')
     if not instance.test():
         connection.is_upgrading = True
         connection.upgrade_log(f'{getattr(upgrade_class, "pretty_name", None) or _pretty_name(upgrade_class.__name__)}')
@@ -510,7 +561,8 @@ def _process_upgrade(connection, upgrade_class):
         try:
             # only do backup if it's not a new db
             0 < db_version and backup_database(connection, connection.filename, db_version)
-            instance.execute()
+            with connection.upgrade_step():
+                instance.execute()
             cleanup_old_db_backups(connection.filename)
         except (BaseException, Exception):
             # attempting to restore previous DB backup and perform upgrade
@@ -526,11 +578,8 @@ def _process_upgrade(connection, upgrade_class):
                 logger.log_error_and_exit('Database upgrade failed, can\'t determine old db version, not restoring.')
 
         logger.debug(f'{upgrade_class.__name__} upgrade completed')
-    else:
-        logger.debug(f'{upgrade_class.__name__} upgrade not required')
 
-    for upgradeSubClass in upgrade_class.__subclasses__():
-        _process_upgrade(connection, upgradeSubClass)
+    return 1 + sum(_process_upgrade(connection, cur_class) for cur_class in upgrade_class.__subclasses__())
 
 
 # Base migration class. All future DB changes should be subclassed from this class
@@ -765,6 +814,7 @@ def migration_code(sg_db):
         20015: sickgear.mainDB.ChangeTmdbID,
         20016: sickgear.mainDB.AddHistoryDownloadIdentity,
         20017: sickgear.mainDB.AddEpisodeVideoCodec,
+        20018: sickgear.mainDB.AddShowPrevName,
         # 20002: sickgear.mainDB.AddCoolSickGearFeature3,
     }
 
@@ -774,7 +824,7 @@ def migration_code(sg_db):
 
     if not (db_version in schema):
         if db_version == sickgear.mainDB.MAX_DB_VERSION:
-            logger.log('Database schema is up-to-date, no upgrade required')
+            logger.debug('Database schema is up-to-date, no upgrade required')
         elif 10000 > db_version:
             logger.log_error_and_exit('SickGear does not currently support upgrading from this database version')
         else:
@@ -789,7 +839,10 @@ def migration_code(sg_db):
                 continue
             try:
                 update = schema[db_version](sg_db)
-                db_version = update.execute()
+                # a copy of the db as it is before each step, e.g. sickbeard.db.v20017, a new db has none
+                backup_database(sg_db, sg_db.filename, db_version)
+                with sg_db.upgrade_step():
+                    db_version = update.execute()
                 cleanup_old_db_backups(sg_db.filename)
             except (BaseException, Exception) as e:
                 sg_db.close()
@@ -823,6 +876,10 @@ def backup_database(db_connection, filename, version):
 
     if db_connection.new_db:
         logger.debug('new db, no backup required')
+        return
+
+    if db_connection.in_upgrade_step:
+        # the copy is made before a step begins, a copy made part way through a step could hold half of it
         return
 
     logger.log('Backing up database before upgrade')
@@ -874,7 +931,8 @@ def delete_old_db_backups(target):
     :param target: backup folder to check
     """
     use_count = (1, sickgear.BACKUP_DB_MAX_COUNT)[not sickgear.BACKUP_DB_ONEDAY]
-    for include in ['sickbeard', 'cache', 'failed']:
+    # snatch.db backups are trimmed to the same count as the others, also those made before its backup was turned off
+    for include in ['sickbeard', 'cache', 'failed', 'snatch']:
         file_list = [f for f in scantree(target, include=include, filter_kind=False)]
         if use_count < len(file_list):
             file_list.sort(key=lambda _f: _f.stat(follow_symlinks=False).st_mtime, reverse=True)
@@ -910,7 +968,7 @@ def backup_all_dbs(target, compress=True, prefer_7z=True):
         d = sgdatetime.SGDatetime.sbfdate(now, d_preset='%Y-%m-%d')
         t = sgdatetime.SGDatetime.sbftime(now, t_preset='%H-%M')
         ds = f'{d}_{t}'
-        for cur_db in ['sickbeard', 'cache', 'failed']:
+        for cur_db in ['sickbeard', 'cache', 'failed'] + ([], ['snatch'])[sickgear.BACKUP_DB_SNATCH]:
             with DBConnection(f'{cur_db}.db') as db_conn:
                 name = f'{cur_db}_{ds}.db'
                 success, msg = db_conn.backup_db(target=target, backup_filename=name)

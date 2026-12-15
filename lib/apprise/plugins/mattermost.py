@@ -63,10 +63,12 @@ from typing import Any
 import requests
 
 from ..common import NotifyImageSize, NotifyType, PersistentStoreMode
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..utils.parse import (
     URL_PATH_SAFE_CHARS,
     parse_bool,
+    parse_choice,
     parse_list,
     validate_regex,
 )
@@ -257,14 +259,11 @@ class NotifyMattermost(NotifyBase):
 
         # Mode
         if isinstance(mode, str) and mode.strip():
-            mode_ = mode.strip().lower()
-            self.mode = next(
-                (m for m in MATTERMOST_MODES if m.startswith(mode_)), None
-            )
+            self.mode = parse_choice(mode, MATTERMOST_MODES)
             if self.mode not in MATTERMOST_MODES:
                 msg = f"The Mattermost mode specified ({mode}) is invalid."
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
         else:
             self.mode = self.template_args["mode"]["default"]
 
@@ -276,7 +275,7 @@ class NotifyMattermost(NotifyBase):
         if not self.token:
             msg = f"An invalid Mattermost Token ({token}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Used for URL generation afterwards only
         self._invalid_targets = []
@@ -519,6 +518,15 @@ class NotifyMattermost(NotifyBase):
             targets = [(None, None)]
 
         for kind, value in targets:
+            # A named channel and a channel ID are different targets even
+            # when their text matches, so the kind is part of the key.
+            delivery_key = (kind, value)
+
+            # Skip a target that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(delivery_key):
+                continue
+
             target = value
             if kind == "#" and self.mode == MattermostMode.BOT:
                 target = self._channel_lookup(value)
@@ -703,6 +711,9 @@ class NotifyMattermost(NotifyBase):
                 has_error = True
                 continue
 
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(delivery_key)
+
         # Return our overall status
         return not has_error
 
@@ -863,56 +874,3 @@ class NotifyMattermost(NotifyBase):
             )
 
         return results
-
-    @staticmethod
-    def parse_native_url(url: str) -> dict[str, Any] | None:
-        """
-        Support parsing the webhook straight from URL
-            https://HOST:443/workflows/WORKFLOWID/triggers/manual/paths/invoke
-            https://mattermost.HOST/hooks/TOKEN
-        """
-
-        # Match our workflows webhook URL and re-assemble
-        result = re.match(
-            r"^http(?P<secure>s?)://(?P<host>mattermost\.[A-Z0-9_.-]+)"
-            r"(:(?P<port>[1-9][0-9]{0,5}))?"
-            r"/hooks/"
-            r"(?P<token>[A-Z0-9_-]+)/?"
-            r"(?P<params>\?.+)?$",
-            url,
-            re.I,
-        )
-
-        if result:
-            default_port = (
-                int(result.group("port"))
-                if result.group("port")
-                else (443 if result.group("secure") else 80)
-            )
-
-            default_schema = (
-                NotifyMattermost.secure_protocol
-                if result.group("secure")
-                else NotifyMattermost.protocol
-            )
-
-            # Construct our URL
-            return NotifyMattermost.parse_url(
-                "{schema}://{host}{port}/{token}/{params}".format(
-                    schema=default_schema,
-                    host=result.group("host"),
-                    port=(
-                        ""
-                        if not result.group("port")
-                        or int(result.group("port")) == default_port
-                        else f":{default_port}"
-                    ),
-                    token=result.group("token"),
-                    params=(
-                        ""
-                        if not result.group("params")
-                        else result.group("params")
-                    ),
-                )
-            )
-        return None

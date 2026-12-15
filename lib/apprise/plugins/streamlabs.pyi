@@ -1,7 +1,9 @@
 from ..common import NotifyType as NotifyType
-from ..utils.parse import validate_regex as validate_regex
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import parse_choice as parse_choice, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
+from typing import Any
 
 class StrmlabsCall:
     ALERT: str
@@ -41,7 +43,7 @@ class NotifyStreamlabs(NotifyBase):
     identifier: Incomplete
     def __init__(self, access_token, call=..., alert_type=..., image_href: str = '', sound_href: str = '', duration: int = 1000, special_text_color: str = '', amount: int = 0, currency: str = 'USD', name: str = 'Anon', identifier: str = 'Apprise', **kwargs) -> None:
         """Initialize Streamlabs Object."""
-    def send(self, body, title: str = '', notify_type=..., **kwargs):
+    def send(self, body: str, title: str = '', notify_type: NotifyType = ..., **kwargs: Any) -> bool:
         """Perform Streamlabs notification call (either donation or alert)"""
     @property
     def url_identifier(self):

@@ -15,6 +15,7 @@
 # along with SickGear.  If not, see <http://www.gnu.org/licenses/>.
 
 import datetime
+import itertools
 import os
 import re
 import threading
@@ -271,7 +272,7 @@ def pick_best_result(
         if not pass_show_wordlist_checks(cur_result.name, show_obj):
             continue
 
-        # a result with no size, as a cache row of a provider that gives none, is matched by its name at the provider
+        # a result with no size, as of a provider that gives none, is matched by its name at the provider
         cur_size = getattr(cur_result, 'size', None)
         cur_size = cur_size if isinstance(cur_size, int) and 0 < cur_size else None
         if sickgear.USE_FAILED_DOWNLOADS and failed_history.has_failed(
@@ -329,16 +330,17 @@ def pick_best_result(
     return best_result
 
 
-def best_candidate(best_result, cur_result):
-    # type: (search_result_type, search_result_type) -> search_result_type
+def best_candidate(best_result, cur_result, log=True):
+    # type: (search_result_type, search_result_type, bool) -> search_result_type
     """
     compare 2 search results and return best
 
     :param best_result: possible best search result
     :param cur_result: current best search result
+    :param log: log the lines of a search, the cache page ranks many releases and logs none
     :return: new best search result
     """
-    logger.log(f'Quality is {Quality.qualityStrings[cur_result.quality]} for [{cur_result.name}]')
+    log and logger.debug(f'Quality is {Quality.qualityStrings[cur_result.quality]} for [{cur_result.name}]')
 
     if not best_result or best_result.quality < cur_result.quality != Quality.UNKNOWN:
         best_result = cur_result
@@ -349,15 +351,27 @@ def best_candidate(best_result, cur_result):
             best_result = cur_result
         elif cur_result.properlevel == best_result.properlevel:
             if 'xvid' in best_result.name.lower() and 'x264' in cur_result.name.lower():
-                logger.log(f'Preferring (x264 over xvid) [{cur_result.name}]')
+                log and logger.debug(f'Preferring (x264 over xvid) [{cur_result.name}]')
                 best_result = cur_result
             elif re.search('(?i)(h.?|x)264', best_result.name) and re.search('(?i)((h.?|x)265|hevc)', cur_result.name):
-                logger.log(f'Preferring (x265 over x264) [{cur_result.name}]')
+                log and logger.debug(f'Preferring (x265 over x264) [{cur_result.name}]')
                 best_result = cur_result
             elif 'internal' in best_result.name.lower() and 'internal' not in cur_result.name.lower():
                 best_result = cur_result
 
     return best_result
+
+
+def better_than_found(best_result, found_result):
+    # type: (search_result_type, Optional[search_result_type]) -> bool
+    """
+    whether the best result of a provider replaces the result found at a provider searched before it
+
+    :param best_result: the best result of a provider
+    :param found_result: the result found before, or None
+    :return: True with none found, or for a better quality only
+    """
+    return not found_result or best_result.quality > found_result.quality
 
 
 def is_final_result(result):
@@ -579,7 +593,7 @@ def wanted_episodes(show_obj,  # type: TVShow
                           ['%d unaired episode%s', total_unaired]:
             if 0 < total:
                 actions.append(msg % (total, helpers.maybe_plural(total)))
-        logger.log(f'We want {" and ".join(actions)} for {show_obj.unique_name}')
+        logger.debug(f'We want {" and ".join(actions)} for {show_obj.unique_name}')
 
     return wanted
 
@@ -625,7 +639,7 @@ def search_for_needed_episodes(ep_obj_list):
                 continue
 
             # if it's already in the list (from another provider) and the newly found quality is no better, then skip it
-            if cur_ep_obj in found_results and best_result.quality <= found_results[cur_ep_obj].quality:
+            if not better_than_found(best_result, found_results.get(cur_ep_obj)):
                 continue
 
             # filter out possible bad torrents from providers
@@ -863,9 +877,31 @@ def cache_torrent_file(
             if not _pick_best_result_helper([search_result], show_obj=show_obj, **kwargs) or \
                     not show_name_helpers.pass_wordlist_checks(torrent_name, indexer_lookup=False, show_obj=show_obj):
                 logger.log(f'Ignored {result_name} that contains {torrent_name} (debug log has detail)')
+                # the release is not cached, see cache_search_results
+                search_result.cache_entry = None
                 return
 
     return search_result
+
+
+def cache_search_results(found_results):
+    # type: (Dict[AnyStr, Dict[int, List[search_result_type]]]) -> None
+    """
+    add to the cache the torrent results of the episodes searched for, once the search is done, but those it dropped for
+    the name inside the torrent, as a later recent search does not check that name; a result the search did not check
+    is added as it is
+
+    :param found_results: the results of each provider, by episode
+    """
+    sql_by_provider = {}
+    for cur_results in found_results.values():
+        for cur_result in itertools.chain(*cur_results.values()):
+            if getattr(cur_result, 'cache_entry', None):
+                sql_by_provider.setdefault(cur_result.provider, []).append(cur_result.cache_entry)
+                cur_result.cache_entry = None
+    for cur_provider, cur_sql in sql_by_provider.items():
+        with cur_provider.cache.get_snatch_db() as sg_db:
+            sg_db.mass_action(cur_sql)
 
 
 def _best_usable_result(
@@ -1075,6 +1111,7 @@ def search_providers(
                     ep_obj_list.append(show_obj.get_episode(ep_num[0], ep_num[1]))
                 best_season_result.ep_obj_list = ep_obj_list
 
+                cache_search_results(found_results)
                 return [best_season_result]
 
             elif not any_wanted:
@@ -1208,4 +1245,5 @@ def search_providers(
     elif not any(final_results):
         logger.log('No suitable candidates')
 
+    cache_search_results(found_results)
     return final_results

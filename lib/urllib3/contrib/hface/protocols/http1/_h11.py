@@ -168,7 +168,7 @@ class HTTP1ProtocolHyperImpl(HTTP1Protocol):
         self._connection._receive_buffer = _H11ReceiveBuffer()
         self._connection._cstate = RelaxConnectionState()
 
-        self._data_buffer: list[bytes] = []
+        self._data_buffer: list[bytes | bytearray | memoryview] = []
         self._events: StreamMatrix = StreamMatrix()
         self._terminated: bool = False
         self._switched: bool = False
@@ -223,16 +223,23 @@ class HTTP1ProtocolHyperImpl(HTTP1Protocol):
             self._h11_submit(h11.EndOfMessage())
 
     def submit_data(
-        self, stream_id: int, data: bytes, end_stream: bool = False
+        self,
+        stream_id: int,
+        data: bytes | bytearray | memoryview,
+        end_stream: bool = False,
     ) -> None:
         if stream_id != self._current_stream_id:
             raise ValueError("Invalid stream ID.")  # Defensive: overly protective
+        if isinstance(data, memoryview):
+            # h11 measures the payload with len(), which must count bytes.
+            data = data.cast("B") if data.c_contiguous else data.tobytes()
         if self._connection.their_state == h11.SWITCHED_PROTOCOL:
             self._data_buffer.append(data)
             if end_stream:
                 self._events.append(self._connection_terminated())
             return
-        self._h11_submit(h11.Data(data))
+        # h11 documents bytes-like payloads for send_with_data_passthrough.
+        self._h11_submit(h11.Data(data))  # type: ignore[arg-type]
         if end_stream:
             self._h11_submit(h11.EndOfMessage())
 
@@ -275,6 +282,8 @@ class HTTP1ProtocolHyperImpl(HTTP1Protocol):
             self._h11_data_received(data)
 
     def bytes_to_send(self) -> bytes:
+        if not self._data_buffer and self._connection.their_state is h11.SEND_BODY:
+            return b""
         data = b"".join(self._data_buffer)
         self._data_buffer.clear()
         self._maybe_start_next_cycle()
@@ -288,8 +297,11 @@ class HTTP1ProtocolHyperImpl(HTTP1Protocol):
         *,
         stream_id: int | None = None,
         excl_event: tuple[type[Event], ...] | None = None,
+        ignore_connection_events: bool = False,
     ) -> bool:
-        return self._events.has(stream_id=stream_id, excl_event=excl_event)
+        return self._events.has(
+            stream_id, excl_event, ignore_connection_events=ignore_connection_events
+        )
 
     def _h11_submit(self, h11_event: h11.Event) -> None:
         chunks = self._connection.send_with_data_passthrough(h11_event)
@@ -368,11 +380,15 @@ class HTTP1ProtocolHyperImpl(HTTP1Protocol):
         return ConnectionTerminated(error_code, message)
 
     def _maybe_start_next_cycle(self) -> None:
-        if h11.DONE == self._connection.our_state == self._connection.their_state:
-            self._connection.start_next_cycle()
-            self._current_stream_id += 1
-        if h11.SWITCHED_PROTOCOL == self._connection.their_state and not self._switched:
-            data, closed = self._connection.trailing_data
+        conn = self._connection
+        their_state = conn.their_state
+
+        if their_state is h11.DONE:
+            if conn.our_state is h11.DONE:
+                conn.start_next_cycle()
+                self._current_stream_id += 1
+        elif their_state is h11.SWITCHED_PROTOCOL and not self._switched:
+            data, closed = conn.trailing_data
             if data:
                 self._events.append(DataReceived(self._current_stream_id, data))
             self._switched = True

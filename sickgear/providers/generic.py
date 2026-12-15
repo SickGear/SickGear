@@ -230,6 +230,11 @@ class ProviderFailList(object):
 class GenericProvider(object):
     NZB = 'nzb'
     TORRENT = 'torrent'
+    # setting names that hold a provider secret, the snatch cache keeps each in a link as {name}; AUTH_ATTRS are set by
+    # the user, LOGIN_ATTRS come from a login
+    AUTH_ATTRS = ('passkey', 'api_key', 'key', 'digest', 'hash')
+    LOGIN_ATTRS = ('uid', 'user_authkey', 'user_passkey', '_token', '_dkey')
+    LINK_ATTRS = AUTH_ATTRS + LOGIN_ATTRS
 
     def __init__(self, name, supports_backlog=False, anime_only=False):
         # type: (AnyStr, bool, bool) -> None
@@ -867,11 +872,21 @@ class GenericProvider(object):
         :param default_name:
         :return:
         """
-        for name in [f'{self.get_id()}.{image_ext}' for image_ext in ['png', 'gif', 'jpg']]:
+        return self.image_name_of(self.get_id(), *default_name)
+
+    @staticmethod
+    def image_name_of(provider_id, *default_name):
+        # type: (AnyStr, ...) -> AnyStr
+        """
+        :param provider_id: the id of a provider, also of one that is gone and has no object
+        :param default_name: the image of the kind of provider when no image has its id, newznab when not given
+        :return: the file name of the provider image
+        """
+        for name in [f'{provider_id}.{image_ext}' for image_ext in ['png', 'gif', 'jpg']]:
             if os.path.isfile(os.path.join(sickgear.PROG_DIR, 'gui', sickgear.GUI_NAME, 'images', 'providers', name)):
                 return name
 
-        return f'{("newznab", default_name[0])[any(default_name)]}.png'
+        return f'{default_name and default_name[0] or "newznab"}.png'
 
     def _authorised(self):
         # type: (...) -> bool
@@ -880,6 +895,24 @@ class GenericProvider(object):
     def _check_auth(self, is_required=None):
         # type: (Optional[bool]) -> bool
         return True
+
+    @staticmethod
+    def held_url(prov):
+        # type: (GenericProvider) -> AnyStr
+        """
+        :return: the url the provider has now; on a torrent provider it reads _url, as the url property looks for a
+        working home page when none is known yet
+        """
+        held = ('url', '_url')[isinstance(getattr(type(prov), 'url', None), property)]
+        return (getattr(prov, held, '') or '').strip()
+
+    @staticmethod
+    def is_auth(value):
+        # type: (Any) -> bool
+        """
+        :return: True for a set secret, False for empty, '0' or 'sg=0', which mean unset
+        """
+        return bool(value) and value not in ('0', 'sg=0')
 
     @staticmethod
     def dedupe_auths(keys=False):
@@ -894,16 +927,15 @@ class GenericProvider(object):
             auths = set([])
             # username/uid and keys that a login gives only for log masking (keys=True),
             # same username at two sites is not a duplicate auth
-            for cur_kt in (['password', 'passkey', 'api_key', 'key', 'digest', 'cookies', 'hash', 'url']
-                           + ([], ['username', 'uid', 'user_authkey', 'user_passkey', '_token', '_dkey'])[keys]):
+            for cur_kt in (('password', 'cookies', 'url') + GenericProvider.AUTH_ATTRS
+                           + ((), ('username',) + GenericProvider.LOGIN_ATTRS)[keys]):
                 if 'url' == cur_kt:
-                    # read the url held, the url property of a torrent provider fetches its home page and that fetch
-                    # logs, so the log filter that calls this would start the fetch again from inside each log line
-                    held = ('url', '_url')[isinstance(getattr(type(cur_p), 'url', None), property)]
-                    auth = urlparse((getattr(cur_p, held, '') or '').strip()).query  # rss urls carry keys
+                    # held_url, not url: looking for a home page logs, so this log filter would start the search
+                    # again inside each log line
+                    auth = urlparse(GenericProvider.held_url(cur_p)).query  # rss urls carry keys
                 else:
                     auth = (getattr(cur_p, cur_kt, '') or '').strip()
-                if auth and '0' != auth and 'sg=0' != auth:
+                if GenericProvider.is_auth(auth):
                     auth = rxc_cookie.sub('', auth)
                     if '=' not in auth:
                         auths.add(auth)
@@ -940,6 +972,7 @@ class GenericProvider(object):
             (sickgear.PUSHALOT_AUTHORIZATIONTOKEN, 'pushalot_authorizationtoken'),
             (sickgear.SLACK_ACCESS_TOKEN, 'slack_access_token'),
             (sickgear.TELEGRAM_ACCESS_TOKEN, 'telegram_access_token'),
+            (sickgear.NTFY_ACCESS_TOKEN, 'ntfy_access_token'),
         ] + [(_k[1], f'sg_apikey_{_k[0]}') for _k in sickgear.API_KEYS if _k[1]] +\
             ([], [(sickgear.SUBTITLES_SERVICES_AUTH[0][1],
                    f'opensubs_{sickgear.SUBTITLES_SERVICES_AUTH[0][0]}')])[any(sickgear.SUBTITLES_SERVICES_AUTH)] +\
@@ -1071,7 +1104,7 @@ class GenericProvider(object):
                                             failure_monitor=False):
 
                 if self._verify_download(cache_file):
-                    logger.log(f'Downloaded {self.name} result from {url}')
+                    logger.log(f'Downloaded {result.provider_label} result from {url}')
                     try:
                         helpers.move_file(cache_file, final_file)
                         msg = 'moved'
@@ -1299,6 +1332,32 @@ class GenericProvider(object):
     def get_size_uid(self, item, **kwargs):
         return -1, None
 
+    def item_source(self, item, **kwargs):
+        # type: (Any, Any) -> AnyStr
+        """
+        :return: the indexer behind an aggregating provider that gave this item, else empty
+        """
+        return ''
+
+    def source_thread_name(self, thread_name, source):
+        # type: (AnyStr, AnyStr) -> AnyStr
+        """
+        the log lines of an item of an aggregating provider name its indexer, e.g. [Hydra::NZBGeek], used by a search
+        and by the cache update of a recent search alike
+
+        :param thread_name: the name of the thread before the item
+        :param source: the indexer of the item, as item_source gives it
+        :return: the name of the thread for the item
+        """
+        return (thread_name, thread_name.replace(f'[{self.name}]', f'[{self.name}::{source}]'))[bool(source)]
+
+    def order_items(self, item_list, **kwargs):
+        # type: (List, Any) -> List
+        """
+        :return: the items in the order to prefer them when two of a quality are equal, the first one wins
+        """
+        return item_list
+
     def find_search_results(self,
                             show_obj,  # type: TVShow
                             ep_obj_list,  # type: List[TVEpisode]
@@ -1391,8 +1450,9 @@ class GenericProvider(object):
         if len(results) == len(ep_obj_list):
             return results
 
-        # sort list by quality
+        # sort list by quality, the order within a quality stays
         if len(item_list):
+            item_list = self.order_items(item_list, **kwargs)
             items = {}
             items_unknown = []
             for item in item_list:
@@ -1408,10 +1468,13 @@ class GenericProvider(object):
             item_list = list(itertools.chain(*[v for (k, v) in sorted(items.items(), reverse=True)]))
             item_list += items_unknown if items_unknown else []
 
-        # filter results
+        # filter results, the log lines of an item of an aggregating provider name its indexer, e.g. [Hydra::NZBGeek]
         sql_l = []
+        thread_name = threading.current_thread().name
         for item in item_list:
             (title, url) = self._title_and_url(item)
+            source = self.item_source(item, **kwargs)
+            threading.current_thread().name = self.source_thread_name(thread_name, source)
 
             parser = NameParser(False, show_obj=self.get_show(item, **kwargs), convert=True, indexer_lookup=False)
             # parse the file name
@@ -1498,12 +1561,21 @@ class GenericProvider(object):
                                      f' to snatch, ignoring')
                         add_cache_entry = True
 
-            # add parsed result to cache for usage later on
+            # add parsed result to cache for usage later on; with the snatch cache on, a result of an episode searched
+            # for too, so the cache tells why a search did or did not take it, what this search takes is decided below
+            # as before; with it off, a search reads the cache first (search_cache), so the results of a search stay out
+            ci = None
+            if add_cache_entry or sickgear.SNATCH_CACHE_DAYS:
+                add_cache_entry and logger.debug(f'Adding item from search to cache: {title}')
+                size = self.get_size_uid(item, **kwargs)[0]
+                ci = self.cache.add_cache_entry(title, url, parse_result=parse_result, size=(None, size)[0 < size],
+                                                source=source)
+            # a torrent result of an episode searched for is cached once the search has checked the name inside it, a
+            # torrent it drops for that name is not, see cache_search_results of search.py
+            if None is not ci and (add_cache_entry or self.TORRENT != self.providerType):
+                sql_l.append(ci)
+                ci = None
             if add_cache_entry:
-                logger.debug(f'Adding item from search to cache: {title}')
-                ci = self.cache.add_cache_entry(title, url, parse_result=parse_result)
-                if None is not ci:
-                    sql_l.append(ci)
                 continue
 
             # make sure we want the episode
@@ -1519,6 +1591,7 @@ class GenericProvider(object):
             if not want_ep:
                 logger.debug(f'Ignoring result {title}, episode {season_number}x{epNo} is not wanted at'
                              f' {Quality.qualityStrings[quality]}')
+                None is not ci and sql_l.append(ci)
                 continue
 
             logger.debug(f'Found result {title} at {url}')
@@ -1530,7 +1603,9 @@ class GenericProvider(object):
 
             result = self.get_result(ep_obj_results, url)  # type: Union[NZBSearchResult, TorrentSearchResult]
             if None is result:
+                None is not ci and sql_l.append(ci)
                 continue
+            result.cache_entry = ci
             result.show_obj = parsed_show_obj
             result.name = title
             result.episode_numbers = episode_numbers
@@ -1540,6 +1615,7 @@ class GenericProvider(object):
             result.content = None
             result.version = version
             result.size, result.puid = self.get_size_uid(item, **kwargs)
+            result.source = source
             result.is_repack, result.properlevel = Quality.get_proper_level(parse_result.extra_info_no_name(),
                                                                             parse_result.version,
                                                                             parsed_show_obj.is_anime,
@@ -1565,9 +1641,11 @@ class GenericProvider(object):
                 # noinspection PyUnresolvedReferences
                 results[ep_num].append(result)
 
+        threading.current_thread().name = thread_name
+
         # check if we have items to add to cache
         if sql_l:
-            with self.cache.get_db() as sg_db:
+            with self.cache.get_snatch_db() as sg_db:
                 sg_db.mass_action(sql_l)
 
         return results
@@ -1631,7 +1709,14 @@ class GenericProvider(object):
 
         if not self.should_skip():
             str1, thing, str3 = (('', f'{mode.lower()} item', ''), (' usable', 'proper', ' found'))['Propers' == mode]
-            logger.log(('%s %s in response%s from %s' % ((f'No{str1}', count)[0 < count], (
+            # a recent search page with releases is in the one line of the cache update at Info, its rejects too
+            cache_page = 'Cache' == mode and 0 < count
+            if cache_page and rejects:
+                self.cache_rejects = ', '.join(filter(None, [getattr(self, 'cache_rejects', ''), rejects]))
+            # a provider with no proper and no rejects is in the completed line of the propers search at Info
+            no_proper = 'Propers' == mode and not count and not rejects
+            log = (logger.log, logger.debug)[cache_page or no_proper]
+            log(('%s %s in response%s from %s' % ((f'No{str1}', count)[0 < count], (
                 '%s%s%s%s' % (('', 'freeleech ')[getattr(self, 'freeleech', False)], thing, maybe_plural(count), str3)),
                 ('', ' (rejects: %s)' % rejects)[bool(rejects)], re.sub(r'(\s)\s+', r'\1', url))).replace('%%', '%'))
 
@@ -1949,6 +2034,22 @@ class TorrentProvider(GenericProvider):
             # noinspection PyUnresolvedReferences
             name = item.title
         return Quality.scene_quality(name, anime)
+
+    def get_size_uid(self, item, **kwargs):
+        # type: (Union[Tuple, Dict, Any], Any) -> Tuple[int, None]
+        """
+        the size a torrent provider reads with a result, the fourth of its tuple (title, url, seeders, size), so the
+        failed check and the cache have it as for newznab
+
+        :param item: result
+        :return: size in bytes, or -1 when not known, and no uid
+        """
+        size = None
+        if isinstance(item, tuple) and 3 < len(item):
+            size = item[3]
+        elif isinstance(item, dict):
+            size = item.get('size')
+        return (size if isinstance(size, int) and 0 < size else -1), None
 
     @staticmethod
     def _reverse_quality(quality):

@@ -1,4 +1,123 @@
-﻿### 3.37.17 (2026-12-15 11:05:00 UTC)
+﻿### 3.38.0 (2026-12-15 18:55:00 UTC)
+
+* Update apprise 1.13.1 (cf4da87) to 2.4.0 (9077570)
+* Update Bootstrap 3.3.7 (0b9c4a4) to 3.4.1 (68b0d23)
+* Update browser_ua from user-agents v2.1.246 (53a8923) to v2.1.275 (29b2dd7)
+* Update Glide.js 3.4.0 (f7ff0dd) to 3.7.1 (03e7f39)
+* Update idna library 3.20 (d55e65e) to 3.22 (cb49cea)
+* Update imagesLoaded 4.1.1 (72b5d60) to 4.1.4 (67c4e57)
+* Update jQuery Form Plugin 4.2.2 (4beae57) to 4.6.0 (a94d7c1)
+* Update jQuery UI 1.12.1 (c6f1735) to 1.13.3 (a9e8520)
+* Update js-cookie 2.1.3 (68acf18) to 3.0.8 (d7a1096)
+* Update moment 2.21.0 (7c4c091) to 2.31.0 (15b45d4)
+* Update packaging 26.2 (84a87ee) to 26.4 (19a13d0)
+* Update plotly.js 1.34.0 (dc73a48) to 1.58.5 (23fb7fa) basic bundle
+* Update select2 4.1.0-rc.0 (9ce61fd) to 4.2.0 (7c570de)
+* Update Send2Trash 2.1.0 (ad0f2af) to 2.2.0 (a0b1625)
+* Update soupsieve 4.1.4 (e08608f) to 4.1.5 (61e5ed7)
+* Update tablesorter 2.28.5 (88d3e00) to 2.32.0 (1423f54)
+* Update Tornado Web Server 6.6.1 (fb0e3df) to 6.6.2 (c8cac7e)
+* Update urllib3.future 2.25.907 (c2e56e1) to 2.25.911 (cf2ee77)
+* Update vanilla-lazyload 3.0.0 (d7c1a3c) to 8.17.0 (9f4a1a0)
+* Remove jQuery cookieJar and jQuery JSON 2.6.0, nothing uses them
+* Remove jQuery selectboxes 2.2.6, the provider lists now use plain jQuery
+* Remove numeric 1.2.6, nothing uses it
+* Remove object-fit-images 3.2.4, all current browsers support object-fit
+* Add a snatch cache in Config/Search that keeps releases of your shows for days, for an episode wanted later
+* Change the snatch cache to its own snatch.db with short links, 40% less space
+* Change backlog and manual search to add their results for the searched episodes to the snatch cache
+* Change torrent results to keep their size, so a failed torrent release is not taken again from the cache
+* Change the Cache page to show a show name, and what the cache uses
+* Change the Cache page, renamed Snatch Cache, to open on wanted and today's releases, the rest a click away
+* Add to Snatch Cache the reason a search skips a release, with a FAQ link, the pick order and a snatch's rank
+* Add the Snatch Cache page to the Manage menu
+* Add NZBHydra 2 indexers setting to newznab provider config, tick the indexers to search from names Hydra returns
+* Change an NZBHydra 2 indexer that is also an enabled provider here to be searched here only, unless ticked
+* Change NZBHydra 2 to find the host of each new indexer and search it once known, unless unticked or searched here
+* Add a note on the provider page and in the log for NZBHydra 2 indexers that wait for their first recent search
+* Change NZBHydra 2 to search once by name, season and episode, prefer indexer priority then newest, log the indexer
+* Change NZBHydra 2 searches to send no maxage, Hydra has its own "Maximum results age" setting
+* Change an NZBHydra 2 provider to show the NZBHydra icon, not the warning icon and "read this" link
+* Change a newznab provider with an API key to send the key with its first caps request
+* Fix the fallback caps of a newznab provider that returns none, set episode search, not text search
+* Fix mapping NZBHydra 2 TV category names like 'TV UHD' to SickGear search categories
+* Fix newznab categories to keep category numbers only, a name in them failed each NZBHydra 2 search
+* Fix a newznab search sending a show name with a quote or non-ASCII letter encoded twice, e.g. %2522 for "
+* Fix the log of a multi-page newznab search, each page logged one page late and the last page not at all
+* Fix Cloudflare challenging every request to a site after FlareSolverr got past it once
+* Fix recent search logging a warning each run for a private provider title with SxxEyy and an air date
+* Change a private provider search to wait 90 seconds, not 30, for a slow site to answer
+* Change the usenet retention default from 500 to 5000 days, also for a config still on 500
+* Fix a release name that ends in a bracketed quality, e.g. Show.S01E01.(1080p.WEB-DL.-.GRP), parsed as Unknown quality
+* Fix a season pack file named "6. Episode Name Part 2" processed as S01E02, not as episode 6 of the pack's season
+* Change the view-log page to a scrolling log pane that new lines stream into as they are written
+* Add find, source filter, error and warning jumps, and level and snatch colours to the view-log page
+* Change view-log find to mark and step through matches, and add download lines, a snatch jump, and Unwrap
+* Add a view-log events menu to pick many kinds and events from the whole log, each shown end to end
+* Add buttons beside the view-log pane to go to the first or last line, or the previous or next event
+* Change the view-log pane to load older lines on scroll up while keeping a set number of lines in the page
+* Change the view-log label of a file with a scrambled name to show its nzb name and the file name
+* Add a "Start of today's log" divider in the view-log pane where yesterday's lines end
+* Add theme NoGlare: the dark theme with dark status colours and badges, and no bright fill behind text
+* Change dark theme links and quality buttons back to pre-3.37.0 colours, and make menus and form controls dark
+* Change dark theme top bar text and footer links for contrast, underline footer links, and pad the footer on phones
+* Add page make and show times to the footer, and use the compact footer of the log page on all pages
+* Change the footer to count down next searches, mark a stopped search or low free space, and link the counts
+* Change the Shows menu to mark History, not a layout icon beside it, when a history layout page is open
+* Add torrent providers to the history page provider activity table
+* Change the Shows menu to mark the find row on the add shows pages, with the tip "Find the show"
+* Add a Downloads column after Size on the bulk change page to sort shows by share downloaded, and drop Quality
+* Change episode NFO and TBN mark tips to name the file and say if it exists, not just Yes or No
+* Add a setting to look for new fanart of each show weekly or monthly, a new image replaces the oldest unrated one
+* Change the look for a missing show image to once a week, not every night
+* Change the show page episode status label to "Set selected to"
+* Change the show picker on the show page to keep each name on one line
+* Fix names made only of digits sorting as numbers in History compact and show page episode lists
+* Fix a show page search link sending its search again for each season opened after the page loaded
+* Fix an episode search address with retry=1 failing with a TypeError, not starting a retry search
+* Change the daily show update to scan the files of an unchanged show folder once a week, not every day
+* Add a show page note and button to rename the folder of a show its TV info source renamed
+* Add a setting, off by default, to rename such a folder by itself while the show has no files
+* Change a show renamed at its TV info source to keep its old name as another name for searches
+* Add ntfy notifications to your own ntfy server, best reached over WireGuard
+* Change notification pop-ups to show as they happen, not up to 3 s later
+* Change desktop notifications to ask for permission at the first click; Firefox refuses an ask at page load
+* Change the Emby, Kodi and Plex library updates to one call for a show, not one for each episode renamed or processed
+* Change Check for Updates and the Emby, Kodi and Plex library updates to stay on the page they were used on
+* Change an update after a force push to reset to the rebuilt branch, not stop as ahead of the remote or merge
+* Change an update to git stash local edits before a reset or branch change
+* Fix the update of a branch that tracks another remote to fetch and pull from that remote
+* Fix the update check naming GitHub in its error and newer version link when the git remote is another site
+* Change Checkout Branch of the branch in use to reset to the new remote after a change of the git remote setting
+* Change a restart from the menu to keep the page in view under an overlay, then reload it with fresh data
+* Fix the shutdown and restart pages showing the shut down tick only by chance, and a new port or https left stuck
+* Fix the log filter masking a short login value inside other text, e.g. a git commit hash
+* Fix the log saying a thread "has exit" at shutdown, and name the database in each "Checking database structure" line
+* Change the start log to one line per database for its upgrade checks, not two per skipped step
+* Fix SickGear failing every start after it was killed part way through a database upgrade
+* Change new installs to create each database at its latest version, with no upgrade steps
+* Fix a failed start exiting with code 0, which kept systemd and Docker from restarting it
+* Change the "cannot set file modify date" warning to once per file per run, then debug
+* Fix the image lookup logging a show missing from another TV info source as missing from its own
+* Change "Success, no media to process", logged every 2 minutes by scheduled media processing, to debug
+* Fix FutureWarning lines printed to the console when a show's tvshow.nfo is read
+* Fix the midnight log rotation stalling SickGear for 45 s on a sickgear_* folder in the log folder
+* Fix a line logged during the midnight log rotation coming out half overwritten in the new log
+* Change the snap to Python 3 on core24 with the recommended packages and UnRAR 7.30, it was still set up for Python 2
+* Change recent search to log one line per provider with new and read releases, and at debug the lines with no news
+* Change start and stop to log passing steps at debug, and one line for all threads, a warning names a stuck thread
+* Change search to log at debug the quality, cache find and preference of each release, and the NZB sent to a downloader
+* Change a refused IMDb API request to log one warning per run, and skip IMDb requests until a restart
+* Fix show IMDb info not updating and finding a show by IMDb id, read them from the IMDb GraphQL API
+* Fix IMDb person details not loading, read the person and their tv show credits from the IMDb GraphQL API
+* Change an IMDb show search by name to give only TV series and mini-series, not films, shorts or videos
+* Change a failed IMDb title or person search to log a warning and retry next time, and log IMDb API lines
+* Add a Content-Security-Policy so pages run only the script files of SickGear, with no inline script or eval
+* Add a Cross-Origin-Resource-Policy header, so other sites can't use SickGear's files and images
+* Fix black text on the red start script and nzbToMedia notices in the light theme
+
+
+### 3.37.17 (2026-12-15 11:05:00 UTC)
 
 * Change LimeTorrents to its new address and to fetch direct
 * Fix Snowfl finding no results since its site changed the script that a search key is read from

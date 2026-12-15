@@ -62,6 +62,7 @@ import requests
 
 from .. import exception
 from ..common import NotifyFormat, NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..utils.parse import is_email, parse_bool, parse_emails, validate_regex
 from ..utils.sanitize import sanitize_payload
@@ -246,16 +247,19 @@ class NotifySparkPost(NotifyBase):
         if not self.apikey:
             msg = f"An invalid SparkPost API Key ({apikey}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Validate our username
         if not self.user:
             msg = "No SparkPost username was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Acquire Email 'To'
         self.targets = []
+
+        # Recipients that are not valid email addresses, kept for url()
+        self.invalid_targets = []
 
         # Acquire Carbon Copies
         self.cc = set()
@@ -282,7 +286,7 @@ class NotifySparkPost(NotifyBase):
             # Invalid region specified
             msg = f"The SparkPost region specified ({region_name}) is invalid."
             self.logger.warning(msg)
-            raise TypeError(msg) from None
+            raise AppriseImproperlyConfigured(msg) from None
 
         # Get our From username (if specified)
         self.from_name = from_name
@@ -294,7 +298,7 @@ class NotifySparkPost(NotifyBase):
             # Parse Source domain based on from_addr
             msg = f"Invalid ~From~ email format: {self.from_addr}"
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         self.headers = {}
         if headers:
@@ -311,9 +315,12 @@ class NotifySparkPost(NotifyBase):
             self.template_args["batch"]["default"] if batch is None else batch
         )
 
-        if targets:
+        # Text holding only separators (such as ;) names nobody, and counts
+        # the same as giving no recipients at all
+        recipients = parse_emails(targets)
+        if recipients:
             # Validate recipients (to:) and drop bad ones:
-            for recipient in parse_emails(targets):
+            for recipient in recipients:
                 result = is_email(recipient)
                 if result:
                     self.targets.append(
@@ -325,8 +332,9 @@ class NotifySparkPost(NotifyBase):
                     continue
 
                 self.logger.warning(
-                    f"Dropped invalid To email ({recipient}) specified.",
+                    "Dropped invalid To email (%s) specified.", recipient
                 )
+                self.invalid_targets.append(recipient)
 
         else:
             # If our target email list is empty we want to add ourselves to it
@@ -617,6 +625,11 @@ class NotifySparkPost(NotifyBase):
         emails = list(self.targets)
 
         for index in range(0, len(emails), batch_size):
+            # Skip a batch that already went out so a retry does
+            # not deliver it to those recipients twice.
+            if self.is_delivered(index):
+                continue
+
             # Generate our email listing
             payload["recipients"] = []
 
@@ -693,6 +706,10 @@ class NotifySparkPost(NotifyBase):
             # Failed
             if status_code != requests.codes.ok:
                 has_error = True
+                continue
+
+            # Delivered; a retry can safely skip this batch.
+            self.mark_delivered(index)
 
         return not has_error
 
@@ -732,7 +749,7 @@ class NotifySparkPost(NotifyBase):
             params["cc"] = ",".join(
                 [
                     "{}{}".format(
-                        "" if not e not in self.names else f"{self.names[e]}:",
+                        "" if not self.names.get(e) else f"{self.names[e]}:",
                         e,
                     )
                     for e in self.cc
@@ -745,7 +762,7 @@ class NotifySparkPost(NotifyBase):
 
         # a simple boolean check as to whether we display our target emails
         # or not
-        has_targets = not (
+        has_targets = self.invalid_targets or not (
             len(self.targets) == 1 and self.targets[0][1] == self.from_addr
         )
 
@@ -766,6 +783,13 @@ class NotifySparkPost(NotifyBase):
                             safe="",
                         )
                         for e in self.targets
+                    ]
+                    # Recipients that were dropped are written back too, so
+                    # the URL still reads as having recipients rather than
+                    # falling back to the sender's own address
+                    + [
+                        NotifySparkPost.quote(target, safe="")
+                        for target in self.invalid_targets
                     ]
                 )
             ),

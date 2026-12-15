@@ -24,7 +24,7 @@ import sickgear
 # noinspection PyPep8Naming
 from exceptions_helper import ex
 from . import common, db, failed_history, generic_queue, helpers, \
-    history, logger, network_timezones, properFinder, search, ui
+    history, logger, network_timezones, properFinder, search, tvcache, ui
 from .classes import Proper, SimpleNamespace
 from .search import wanted_episodes, get_aired_in_season, set_wanted_aired
 from .tv import TVEpisode
@@ -377,10 +377,10 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
                     search_results = search.search_for_needed_episodes(self.ep_obj_list)
 
                     if not len(search_results):
-                        logger.log('No needed episodes found')
+                        logger.log('None of the needed episodes are in the provider caches')
                     else:
                         for result in search_results:
-                            logger.log(f'Downloading {result.name} from {result.provider.name}')
+                            logger.log(f'Downloading {result.name} from {result.provider_label}')
                             self.success = search.snatch_episode(result)
                             if self.success:
                                 for ep_obj in result.ep_obj_list:
@@ -410,8 +410,18 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
             return
 
         propers = {}
-        with db.DBConnection('cache.db') as sg_db:
-            sql_result = sg_db.select('SELECT * FROM provider_cache')
+        # only the releases of a provider that recent search uses, not those of one turned off, gone, or with recent
+        # search off
+        provider_ids = [cur_p.get_id() for cur_p in sickgear.providers.sorted_sources()
+                        if cur_p.is_active() and cur_p.enable_recentsearch]
+        if not provider_ids:
+            return
+        with db.DBConnection('snatch.db') as sg_db:
+            # the names that may be a proper, the regex below then takes the whole words
+            sql_result = sg_db.select(f'SELECT * FROM release_cache_url WHERE provider IN'
+                                      f' ({",".join(["?"] * len(provider_ids))}) AND (name LIKE \'%repack%\''
+                                      " OR name LIKE '%proper%' OR name LIKE '%real%'"
+                                      + ('', " OR name LIKE '%v_%'")[needed.need_anime] + ')', provider_ids)
             # a whole word between dots, spaces or underscores, not a part of a word as a show name of "Improper"
             re_p = r'(?<![a-z0-9])(?:repack|proper|real)(?![a-z0-9])' + ('', r'|v[2-9]\b')[needed.need_anime]
 
@@ -427,13 +437,14 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
                     ep_nbs = [int(_n) for _n in cur_result['episodes'].split('|') if len(_n)]
                     ep_nb = None if not ep_nbs else ep_nbs[0]
                     propers.setdefault(cur_result['provider'], []).append(
-                        Proper(cur_result['name'], cur_result['url'],
+                        Proper(cur_result['name'], tvcache.link_fill(cur_result['provider'], cur_result['url']),
                                datetime.datetime.fromtimestamp(cur_result['time']), show_obj, parsed_show_obj=show_obj,
                                size=cur_result['size'], puid=cur_result['uid'],
-                               season=cur_result['season'], episode=ep_nb, episode_numbers=ep_nbs))
+                               season=cur_result['season'], episode=ep_nb, episode_numbers=ep_nbs,
+                               source=cur_result['source']))
 
         if propers:
-            logger.log('Found Proper/Repack/Real in recent search, sending data to properfinder')
+            logger.debug('Found Proper/Repack/Real in recent search, sending data to properfinder')
             propersearch_queue_item = sickgear.search_queue.ProperSearchQueueItem(provider_proper_obj=propers)
             sickgear.search_queue_scheduler.action.add_item(propersearch_queue_item)
 
@@ -503,7 +514,7 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
                     wanted |= (False, True)[common.WANTED == ep_obj.status]
 
         if not wanted:
-            logger.log('No unaired episodes marked wanted')
+            logger.debug('No unaired episodes marked wanted')
 
         if sql_l:
             with db.DBConnection() as sg_db:
@@ -529,7 +540,7 @@ class RecentSearchQueueItem(generic_queue.QueueItem):
                 continue
 
             if not threads:
-                logger.log('Updating provider caches with recent upload data')
+                logger.debug('Updating provider caches with recent upload data')
 
             # spawn a thread for each provider to save time waiting for slow response providers
             threads.append(threading.Thread(target=cur_provider.cache.update_cache,
@@ -666,7 +677,7 @@ class ManualSearchQueueItem(BaseSearchQueueItem):
                 except (BaseException, Exception):
                     pass
                 for result in search_result:  # type: sickgear.classes.NZBSearchResult
-                    logger.log(f'Downloading {result.name} from {result.provider.name}')
+                    logger.log(f'Downloading {result.name} from {result.provider_label}')
                     self.success = search.snatch_episode(result)
                     for ep_obj in result.ep_obj_list:  # type: sickgear.tv.TVEpisode
                         self.snatched_eps.add(SimpleNamespace(tvid_prodid=ep_obj.show_obj.tvid_prodid,
@@ -752,7 +763,7 @@ class BacklogQueueItem(BaseSearchQueueItem):
                 except (BaseException, Exception):
                     pass
                 for result in search_result:  # type: sickgear.classes.NZBSearchResult
-                    logger.log(f'Downloading {result.name} from {result.provider.name}')
+                    logger.log(f'Downloading {result.name} from {result.provider_label}')
                     if search.snatch_episode(result):
                         for ep_obj in result.ep_obj_list:  # type: sickgear.tv.TVEpisode
                             self.snatched_eps.add(SimpleNamespace(tvid_prodid=ep_obj.show_obj.tvid_prodid,
@@ -817,7 +828,7 @@ class FailedQueueItem(BaseSearchQueueItem):
             search_result = search.search_providers(self.show_obj, self.segment, True, try_other_searches=True) or []
 
             for result in search_result:  # type: sickgear.classes.NZBSearchResult
-                logger.log(f'Downloading {result.name} from {result.provider.name}')
+                logger.log(f'Downloading {result.name} from {result.provider_label}')
                 if search.snatch_episode(result):
                     for ep_obj in result.ep_obj_list:  # type: sickgear.tv.TVEpisode
                         self.snatched_eps.add(SimpleNamespace(tvid_prodid=ep_obj.show_obj.tvid_prodid,

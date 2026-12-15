@@ -1,8 +1,6 @@
 ##
 #from sickgear import WEB_PORT, WEB_ROOT, PID, ENABLE_HTTPS, THEME_NAME
-#set sg_root = $getVar('sbRoot', WEB_ROOT)
-#set sg_pid = $getVar('sbPID', str(PID))
-#set theme_suffix = ('', '-dark')['dark' == $getVar('sbThemeName', THEME_NAME)]
+#set theme_suffix = ('', '-dark')[($getVar('sg_theme_name', THEME_NAME) or '').startswith('dark')]
 ##
 <!DOCTYPE html>
 <head>
@@ -32,11 +30,8 @@
 <meta name="msapplication-config" content="$sg_root/css/browserconfig.xml">
 
 <script src="$sg_root/js/lib/jquery-2.2.4.min.js?v=$sg_pid"></script>
-<script charset="utf-8">
-<!--
-	\$.SickGear = {Root: '$sg_root'};
-//-->
-</script>
+<script type="application/json">$sg_json({'sg': {'Root': $sg_root}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
 
 <script src="$sg_root/js/loadingStartup.js?v=$sg_pid"></script>
 

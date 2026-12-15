@@ -33,12 +33,19 @@ import time
 
 from .. import common, plugins
 from ..asset import AppriseAsset
+from ..exception import (
+    AppriseImproperlyConfigured,
+    AppriseInvalidData,
+    AppriseTemplateError,
+)
+from ..locale import AppriseLocale
 from ..logger import logging
 from ..manager_config import ConfigurationManager
 from ..manager_plugins import NotificationManager
 from ..tag import AppriseTag
+from ..template import NotifyTemplate
 from ..url import URL_TOKEN_ALIASES, URLBase
-from ..utils.cwe312 import cwe312_url
+from ..utils.cwe312 import cwe312_loggable
 from ..utils.parse import (
     GET_SCHEMA_RE,
     QSD_FULL_MODE_KEYS,
@@ -46,23 +53,24 @@ from ..utils.parse import (
     parse_list,
     parse_urls,
 )
+from ..utils.template import (
+    TemplatePlaceholderMap,
+    TemplateSchema,
+)
 from ..utils.time import zoneinfo
+from ..utils.yaml import (
+    YAML_DEPTH_MAX,
+    YAML_EXPANDED_MAX,
+    YAML_REAPPLY_SKIP,
+    dropped_template,
+    expanded_size,
+    template_in_schema,
+    template_references,
+    templated_tag,
+)
 
 # Test whether token is valid or not
 VALID_TOKEN = re.compile(r"(?P<token>[a-z0-9][a-z0-9_]+)", re.I)
-
-# Keys excluded from the YAML-token re-apply that happens after
-# post_process_parse_url_results() inside config_parse_yaml().
-#
-# 'tag'/'tags': assembled as a merged set (YAML tags + global_tags) by the
-# while loop before post_process runs; re-applying the raw YAML string would
-# replace the set with a string.  YAML accepts both spellings ('tag:' and
-# 'tags:'); both are excluded so neither overwrites the assembled set.
-#
-# 'asset': written programmatically from the Python asset parameter at
-# that point in the while loop; VALID_TOKEN does not strip it, so a
-# user-written YAML 'asset:' key would otherwise overwrite the object.
-_YAML_REAPPLY_SKIP = frozenset(("tag", "tags", "asset"))
 
 # Grant access to our Notification Manager Singleton
 N_MGR = NotificationManager()
@@ -90,6 +98,11 @@ class ConfigBase(URLBase):
     # anything else. 128KB (131072B)
     max_buffer_size = 131072
 
+    # The most group memberships tag groups may add across all of one
+    # configuration's services. Thousands of services that each join
+    # thousands of groups would otherwise take minutes and gigabytes.
+    max_group_memberships = 100000
+
     # By default all configuration is not includable using the 'include'
     # line found in configuration files.
     allow_cross_includes = common.ContentIncludeMode.NEVER
@@ -104,43 +117,33 @@ class ConfigBase(URLBase):
         insecure_includes: bool = False,
         **kwargs: object,
     ) -> None:
-        """Initialize some general logging and common server arguments that
-        will keep things consistent when working with the configurations that
-        inherit this class.
+        """Initialize behavior shared by all configuration plugins.
 
-        By default we cache our responses so that subsiquent calls does not
-        cause the content to be retrieved again.  For local file references
-        this makes no difference at all.  But for remote content, this does
-        mean more then one call can be made to retrieve the (same) data.  This
-        method can be somewhat inefficient if disabled.  Only disable caching
-        if you understand the consequences.
+        ``cache=True`` retains parsed services after the first read.
+        ``cache=False`` reads and parses the source whenever :meth:`services`
+        is called, and a non-negative integer retains results for that many
+        seconds. Reloading is especially significant for an ``http://`` or
+        ``https://`` source because it performs another network request.
 
-        You can alternatively set the cache value to an int identifying the
-        number of seconds the previously retrieved can exist for before it
-        should be considered expired.
+        ``recursion`` controls how many levels of ``include`` entries are
+        followed. Zero ignores all includes; one reads sources included by this
+        source; two also follows includes found in those child sources, and so
+        on. A low limit protects against unexpectedly large or circular trees.
 
-        recursion defines how deep we recursively handle entries that use the
-        `include` keyword. This keyword requires us to fetch more configuration
-        from another source and add it to our existing compilation. If the
-        file we remotely retrieve also has an `include` reference, we will only
-        advance through it if recursion is set to 2 deep.  If set to zero
-        it is off.  There is no limit to how high you set this value. It would
-        be recommended to keep it low if you do intend to use it.
+        Each configuration plugin declares an
+        :class:`~apprise.common.ContentIncludeMode`. ``ALWAYS`` sources may be
+        included normally, ``NEVER`` sources cannot be included, and ``STRICT``
+        sources may only be included by a compatible source type. For example,
+        a local ``file://`` configuration can include another local file, but
+        an ``http://`` configuration cannot include a local file.
+        ``insecure_includes=True`` relaxes the ``STRICT`` compatibility check,
+        effectively treating strict sources as always includable; it never
+        overrides ``NEVER``. This is useful when trusted in-memory content must
+        include a local file, but it should not be enabled for untrusted input.
 
-        insecure_include by default are disabled. When set to True, all
-        Apprise Config files marked to be in STRICT mode are treated as being
-        in ALWAYS mode.
-
-        Take a file:// based configuration for example, only a file:// based
-        configuration can include another file:// based one. because it is set
-        to STRICT mode. If an http:// based configuration file attempted to
-        include a file:// one it woul fail. However this include would be
-        possible if insecure_includes is set to True.
-
-        There are cases where a self hosting apprise developer may wish to load
-        configuration from memory (in a string format) that contains 'include'
-        entries (even file:// based ones).  In these circumstances if you want
-        these 'include' entries to be honored, this value must be set to True.
+        Additional keyword arguments are handled by :class:`URLBase`. The
+        optional ``encoding`` and ``format`` values select the source encoding
+        and force ``text`` or ``yaml`` parsing respectively.
         """
 
         super().__init__(**kwargs)
@@ -151,7 +154,7 @@ class ConfigBase(URLBase):
         self._cached_time = None
 
         # Tracks previously loaded content for speed
-        self._cached_servers = None
+        self._cached_services = None
 
         # Initialize our recursion value
         self.recursion = recursion
@@ -175,7 +178,7 @@ class ConfigBase(URLBase):
             except (AttributeError, ValueError):
                 err = f"An invalid config format ({fmt}) was specified."
                 self.logger.warning(err)
-                raise TypeError(err) from None
+                raise AppriseImproperlyConfigured(err) from None
 
         # Set our cache flag; it can be True or a (positive) integer
         try:
@@ -183,29 +186,40 @@ class ConfigBase(URLBase):
             if self.cache < 0:
                 err = f"A negative cache value ({cache}) was specified."
                 self.logger.warning(err)
-                raise TypeError(err)
+                raise AppriseImproperlyConfigured(err)
 
         except (ValueError, TypeError):
             err = f"An invalid cache value ({cache}) was specified."
             self.logger.warning(err)
-            raise TypeError(err) from None
+            raise AppriseImproperlyConfigured(err) from None
 
         return
 
-    def servers(
+    def services(
         self,
         asset: AppriseAsset | None = None,
         **kwargs: object,
     ) -> list[plugins.NotifyBase]:
-        """Performs reads loaded configuration and returns all of the services
-        that could be parsed and loaded."""
+        """Read, parse, and return all services defined by this source.
+
+        A valid cache is returned immediately. Otherwise :meth:`read` obtains
+        the raw text, the selected text or YAML parser creates service plugins,
+        and any permitted ``include`` entries are loaded recursively. Included
+        services are appended to the direct services in the returned list.
+
+        ``asset`` overrides the source's asset for newly parsed services and is
+        propagated to included sources. A read failure or source with no
+        usable content returns an empty list. The result becomes this object's
+        mutable cache; methods such as ``len()``, iteration, indexing, and
+        :meth:`pop` all operate on that same list.
+        """
 
         if not self.expired():
             # We already have cached results to return; use them
-            return self._cached_servers
+            return self._cached_services
 
         # Our cached response object
-        self._cached_servers = []
+        self._cached_services = []
 
         # read() causes the child class to do whatever it takes for the
         # config plugin to load the data source and return unparsed content
@@ -216,7 +230,7 @@ class ConfigBase(URLBase):
             self._cached_time = time.time()
 
             # Nothing more to do; return our empty cache list
-            return self._cached_servers
+            return self._cached_services
 
         # Our Configuration format uses a default if one wasn't one detected
         # or enfored.
@@ -233,14 +247,14 @@ class ConfigBase(URLBase):
         asset = asset if isinstance(asset, AppriseAsset) else self.asset
 
         # Execute our config parse function which always returns a tuple
-        # of our servers and our configuration
-        servers, configs = fn(content=content, asset=asset)
+        # of our services and our configuration
+        services, configs = fn(content=content, asset=asset)
 
         # Free memory
         del content
 
-        # Add entry to our server list
-        self._cached_servers.extend(servers)
+        # Add entry to our service list
+        self._cached_services.extend(services)
 
         # Configuration files were detected; recursively populate them
         # If we have been configured to do so
@@ -271,15 +285,12 @@ class ConfigBase(URLBase):
                         continue
 
                 # CWE-312 (Secure Logging) Handling
-                loggable_url = (
-                    url if not asset.secure_logging else cwe312_url(url)
-                )
+                loggable_url = cwe312_loggable(url, asset.secure_logging)
 
-                # Parse our url details of the server object as dictionary
-                # containing all of the information parsed from our URL
+                # Parse the included configuration URL into constructor args.
                 results = C_MGR[schema].parse_url(url)
                 if not results:
-                    # Failed to parse the server URL
+                    # The included configuration URL could not be parsed.
                     self.logger.error(
                         f"Unparseable include URL {loggable_url}"
                     )
@@ -329,24 +340,21 @@ class ConfigBase(URLBase):
                     self.logger.debug(f"Loading Exception: {e!s}")
                     continue
 
-                # if we reach here, we can now add this servers found
-                # in this configuration file to our list
-                self._cached_servers.extend(cfg_plugin.servers(asset=asset))
+                # Add services found in the included configuration.
+                self._cached_services.extend(cfg_plugin.services(asset=asset))
 
             else:
                 # CWE-312 (Secure Logging) Handling
-                loggable_url = (
-                    url if not asset.secure_logging else cwe312_url(url)
-                )
+                loggable_url = cwe312_loggable(url, asset.secure_logging)
 
                 self.logger.debug(
                     "Recursion limit reached; ignoring Include URL: %s",
                     loggable_url,
                 )
 
-        if self._cached_servers:
+        if self._cached_services:
             self.logger.debug(
-                f"Loaded {len(self._cached_servers)} entries from"
+                f"Loaded {len(self._cached_services)} entries from"
                 f" {self.url(privacy=asset.secure_logging)}"
             )
         else:
@@ -358,7 +366,7 @@ class ConfigBase(URLBase):
         # Set the time our content was cached at
         self._cached_time = time.time()
 
-        return self._cached_servers
+        return self._cached_services
 
     def read(self) -> str | None:
         """This object should be implimented by the child classes."""
@@ -367,7 +375,7 @@ class ConfigBase(URLBase):
     def expired(self) -> bool:
         """Simply returns True if the configuration should be considered as
         expired or False if content should be retrieved."""
-        if isinstance(self._cached_servers, list) and self.cache:
+        if isinstance(self._cached_services, list) and self.cache:
             # We have enough reason to look further into our cached content
             # and verify it has not expired.
             if self.cache is True:
@@ -386,79 +394,66 @@ class ConfigBase(URLBase):
         return True
 
     @staticmethod
-    def __normalize_tag_groups(group_tags: dict[str, set[str]]) -> None:
+    def __tag_group_lookup(group_tags: dict[str, set[str]]):
+        """Return a function that lists the groups a service's tags reach.
+
+        - A tag belongs to every group that lists it, then to every group
+          that lists one of those groups, and so on.
+        - Groups may list each other in a loop (a=b and b=a).
+        - Only plain tags count; a service tagged with a group's name does
+          not join the groups that list that group.
+        - It returns None once all services together have been added to
+          more than ``max_group_memberships`` groups.
+
+        Example: with ``a=x,b`` and ``b=y``, the tags ``{y}`` reach the
+        groups ``{a, b}``.
         """
-        Used to normalize a tag assign map which looks like:
-          {
-             'group': set('{tag1}', '{group1}', '{tag2}'),
-             'group1': set('{tag2}','{tag3}'),
-          }
+        groups = {str(group) for group in group_tags}
 
-          Then normalized it (merging groups); with respect to the above, the
-          output would be:
-          {
-             'group': set('{tag1}', '{tag2}', '{tag3}),
-             'group1': set('{tag2}','{tag3}'),
-          }
+        # For each tag or group, the groups that list it
+        parents = {}
+        for group, members in group_tags.items():
+            for member in members:
+                parents.setdefault(member, set()).add(str(group))
 
-        """
-        # Prepare a key set list we can use
-        tag_groups = {str(x) for x in group_tags}
+        def reach(tags):
+            # Walk up from each plain tag through the groups that list it;
+            # remembering where we have been stops us going round a loop
+            found = set()
+            pending = [tag for tag in tags if tag not in groups]
+            while pending:
+                for group in parents.get(pending.pop(), ()):
+                    if group not in found:
+                        found.add(group)
+                        pending.append(group)
+            return found
 
-        def _expand(tags, ignore=None):
-            """Expands based on tag provided and returns a set.
+        # A group that reaches no plain tag can never match a service
+        reached = reach(tag for tag in parents if tag not in groups)
+        for group in sorted(groups - reached):
+            ConfigBase.logger.warning(
+                "The group %s has no tags assigned to it", group
+            )
 
-            this also updates the group_tags while it goes
-            """
+        # Every group added to a service counts against one budget for the
+        # whole configuration
+        remaining = ConfigBase.max_group_memberships
 
-            # Prepare ourselves a return set
-            results = set()
-            ignore = set() if ignore is None else ignore
-
-            # track groups
-            groups = set()
-
-            for tag in tags:
-                if tag in ignore:
-                    continue
-
-                # Track our groups
-                groups.add(tag)
-
-                # Store what we know is worth keeping
-                if tag not in group_tags:  # pragma: no cover
-                    # handle cases where the tag doesn't exist
-                    group_tags[tag] = set()
-
-                results |= group_tags[tag] - tag_groups
-
-                # Get simple tag assignments
-                found = group_tags[tag] & tag_groups
-                if not found:
-                    continue
-
-                for gtag in found:
-                    if gtag in ignore:
-                        continue
-
-                    # Go deeper (recursion)
-                    ignore.add(tag)
-                    group_tags[gtag] = _expand({gtag}, ignore=ignore)
-                    results |= group_tags[gtag]
-
-                    # Pop ignore
-                    ignore.remove(tag)
-
-            return results
-
-        for tag in tag_groups:
-            # Get our tags
-            group_tags[tag] |= _expand({tag})
-            if not group_tags[tag]:
-                ConfigBase.logger.warning(
-                    f"The group {tag} has no tags assigned to it"
+        def groups_for(tags):
+            # The groups these tags reach, or None once over budget
+            nonlocal remaining
+            found = reach(tags)
+            remaining -= len(found)
+            if remaining < 0:
+                ConfigBase.logger.error(
+                    "Tag groups add more than %d group memberships across"
+                    " this configuration's services.",
+                    ConfigBase.max_group_memberships,
                 )
-                del group_tags[tag]
+                return None
+            return found
+
+        return groups_for
 
     @staticmethod
     def parse_url(
@@ -539,18 +534,32 @@ class ConfigBase(URLBase):
         # Define what a valid line should look like.
         # The tag group allows an optional "N:" priority prefix so that
         # "2:endpoint=ntfy://..." is recognised as TEXT format.
+        # A tag group assignment such as "family=me,wife" carries tags instead
+        # of a URL on the right hand side; it is TEXT format as well.
+        # YAML document markers ("---" and "...") and directives ("%YAML 1.1",
+        # "%TAG ...") carry no format of their own; they are skipped like
+        # comments so detection still begins on the first real entry.
+        # Leading whitespace is stripped before matching; matching it here
+        # is very slow on long runs of spaces.
         valid_line_re = re.compile(
-            r"^\s*(?P<line>([;#]+(?P<comment>.*))|"
-            r"(?P<text>((?P<tag>[ \t,a-z0-9_:-]+)=)?[a-z0-9]+://.*)|"
-            r")?$",
+            r"^(?P<line>([;#]+(?P<comment>.*))|"
+            r"((-{3}|\.{3})(\s.*)?)|"
+            r"(%[^\r\n]*)|"
+            r"(?P<text>((?P<tag>[ \t,a-z0-9_:-]*)=)?[a-z0-9]+://.*)|"
+            r"((?P<yaml>[a-z0-9]+):.*)|"
+            r"(?P<assign>[ \t,a-z0-9_:-]*=[a-z0-9, \t_-]+))?$",
             re.I,
         )
 
         try:
-            # split our content up to read line by line
-            content = re.split(r"\r*\n", content)
+            # Drop a leading UTF-8 byte order mark (BOM) so the first line
+            # can still be detected.
+            content = content.lstrip("\ufeff")
 
-        except TypeError:
+            # split our content up to read line by line
+            content = [line.rstrip("\r") for line in content.split("\n")]
+
+        except (AttributeError, TypeError):
             # content was not expected string type
             ConfigBase.logger.error("Invalid Apprise configuration specified.")
             return None
@@ -562,7 +571,7 @@ class ConfigBase(URLBase):
         # iterate over each line of the file to attempt to detect it
         # stop the moment a the type has been determined
         for line, entry in enumerate(content, start=1):
-            result = valid_line_re.match(entry)
+            result = valid_line_re.match(entry.lstrip())
             if not result:
                 # Invalid syntax
                 ConfigBase.logger.error(
@@ -573,14 +582,22 @@ class ConfigBase(URLBase):
                 return None
 
             # Attempt to detect configuration
-            if result.group("text"):
+            if result.group("yaml"):
+                config_format = common.ConfigFormat.YAML
+                ConfigBase.logger.debug(
+                    f"Detected YAML configuration based on line {line}."
+                )
+                break
+
+            elif result.group("text") or result.group("assign"):
                 config_format = common.ConfigFormat.TEXT
                 ConfigBase.logger.debug(
                     f"Detected TEXT configuration based on line {line}."
                 )
                 break
 
-            # If we reach here, we have a comment entry
+            # If we reach here, we have a comment entry or a YAML document
+            # marker
             # Adjust default format to TEXT
             config_format = common.ConfigFormat.TEXT
 
@@ -636,8 +653,8 @@ class ConfigBase(URLBase):
         """Parse the specified content as though it were a simple text file
         only containing a list of URLs.
 
-        Return a tuple that looks like (servers, configs) where:
-          - servers contains a list of loaded notification plugins
+        Return a tuple that looks like (services, configs) where:
+          - services contains a list of loaded notification plugins
           - configs contains a list of additional configuration files
             referenced.
 
@@ -664,7 +681,7 @@ class ConfigBase(URLBase):
             <Group(s)>=<Tag(s)>
         """
         # A list of loaded Notification Services
-        servers = []
+        services = []
 
         # A list of additional configuration files referenced using
         # the include keyword
@@ -682,19 +699,27 @@ class ConfigBase(URLBase):
         # Define what a valid line should look like.
         # The tags group allows an optional leading "N:" priority prefix so
         # that entries like "2:endpoint=ntfy://..." are parsed correctly.
+        # Each line is stripped first, and tag lists are words separated by
+        # spaces or tabs; letting whitespace match in more than one place is
+        # very slow on long runs of spaces.
         valid_line_re = re.compile(
-            r"^\s*(?P<line>([;#]+(?P<comment>.*))|"
-            r"(\s*(?P<tags>[a-z0-9, \t_:-]+)\s*=|=)?\s*"
-            r"((?P<url>[a-z0-9]{1,32}://.*)|(?P<assign>[a-z0-9, \t_-]+))|"
-            r"include\s+(?P<config>.+))?\s*$",
+            r"^(?P<line>([;#]+(?P<comment>.*))|"
+            r"((?P<tags>[a-z0-9,_:-]+([ \t]+[a-z0-9,_:-]+)*)\s*=|=)?\s*"
+            r"((?P<url>[a-z0-9]{1,32}://.*)|"
+            r"(?P<assign>[a-z0-9,_-]+([ \t]+[a-z0-9,_-]+)*))|"
+            r"include\s+(?P<config>.+))?$",
             re.I,
         )
 
         try:
-            # split our content up to read line by line
-            content = re.split(r"\r*\n", content)
+            # Drop a leading UTF-8 byte order mark (BOM) so the first entry
+            # is still read.
+            content = content.lstrip("\ufeff")
 
-        except TypeError:
+            # split our content up to read line by line
+            content = [line.rstrip("\r") for line in content.split("\n")]
+
+        except (AttributeError, TypeError):
             # content was not expected string type
             ConfigBase.logger.error(
                 "Invalid Apprise TEXT based configuration specified."
@@ -702,7 +727,7 @@ class ConfigBase(URLBase):
             return ([], [])
 
         for line, entry in enumerate(content, start=1):
-            result = valid_line_re.match(entry)
+            result = valid_line_re.match(entry.strip())
             if not result:
                 # Invalid syntax
                 ConfigBase.logger.error(
@@ -728,9 +753,7 @@ class ConfigBase(URLBase):
 
             if config:
                 # CWE-312 (Secure Logging) Handling
-                loggable_url = (
-                    config if not asset.secure_logging else cwe312_url(config)
-                )
+                loggable_url = cwe312_loggable(config, asset.secure_logging)
 
                 ConfigBase.logger.debug(f"Include URL: {loggable_url}")
 
@@ -739,7 +762,7 @@ class ConfigBase(URLBase):
                 continue
 
             # CWE-312 (Secure Logging) Handling
-            loggable_url = url if not asset.secure_logging else cwe312_url(url)
+            loggable_url = cwe312_loggable(url, asset.secure_logging)
 
             if assign:
                 groups = set(parse_list(result.group("tags"), cast=str))
@@ -811,10 +834,10 @@ class ConfigBase(URLBase):
             )
 
         #
-        # Normalize Tag Groups
-        # - Expand Groups of Groups so that they don't exist
+        # Tag Groups
+        # - Find which groups (and groups of groups) each service is in
         #
-        ConfigBase.__normalize_tag_groups(group_tags)
+        groups_for = ConfigBase.__tag_group_lookup(group_tags)
 
         #
         # URL Processing
@@ -826,13 +849,11 @@ class ConfigBase(URLBase):
             #
             # Apply our tag groups if they're defined
             #
-            for group, tags in group_tags.items():
-                # Detect if anything assigned to this tag also maps back to a
-                # group.  If so we want to add the group to our list
-                if next(
-                    (True for tag in results["tag"] if tag in tags), False
-                ):
-                    results["tag"].add(group)
+            found = groups_for(results["tag"])
+            if found is None:
+                # Too many group memberships; refuse the configuration
+                return ([], [])
+            results["tag"] |= found
 
             try:
                 # Attempt to create an instance of our plugin using the
@@ -856,10 +877,996 @@ class ConfigBase(URLBase):
                 continue
 
             # if we reach here, we successfully loaded our data
-            servers.append(plugin)
+            services.append(plugin)
 
         # Return what was loaded
-        return (servers, configs)
+        return (services, configs)
+
+    @staticmethod
+    def config_parse_yaml(
+        content: str,
+        asset: AppriseAsset | None = None,
+    ) -> tuple[list[object], list[str]]:
+        """Parse the specified content as though it were a yaml file
+        specifically formatted for Apprise.
+
+        Return a tuple that looks like (services, configs) where:
+          - services contains a list of loaded notification plugins
+          - configs contains a list of additional configuration files
+            referenced.
+
+        You may optionally associate an asset with the notification.
+        """
+
+        try:
+            # PyYAML is only loaded once a YAML configuration is parsed.
+            import yaml
+
+        except ImportError:
+            # Only possible when PyYAML was removed from the install.
+            ConfigBase.logger.error(
+                "YAML configuration requires the PyYAML package."
+            )
+            return ([], [])
+
+        # A list of loaded Notification Services
+        services = []
+
+        # A list of additional configuration files referenced using
+        # the include keyword
+        configs = []
+
+        # Group Assignments
+        group_tags = {}
+
+        # Track our entries to preload
+        preloaded = []
+
+        try:
+            # Load our data safely. PyYAML keeps the last value when a mapping
+            # repeats a key, matching Apprise's long-standing behavior.
+            result = yaml.load(content, Loader=yaml.SafeLoader)
+
+        except (
+            # A typed value PyYAML cannot build raises a plain Python error:
+            # "!!timestamp x" (AttributeError), "!!bool x" (KeyError),
+            # "!!int ''" (IndexError) or a date that does not exist
+            # (ValueError)
+            AttributeError,
+            LookupError,
+            ValueError,
+            # PyYAML runs out of stack on very deeply nested lists or maps
+            RecursionError,
+            yaml.YAMLError,
+        ) as e:
+            # Invalid content
+            ConfigBase.logger.error("Invalid Apprise YAML data specified.")
+            ConfigBase.logger.debug(f"YAML Exception:{os.linesep}{e}")
+            return ([], [])
+
+        # Aliases (*name) let a few lines describe a huge, deep or looping
+        # structure; refuse those before anything walks through them
+        measured = expanded_size(result)
+        if measured is None:
+            ConfigBase.logger.error(
+                "Looping structure found in Apprise YAML configuration."
+            )
+            return ([], [])
+
+        size, depth = measured
+        if size > YAML_EXPANDED_MAX:
+            ConfigBase.logger.error(
+                "Apprise YAML configuration expands to more than %d values"
+                " once its aliases are followed.",
+                YAML_EXPANDED_MAX,
+            )
+            return ([], [])
+
+        if depth > YAML_DEPTH_MAX:
+            ConfigBase.logger.error(
+                "Apprise YAML configuration is nested more than %d levels"
+                " deep once its aliases are followed.",
+                YAML_DEPTH_MAX,
+            )
+            return ([], [])
+
+        # The host decides whether this configuration may use templates.
+        asset = asset if isinstance(asset, AppriseAsset) else AppriseAsset()
+        ConfigBase.logger.debug(
+            "Apprise YAML template variables are {}.".format(
+                "enabled" if asset.allow_templates else "disabled"
+            )
+        )
+
+        if not isinstance(result, dict):
+            # Invalid content
+            ConfigBase.logger.error(
+                "Invalid Apprise YAML based configuration specified."
+            )
+            return ([], [])
+
+        # YAML Version
+        version = result.get("version", 1)
+        if version != 1:
+            # Invalid syntax
+            ConfigBase.logger.error(
+                f"Invalid Apprise YAML version specified {version}."
+            )
+            return ([], [])
+
+        #
+        # global asset object
+        #
+        #
+        # template root directive
+        #
+        # Only declared variables are replaced; other ${...} text is literal.
+        #
+        template_schema = TemplateSchema()
+        placeholders = None
+
+        entries = None
+        if asset.allow_templates:
+            # Disabled templates leave the section and markers untouched.
+            entries = result.get("template", None)
+
+        if entries is not None:
+            try:
+                template_schema = TemplateSchema.parse(entries)
+
+            except AppriseTemplateError as e:
+                ConfigBase.logger.error(
+                    f"Invalid Apprise YAML template section. {e}"
+                )
+                return ([], [])
+
+            if template_schema:
+                try:
+                    placeholders = TemplatePlaceholderMap(
+                        template_schema, content
+                    )
+
+                except AppriseTemplateError as e:
+                    ConfigBase.logger.error(str(e))
+                    return ([], [])
+
+        # Prepare our default timezone
+        default_timezone = asset.tzinfo
+
+        # Acquire our asset tokens
+        tokens = result.get("asset", None)
+        if tokens and isinstance(tokens, dict):
+            raw_tz = tokens.get("timezone", tokens.get("tz"))
+            if isinstance(raw_tz, str):
+                default_timezone = zoneinfo(re.sub(r"[^\w/-]+", "", raw_tz))
+                if not default_timezone:
+                    ConfigBase.logger.warning(
+                        'Ignored invalid timezone "%s"', raw_tz
+                    )
+                    default_timezone = asset.tzinfo
+                else:
+                    asset._tzinfo = default_timezone
+
+            elif raw_tz is not None:
+                ConfigBase.logger.warning(
+                    'Ignored invalid timezone "%r"', raw_tz
+                )
+
+            # A missing value leaves the language of the asset we were
+            # given alone; it is not reset here.
+            raw_lang = tokens.get("language", tokens.get("lang"))
+            if isinstance(raw_lang, str) and raw_lang.strip():
+                language = AppriseLocale.normalize_language(raw_lang)
+                if not language:
+                    ConfigBase.logger.warning(
+                        'Ignored invalid language "%s"', raw_lang
+                    )
+
+                else:
+                    asset._language = language
+
+            elif raw_lang is not None:
+                # %r quotes a string on its own, so no quotes are added
+                # around it here.
+                ConfigBase.logger.warning(
+                    "Ignored invalid language %r", raw_lang
+                )
+
+            # A configuration may only supply the default input format.
+            # Whatever the program using Apprise already chose is kept.
+            raw_format = tokens.get("body_format")
+            if isinstance(raw_format, str) and raw_format.strip():
+                body_format = raw_format.strip().lower()
+                if body_format not in common.NOTIFY_FORMATS:
+                    ConfigBase.logger.warning(
+                        'Ignored invalid body_format "%s"', raw_format
+                    )
+
+                elif asset.body_format is None:
+                    # No format was chosen yet, so use the one given here.
+                    asset.body_format = common.NotifyFormat(body_format)
+
+                else:
+                    # Explain why the value had no effect.
+                    ConfigBase.logger.debug(
+                        "Ignored asset body_format %s; %s is already set",
+                        body_format,
+                        asset.body_format,
+                    )
+
+            elif raw_format is not None:
+                # %r quotes a string on its own, so no quotes are added
+                # around it here.
+                ConfigBase.logger.warning(
+                    "Ignored invalid body_format %r", raw_format
+                )
+
+            # Iterate over remaining tokens
+            for k, v in tokens.items():
+                if k in ("body_format", "lang", "language", "timezone", "tz"):
+                    # These validated settings were already applied above.
+                    continue
+
+                if k.startswith("_") or k.endswith("_"):
+                    # Entries are considered reserved if they start or end
+                    # with an underscore
+                    ConfigBase.logger.warning(f'Ignored asset key "{k}".')
+                    continue
+
+                if isinstance(getattr(type(asset), k, None), property):
+                    # Read-only settings belong to the program using
+                    # Apprise.  A configuration may come from another server
+                    # or another user, so it can not change them.
+                    ConfigBase.logger.warning(
+                        'Ignored asset key "%s"; it can only be set on'
+                        " AppriseAsset",
+                        k,
+                    )
+                    continue
+
+                if not (
+                    hasattr(asset, k)
+                    and isinstance(getattr(asset, k), (bool, str))
+                ):
+                    # We can't set a function or non-string set value
+                    ConfigBase.logger.warning(f'Invalid asset key "{k}".')
+                    continue
+
+                if v is None:
+                    # Convert to an empty string
+                    v = ""
+
+                if isinstance(v, (bool, str)) and isinstance(
+                    getattr(asset, k), bool
+                ):
+                    # If the object in the Asset is a boolean, then
+                    # we want to convert the specified string to
+                    # match that.
+                    v = parse_bool(v)
+
+                elif isinstance(v, str):
+                    # Strip the new value before it is stored
+                    v = v.strip()
+
+                else:
+                    # we must set strings with a string
+                    ConfigBase.logger.warning(f'Invalid asset value to "{k}".')
+                    continue
+
+                # Some keys provide a clean_<key>() check for their value.
+                clean = getattr(AppriseAsset, f"clean_{k}", None)
+                if clean is not None:
+                    try:
+                        v = clean(v)
+
+                    except AppriseInvalidData as e:
+                        # The asset refused the value; explain why.
+                        ConfigBase.logger.warning(
+                            'Ignored asset key "%s"; %s', k, str(e)
+                        )
+                        continue
+
+                # Set our asset object with the new value
+                setattr(asset, k, v)
+        #
+        # global tag root directive
+        #
+        global_tags = set()
+
+        tags = result.get("tag", result.get("tags", None))
+        if tags and isinstance(tags, (list, tuple, str)):
+            # Store any preset tags
+            global_tags = set(parse_list(tags, cast=str))
+
+        #
+        # groups root directive
+        #
+        groups = result.get("groups", None)
+        if isinstance(groups, dict):
+            #
+            # Dictionary
+            #
+            for groups_, tags in groups.items():
+                for group in parse_list(groups_, cast=str):
+                    if isinstance(tags, (list, tuple)):
+                        tags_ = set()
+                        for e in tags:
+                            if isinstance(e, dict):
+                                tags_ |= set(e.keys())
+                            else:
+                                tags_ |= set(parse_list(e, cast=str))
+
+                        # Final assignment
+                        tags = tags_
+
+                    else:
+                        tags = set(parse_list(tags, cast=str))
+
+                    if group not in group_tags:
+                        group_tags[group] = tags
+
+                    else:
+                        group_tags[group] |= tags
+
+        elif isinstance(groups, (list, tuple)):
+            #
+            # List of Dictionaries
+            #
+
+            # Iterate over each group defined and store it
+            for no, entry in enumerate(groups):
+                if not isinstance(entry, dict):
+                    ConfigBase.logger.warning(
+                        f"No assignment for group {entry}, entry #{no + 1}"
+                    )
+                    continue
+
+                for groups_, tags in entry.items():
+                    for group in parse_list(groups_, cast=str):
+                        if isinstance(tags, (list, tuple)):
+                            tags_ = set()
+                            for e in tags:
+                                if isinstance(e, dict):
+                                    tags_ |= set(e.keys())
+                                else:
+                                    tags_ |= set(parse_list(e, cast=str))
+
+                            # Final assignment
+                            tags = tags_
+
+                        else:
+                            tags = set(parse_list(tags, cast=str))
+
+                        if group not in group_tags:
+                            group_tags[group] = tags
+
+                        else:
+                            group_tags[group] |= tags
+
+        # include root directive
+        #
+        includes = result.get("include", None)
+        if isinstance(includes, str):
+            # Support a single inline string or multiple ones separated by a
+            # comma and/or space
+            includes = parse_urls(includes)
+
+        elif not isinstance(includes, (list, tuple)):
+            # Not a problem; we simply have no includes
+            includes = []
+
+        # Iterate over each config URL
+        for _no, url in enumerate(includes):
+            if isinstance(url, str):
+                # Support a single inline string or multiple ones separated by
+                # a comma and/or space
+                configs.extend(parse_urls(url))
+
+            elif isinstance(url, dict):
+                # Store the url and ignore arguments associated
+                configs.extend(u for u in url)
+
+        #
+        # urls root directive
+        #
+        urls = result.get("urls", None)
+        if not isinstance(urls, (list, tuple)):
+            # Not a problem; we simply have no urls
+            urls = []
+
+        # Explaining declaration mistakes requires walking every URL value.
+        # Keep that optional work behind DEBUG even though an unused
+        # declaration is emitted as a warning within a debugging session.
+        explain = asset.allow_templates and ConfigBase.logger.isEnabledFor(
+            logging.DEBUG
+        )
+        if explain:
+            # This is guidance only: undeclared ${NAME} text remains literal,
+            # and unused declarations are valid. Inspect the already-parsed
+            # URL values so helpful diagnostics do not require a custom YAML
+            # loader or a second parse solely to recover source locations.
+            referenced = template_references(urls)
+            declared = set(template_schema.names)
+
+            for name in sorted(referenced - declared):
+                ConfigBase.logger.debug(
+                    "Template entry '{}' is not defined in the template"
+                    " section; it is kept as written.".format(name)
+                )
+
+            for name in sorted(declared - referenced):
+                ConfigBase.logger.warning(
+                    "Template entry '{}' is defined but not referenced by a"
+                    " service entry.".format(name)
+                )
+
+        # Iterate over each URL
+        for no, url in enumerate(urls):
+            # Our results object is what we use to instantiate our object if
+            # we can. Reset it to None on each iteration
+            results = []
+
+            # CWE-312 (Secure Logging) Handling
+            loggable_url = cwe312_loggable(url, asset.secure_logging)
+
+            if isinstance(url, str):
+                # We're just a simple URL string...
+                if placeholders and template_in_schema(
+                    url, template_schema.names
+                ):
+                    # The schema selects the temporary plugin parser before a
+                    # template value exists. Allowing it to vary would make the
+                    # same configuration change type at notification time.
+                    ConfigBase.logger.error(
+                        "Template variables are not permitted in URL schemas"
+                        " (YAML entry #{})".format(no + 1)
+                    )
+                    continue
+
+                if placeholders:
+                    url = placeholders.encode_url(url)
+
+                schema = GET_SCHEMA_RE.match(url)
+                if schema is None:
+                    # Log invalid entries so that maintainer of config
+                    # config file at least has something to take action
+                    # with.
+                    ConfigBase.logger.warning(
+                        f"Invalid URL {loggable_url}, entry #{no + 1}"
+                    )
+                    continue
+
+                # We found a valid schema worthy of tracking; store it's
+                # details:
+                results_ = plugins.url_to_dict(
+                    url, secure_logging=asset.secure_logging
+                )
+                if results_ is None:
+                    if placeholders and placeholders.used(url):
+                        # Some services must validate this field while parsing.
+                        ConfigBase.logger.error(
+                            "A template variable can not be used at this"
+                            " position for {}://, entry #{}".format(
+                                schema.group("schema").lower(), no + 1
+                            )
+                        )
+                        continue
+
+                    # url_to_dict() already logged an error with the URL;
+                    # repeat at debug level with entry number for context.
+                    ConfigBase.logger.debug(
+                        f"Unparseable URL {loggable_url}, entry #{no + 1}"
+                    )
+                    continue
+
+                # Parsing can succeed while silently dropping a marker.
+                offender = dropped_template(url, results_, placeholders)
+                if offender:
+                    # Do not keep a partially parsed template entry.
+                    ConfigBase.logger.error(
+                        "Template variable '{}' can not be used at this"
+                        " position for {}://, entry #{}".format(
+                            offender, schema.group("schema").lower(), no + 1
+                        )
+                    )
+                    continue
+
+                # A plain URL string has no settings written under it.
+                results.append((results_, {}, {}))
+
+            elif isinstance(url, dict):
+                # We are a url string with additional unescaped options. In
+                # this case we want to iterate over all of our options so we
+                # can at least tell the end user what entries were ignored
+                # due to errors
+
+                it = iter(url.items())
+
+                # Track the URL to-load
+                url_ = None
+
+                # Keep the original key for matching sibling YAML settings.
+                url_key = None
+
+                # Track last acquired schema
+                schema = None
+
+                # Distinguish a forbidden variable schema from an ordinary
+                # mapping that simply contains no recognizable URL key.
+                invalid_schema = False
+
+                for key, tokens_ in it:
+                    if (
+                        placeholders
+                        and isinstance(key, str)
+                        and "://" in key
+                        and template_in_schema(key, template_schema.names)
+                    ):
+                        # Mapping-style URL keys obey the same fixed-schema
+                        # rule as plain URL strings. The quick separator check
+                        # only distinguishes URL-shaped keys from literal YAML
+                        # setting names. template_in_schema() locates the first
+                        # separator itself and rejects a declared marker only
+                        # when that marker occurs before it, so a later :// in
+                        # the path cannot bypass this check.
+                        ConfigBase.logger.error(
+                            "Template variables are not permitted in URL"
+                            " schemas (YAML entry #{})".format(no + 1)
+                        )
+                        invalid_schema = True
+                        break
+
+                    encoded = (
+                        placeholders.encode_url(key) if placeholders else key
+                    )
+
+                    if not isinstance(encoded, str):
+                        # Non-text sibling settings cannot identify a URL.
+                        continue
+
+                    # Test our schema
+                    schema_ = GET_SCHEMA_RE.match(encoded)
+                    if schema_ is None:
+                        # Non-schema key -- may be a sibling token sitting
+                        # before the URL key in the YAML mapping.  Sibling
+                        # tokens are collected later via url.items(), so
+                        # nothing is "ignored" here.  Skip silently.
+                        continue
+
+                    # Store our schema
+                    schema = schema_.group("schema").lower()
+
+                    # Store our URL and Schema Regex
+                    url_ = encoded
+                    url_key = key
+
+                    # Update our token assignment
+                    tokens = tokens_
+
+                    # We're done
+                    break
+
+                if invalid_schema:
+                    continue
+
+                if url_ is None:
+                    # the loop above failed to match anything
+                    ConfigBase.logger.warning(
+                        f"Unsupported URL, entry #{no + 1}"
+                    )
+                    continue
+
+                # Read sibling settings from the whole mapping, not just the
+                # items that follow the URL key. YAML mapping order must not
+                # affect the result.
+                #
+                # Settings are applied from highest to lowest priority:
+                #   1. Child settings nested below the URL
+                #   2. Sibling settings beside the URL
+                #   3. Values parsed from the URL and its query string
+                #
+                # This lets both of the following YAML forms work:
+                #
+                #   # sibling form (same indentation)
+                #   - mailtos://_:
+                #     smtp: smtp.example.com
+                #     from: no-reply@example.com
+                #
+                #   # child form (indented one level deeper)
+                #   - mailtos://_:
+                #       smtp: smtp.example.com
+                #       from: no-reply@example.com
+                sibling_tokens = {
+                    k: v
+                    for k, v in url.items()
+                    if k not in (url_key, "schema")
+                }
+                if placeholders:
+                    # Template YAML values, but keep setting names literal.
+                    sibling_tokens = placeholders.encode_obj(sibling_tokens)
+                    tokens = placeholders.encode_obj(tokens)
+
+                results_ = plugins.url_to_dict(
+                    url_, secure_logging=asset.secure_logging
+                )
+                if results_ is None:
+                    if placeholders and placeholders.used(url_):
+                        # Report placeholders rejected during URL parsing.
+                        ConfigBase.logger.error(
+                            "A template variable can not be used at this"
+                            " position for {}://, entry #{}".format(
+                                schema, no + 1
+                            )
+                        )
+                        continue
+
+                    # Setup dictionary
+                    results_ = {
+                        # Minimum requirements
+                        "schema": schema,
+                    }
+
+                else:
+                    # Check the parsed URL before applying YAML settings.
+                    offender = dropped_template(url_, results_, placeholders)
+                    if offender:
+                        # Settings underneath cannot repair a lost URL marker.
+                        ConfigBase.logger.error(
+                            "Template variable '{}' can not be used at this"
+                            " position for {}://, entry #{}".format(
+                                offender, schema, no + 1
+                            )
+                        )
+                        continue
+
+                if isinstance(tokens, (list, tuple, set)):
+                    # Keep YAML names before aliases are mapped (smtp to
+                    # smtp_host). Name and from can both feed from_addr,
+                    # so a listing must show which name was written.
+                    written_ = dict(sibling_tokens) if sibling_tokens else {}
+
+                    # Normalize shared sibling settings once before expanding
+                    # the list. Each entry then starts with the same mapped
+                    # values, such as smtp becoming smtp_host.
+                    if sibling_tokens and schema in N_MGR:
+                        sibling_tokens = ConfigBase._special_token_handler(
+                            schema, sibling_tokens
+                        )
+
+                    # populate and/or override any results populated
+                    # by parse_url()
+                    for entries in tokens:
+                        # Copy ourselves a template of our parsed URL
+                        # as a base to work with
+                        r = results_.copy()
+
+                        # Apply sibling tokens as a shared base before
+                        # per-entry tokens (sibling < per-entry)
+                        if sibling_tokens:
+                            r.update(sibling_tokens)
+
+                        # We are a url string with additional options
+                        if isinstance(entries, dict):
+                            # Tags you just can't over-ride
+                            if "schema" in entries:
+                                del entries["schema"]
+
+                            # Add this entry's written names over shared ones.
+                            written_entry = dict(written_)
+                            written_entry.update(entries)
+
+                            # support our special tokens
+                            if schema in N_MGR:
+                                entries = ConfigBase._special_token_handler(
+                                    schema, entries
+                                )
+
+                            # Extend our dictionary with our new entries
+                            r.update(entries)
+
+                            # Keep every YAML contribution together so later
+                            # URL post-processing cannot overwrite it. Child
+                            # values are added last and therefore keep priority
+                            # over sibling values.
+                            yaml_ = {}
+                            if sibling_tokens:
+                                yaml_.update(sibling_tokens)
+                            yaml_.update(entries)
+
+                            # add our results to our global set
+                            results.append((r, yaml_, written_entry))
+
+                elif isinstance(tokens, dict):
+                    # The URL key selects the schema. A child setting must not
+                    # replace it, matching the list-expansion path above.
+                    tokens.pop("schema", None)
+
+                    # Record the names as written before any mapping.
+                    written_ = dict(sibling_tokens) if sibling_tokens else {}
+                    written_.update(tokens)
+
+                    # Normalize siblings and children separately before they
+                    # are merged. Otherwise a sibling alias such as smtp could
+                    # map onto smtp_host and replace an explicit child value.
+                    if schema in N_MGR:
+                        if sibling_tokens:
+                            sibling_tokens = ConfigBase._special_token_handler(
+                                schema, sibling_tokens
+                            )
+
+                        tokens = ConfigBase._special_token_handler(
+                            schema, tokens
+                        )
+
+                    # Merge from lowest to highest YAML priority: siblings
+                    # first, then the settings nested below the URL.
+                    if sibling_tokens:
+                        merged = sibling_tokens.copy()
+                        merged.update(tokens)
+                        tokens = merged
+
+                    # Copy ourselves a template of our parsed URL as
+                    # a base to work with
+                    r = results_.copy()
+
+                    # add our result set
+                    r.update(tokens)
+
+                    # add our results to our global set
+                    results.append((r, dict(tokens), written_))
+
+                elif sibling_tokens:
+                    # A URL with a null child can still receive settings from
+                    # sibling keys. Preserve their written names before aliases
+                    # and plugin-specific names are normalized.
+                    written_ = dict(sibling_tokens)
+                    if schema in N_MGR:
+                        sibling_tokens = ConfigBase._special_token_handler(
+                            schema, sibling_tokens
+                        )
+
+                    # Copy ourselves a template of our parsed URL as
+                    # a base to work with
+                    r = results_.copy()
+
+                    # Apply the sibling token overrides
+                    r.update(sibling_tokens)
+
+                    # add our results to our global set
+                    results.append((r, dict(sibling_tokens), written_))
+
+                else:
+                    # add our results to our global set
+                    results.append((results_, {}, {}))
+
+            else:
+                # Unsupported
+                ConfigBase.logger.warning(
+                    f"Unsupported Apprise YAML entry #{no + 1}"
+                )
+                continue
+
+            # Track our entries
+            entry = 0
+
+            # Prepare our results for post-processing
+            results = deque(results)
+
+            while len(results):
+                # Increment our entry count
+                entry += 1
+
+                # Grab our first item
+                results_, yaml_tokens_, written_tokens_ = results.popleft()
+
+                if results_["schema"] not in N_MGR:
+                    # the arguments are invalid or can not be used.
+                    ConfigBase.logger.warning(
+                        "An invalid Apprise schema ({}) in YAML configuration "
+                        "entry #{}, item #{}".format(
+                            results_["schema"], no + 1, entry
+                        )
+                    )
+                    continue
+
+                # tag is a special keyword that is managed by Apprise object.
+                # The below ensures our tags are set correctly.
+                #
+                # Only a tags key written in the YAML is an alias of tag.  A
+                # ?tags= found on the URL belongs to the plugin that read it.
+                yaml_tags = "tags" in yaml_tokens_
+                if "tag" in results_:
+                    # Tidy our list up
+                    results_["tag"] = (
+                        set(parse_list(results_["tag"], cast=str))
+                        | global_tags
+                    )
+                    if yaml_tags:
+                        ConfigBase.logger.warning(
+                            (
+                                "URL #{}: {} contains both 'tag' and 'tags' "
+                                "keyword"
+                            ).format(no + 1, url)
+                        )
+                        del results_["tags"]
+
+                elif yaml_tags:
+                    # Tidy our list up
+                    results_["tag"] = (
+                        set(parse_list(results_["tags"], cast=str))
+                        | global_tags
+                    )
+                    # Should not carry forward
+                    del results_["tags"]
+
+                else:
+                    # Just use the global settings
+                    results_["tag"] = global_tags
+
+                if templated_tag(results_, placeholders):
+                    # Template values must not choose notification recipients.
+                    ConfigBase.logger.error(
+                        "Template variables are not permitted in tag/tags"
+                        " (YAML entry #{}, item #{})".format(no + 1, entry)
+                    )
+                    continue
+
+                # A retry count on a service tag is not valid here: per-service
+                # retry belongs on the URL (retry: key) and call-time retry
+                # overrides belong on the notify() filter.
+                _retry_tags = [
+                    t
+                    for t in results_["tag"]
+                    if AppriseTag.parse(t).retry is not None
+                ]
+                if _retry_tags:
+                    ConfigBase.logger.warning(
+                        "You can not specify a retry count as part of a"
+                        " service tag (YAML entry #{}, item #{}); use the"
+                        " 'retry:' key instead.".format(no + 1, entry)
+                    )
+                    continue
+
+                for key in list(results_.keys()):
+                    # Strip out any tokens we know that we can't accept and
+                    # warn the user
+                    match = (
+                        VALID_TOKEN.match(key)
+                        if isinstance(key, str)
+                        else None
+                    )
+                    if not match:
+                        ConfigBase.logger.warning(
+                            f"Ignoring invalid token ({key}) found in YAML "
+                            f"configuration entry #{no + 1}, item #{entry}"
+                        )
+                        del results_[key]
+                        yaml_tokens_.pop(key, None)
+                        written_tokens_.pop(key, None)
+
+                if ConfigBase.logger.isEnabledFor(logging.TRACE):
+                    ConfigBase.logger.trace(
+                        "URL #%d: %s unpacked as:%s%s",
+                        no + 1,
+                        url,
+                        os.linesep,
+                        os.linesep.join(
+                            [f'{k}="{a}"' for k, a in results_.items()]
+                        ),
+                    )
+
+                # Prepare our Asset Object
+                results_["asset"] = asset
+
+                # Full URL parsers have already applied the query string. Hide
+                # qsd during their second normalization pass so those lower-
+                # priority values cannot overwrite YAML settings. Minimal
+                # @notify results keep qsd because they still need that pass.
+                orig_qsd = results_.get("qsd")
+                if all(
+                    k in results_ for k in QSD_FULL_MODE_KEYS
+                ) and isinstance(orig_qsd, dict):
+                    # These extra fields reliably identify a full parse result.
+                    del results_["qsd"]
+
+                # Handle post processing of result set
+                results_ = URLBase.post_process_parse_url_results(results_)
+
+                # Restore YAML's priority after either normalization path.
+                # Special keys were already assembled and stay untouched.
+                if yaml_tokens_:
+                    results_.update(
+                        {
+                            k: v
+                            for k, v in yaml_tokens_.items()
+                            if k not in YAML_REAPPLY_SKIP
+                        }
+                    )
+
+                # Keep the original query mapping available downstream.
+                if orig_qsd is not None:
+                    results_["qsd"] = orig_qsd
+
+                # Store our preloaded entries
+                preloaded.append(
+                    {
+                        "results": results_,
+                        "settings": written_tokens_,
+                        "entry": no + 1,
+                        "item": entry,
+                    }
+                )
+
+        #
+        # Tag Groups
+        # - Find which groups (and groups of groups) each service is in
+        #
+        groups_for = ConfigBase.__tag_group_lookup(group_tags)
+
+        #
+        # URL Processing
+        #
+        for entry in preloaded:
+            # Point to our results entry for easier reference below
+            results = entry["results"]
+
+            #
+            # Apply our tag groups if they're defined
+            #
+            found = groups_for(results["tag"])
+            if found is None:
+                # Too many group memberships; refuse the configuration
+                return ([], [])
+            results["tag"] |= found
+
+            if placeholders:
+                needed = placeholders.used(results)
+                if not needed:
+                    # Restore any escaped but undeclared ${NAME} text.
+                    results = placeholders.substitute(results, {})
+
+                else:
+                    # Keep the entry pending until its values are available.
+                    services.append(
+                        NotifyTemplate(
+                            results=results,
+                            placeholders=placeholders,
+                            schema=template_schema,
+                            names=needed,
+                            settings=entry["settings"],
+                            asset=results.get("asset"),
+                            entry=entry["entry"],
+                            item=entry["item"],
+                        )
+                    )
+                    continue
+
+            # Now we generate our plugin
+            try:
+                # Attempt to create an instance of our plugin using the
+                # parsed URL information
+                plugin = N_MGR[results["schema"]](**results)
+
+                # Create log entry of loaded URL
+                ConfigBase.logger.debug(
+                    "Loaded URL: %s",
+                    plugin.url(privacy=results["asset"].secure_logging),
+                )
+
+            except Exception as e:
+                # the arguments are invalid or can not be used.
+                ConfigBase.logger.error(
+                    "Could not load Apprise YAML configuration "
+                    "entry #{}, item #{}".format(entry["entry"], entry["item"])
+                )
+                ConfigBase.logger.debug(f"Loading Exception: {e!s}")
+                continue
+
+            # if we reach here, we successfully loaded our data
+            services.append(plugin)
+
+        preloaded.clear()
+        return (services, configs)
 
     def pop(self, index: int = -1) -> object:
         """Removes an indexed Notification Service from the stack and returns
@@ -868,16 +1875,16 @@ class ConfigBase(URLBase):
         By default, the last element of the list is removed.
         """
 
-        if not isinstance(self._cached_servers, list):
+        if not isinstance(self._cached_services, list):
             # Generate ourselves a list of content we can pull from
-            self.servers()
+            self.services()
 
         # Pop the element off of the stack
-        return self._cached_servers.pop(index)
+        return self._cached_services.pop(index)
 
     def clear_cache(self) -> None:
         """Cleans cache"""
-        self._cached_servers = None
+        self._cached_services = None
         self._cached_time = None
 
     @staticmethod
@@ -885,39 +1892,25 @@ class ConfigBase(URLBase):
         schema: str,
         tokens: dict[str, object],
     ) -> dict[str, object]:
-        """This function takes a list of tokens and updates them to no longer
-        include any special tokens such as +,-, and :
+        """Normalize YAML keys before constructing a notification plugin.
 
-        - schema must be a valid schema of a supported plugin type
-        - tokens must be a dictionary containing the yaml entries parsed.
-
-        The idea here is we can post process a set of tokens provided in
-        a YAML file where the user provided some of the special keywords.
-
-        We effectivley look up what these keywords map to their appropriate
-        value they're expected
+        Applies common aliases, collects prefixed template values, and maps
+        plugin argument or URL-token names to constructor arguments.
         """
         # Create a copy of our dictionary
         tokens = tokens.copy()
 
-        # Apply URL_TOKEN_ALIASES so shorthand keys (e.g. 'pass') are
-        # normalized to the canonical kwarg name ('password') before any
-        # plugin-specific template_args mapping runs.  YAML tokens bypass
-        # parse_url() and its initial post_process_parse_url_results() call
-        # inside url_to_dict(), so the same alias table must be applied here.
+        # Normalize common aliases such as `pass` before plugin-specific keys.
+        # YAML input does not pass through the equivalent URL parsing step.
         for alias, canonical in URL_TOKEN_ALIASES.items():
             if alias in tokens and (
                 canonical not in tokens or tokens[canonical] is None
             ):
-                # Canonical absent or explicitly null -- promote alias.
-                # A null canonical (e.g. password: with no value) is treated
-                # as "not provided", consistent with how
-                # post_process_parse_url_results() handles None credentials.
+                # Use the alias when the standard key is absent or null.
                 tokens[canonical] = tokens.pop(alias)
 
             elif alias in tokens:
-                # canonical key already set to a non-None value -- discard
-                # the alias so the explicit canonical is not overwritten
+                # Keep the explicitly set standard key instead of its alias.
                 del tokens[alias]
 
         for kw, meta in N_MGR[schema].template_kwargs.items():
@@ -928,7 +1921,7 @@ class ConfigBase(URLBase):
             matches = {
                 k[1:]: str(v)
                 for k, v in tokens.items()
-                if k.startswith(prefix)
+                if isinstance(k, str) and k.startswith(prefix)
             }
 
             if not matches:
@@ -941,82 +1934,90 @@ class ConfigBase(URLBase):
 
             # strip out processed tokens
             tokens = {
-                k: v for k, v in tokens.items() if not k.startswith(prefix)
+                k: v
+                for k, v in tokens.items()
+                if not isinstance(k, str) or not k.startswith(prefix)
             }
 
             # Update our entries
             tokens[kw].update(matches)
 
-        # Now map our tokens accordingly to the class templates defined by
-        # each service.
-        #
-        # This is specifically used for YAML file parsing.  It allows a user to
-        # define an entry such as:
+        # Map YAML keys through the templates defined by each service. For
+        # example, an email recipient can be supplied as a YAML sub-key:
         #
         # urls:
         #   - mailto://user:pass@domain:
         #       - to: user1@hotmail.com
         #       - to: user2@hotmail.com
         #
-        # Under the hood, the NotifyEmail() class does not parse the `to`
-        # argument. It's contents needs to be mapped to `targets`.  This is
-        # defined in the class via the `template_args` and template_tokens`
-        # section.
-        #
-        # This function here allows these mappings to take place within the
-        # YAML file as independant arguments.
+        # The email template maps `to` to the constructor's `targets` value.
         class_templates = plugins.details(N_MGR[schema])
 
         for key in list(tokens.keys()):
-            if key not in class_templates["args"]:
+            # Keys may match query arguments or named URL parts. Arguments
+            # take priority when both templates define the same name.
+            if key in class_templates["args"]:
+                entry = class_templates["args"][key]
+
+            elif key in class_templates["tokens"]:
+                entry = class_templates["tokens"][key]
+
+            else:
                 # No need to handle non-arg entries
                 continue
 
-            # get our `map_to` and/or 'alias_of' value (if it exists)
-            map_to = class_templates["args"][key].get(
-                "alias_of", class_templates["args"][key].get("map_to", "")
-            )
+            # Prefer an alias, then fall back to a constructor mapping.
+            map_to = entry.get("alias_of", entry.get("map_to", ""))
 
             if map_to == key:
                 # We're already good as we are now
                 continue
 
-            if map_to in class_templates["tokens"]:
-                meta = class_templates["tokens"][map_to]
-
-            else:
-                meta = class_templates["args"].get(
-                    map_to, class_templates["args"][key]
+            if not isinstance(map_to, str):
+                # Some URL shortcuts represent several values. Only the
+                # plugin's URL parser can split them safely.
+                ConfigBase.logger.warning(
+                    f"The {schema}:// {key} keyword can only be defined"
+                    " from within a URL; ignoring it."
                 )
+                del tokens[key]
+                continue
 
-            # Perform a translation/mapping if our code reaches here
+            # Use the destination's type details when available.
+            meta = class_templates["tokens"].get(
+                map_to, class_templates["args"].get(map_to)
+            )
+            if not isinstance(meta, dict) or "type" not in meta:
+                meta = entry
+
+            # Untyped aliases pass their value through as a string.
+            arg_type = meta.get("type", "string")
+
+            # Remove the original key before adding its mapped value.
             value = tokens[key]
             del tokens[key]
 
-            # Detect if we're dealign with a list or not
-            is_list = re.search(r"^list:.*", meta.get("type"), re.IGNORECASE)
-
-            if map_to not in tokens:
-                tokens[map_to] = [] if is_list else meta.get("default")
-
-            elif is_list and not isinstance(tokens.get(map_to), list):
-                # Convert ourselves to a list if we aren't already
-                tokens[map_to] = [tokens[map_to]]
-
-            # Type Conversion
-            if re.search(
-                r"^(choice:)?string", meta.get("type"), re.IGNORECASE
-            ) and not isinstance(value, str):
-                # Ensure our format is as expected
-                value = str(value)
-
-            # Apply any further translations if required (absolute map)
-            # This is the case when an arg maps to a token which further
-            # maps to a different function arg on the class constructor
+            # Follow one additional mapping to the constructor argument.
             abs_map = meta.get("map_to", map_to)
 
-            # Set our token as how it was provided by the configuration
-            if isinstance(tokens.get(map_to), list):
+            # List destinations collect repeated YAML values.
+            is_list = re.search(r"^list:.*", arg_type, re.IGNORECASE)
+
+            if abs_map not in tokens:
+                tokens[abs_map] = [] if is_list else meta.get("default")
+
+            elif is_list and not isinstance(tokens.get(abs_map), list):
+                # Preserve an existing scalar before appending another value.
+                tokens[abs_map] = [tokens[abs_map]]
+
+            # Convert string fields supplied with another YAML scalar type.
+            if re.search(
+                r"^(choice:)?string", arg_type, re.IGNORECASE
+            ) and not isinstance(value, str):
+                value = str(value)
+
+            # Store the value under its constructor argument name.
+            if isinstance(tokens.get(abs_map), list):
                 tokens[abs_map].append(value)
 
             else:
@@ -1026,37 +2027,40 @@ class ConfigBase(URLBase):
         return tokens
 
     def __getitem__(self, index: int) -> object:
-        """Returns the indexed server entry associated with the loaded
-        notification servers."""
-        if not isinstance(self._cached_servers, list):
+        """Return the cached service at ``index``, loading it if necessary."""
+        if not isinstance(self._cached_services, list):
             # Generate ourselves a list of content we can pull from
-            self.servers()
+            self.services()
 
-        return self._cached_servers[index]
+        return self._cached_services[index]
 
     def __iter__(self) -> object:
-        """Returns an iterator to our server list."""
-        if not isinstance(self._cached_servers, list):
+        """Iterate over cached services, loading the source if necessary."""
+        if not isinstance(self._cached_services, list):
             # Generate ourselves a list of content we can pull from
-            self.servers()
+            self.services()
 
-        return iter(self._cached_servers)
+        return iter(self._cached_services)
 
     def __len__(self) -> int:
-        """Returns the total number of servers loaded."""
-        if not isinstance(self._cached_servers, list):
-            # Generate ourselves a list of content we can pull from
-            self.servers()
+        """Return the number of parsed services, loading when necessary.
 
-        return len(self._cached_servers)
+        The configuration source itself is not counted. Services obtained from
+        permitted nested includes are included in the total.
+        """
+        if not isinstance(self._cached_services, list):
+            # Generate ourselves a list of content we can pull from
+            self.services()
+
+        return len(self._cached_services)
 
     def __bool__(self) -> bool:
         """Allows the Apprise object to be wrapped in an 'if statement'.
 
         True is returned if our content was downloaded correctly.
         """
-        if not isinstance(self._cached_servers, list):
+        if not isinstance(self._cached_services, list):
             # Generate ourselves a list of content we can pull from
-            self.servers()
+            self.services()
 
-        return bool(self._cached_servers)
+        return bool(self._cached_services)

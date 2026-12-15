@@ -5,9 +5,10 @@ import time
 import typing
 from socket import timeout as SocketTimeout
 
-from websockets.exceptions import WebSocketException
+from websockets.exceptions import PayloadTooBig, WebSocketException
 from websockets.protocol import OPEN
 
+from .... import _constant
 from ....exceptions import ProtocolError, ReadTimeoutError
 from ....util.traffic_police import UnavailableTraffic
 from .protocol import AsyncExtensionFromHTTP
@@ -151,6 +152,12 @@ class AsyncFastWebSocketExtensionFromHTTP(_WebsocketsEngine, AsyncExtensionFromH
                 if yield_to_writer:
                     await asyncio.sleep(0)
                 before_pick = self._before_read_pick
+        except PayloadTooBig:
+            await self.close()
+            raise ProtocolError(
+                "Incoming WebSocket message exceeds the limit of "
+                f"{_constant.WEBSOCKET_MAX_MESSAGE_SIZE:,} bytes (close code 1009)."
+            ) from None
         except (SocketTimeout, TimeoutError) as e:
             # Queue and socket timeouts are distinct before Python 3.10.
             pool = self._response._pool if self._response is not None else None

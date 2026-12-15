@@ -1,3 +1,7 @@
+from _typeshed import Incomplete
+
+B64_URLSAFE_TO_STD: Incomplete
+
 def base64_urlencode(data: bytes) -> str:
     """URL Safe Base64 Encoding."""
 def base64_urldecode(data: str) -> bytes:

@@ -1,4 +1,6 @@
 // Avoid `console` errors in browsers that lack a console.
+var sgRoot = $.SickGear.Root;
+
 (function() {
     var method;
     var noop = function noop() {};
@@ -41,7 +43,7 @@ $(document).ready(function() {
             setDefault($('#rootDirs option').attr('id'));
 
         refreshRootDirs();
-        $.get(sbRoot+'/config/general/save-root-dirs', { root_dir_string: $('#rootDirText').val() });
+        $.get(sgRoot+'/config/general/save-root-dirs', { root_dir_string: $('#rootDirText').val() });
     }
 
     function editRootDir(path) {
@@ -61,7 +63,7 @@ $(document).ready(function() {
         }
 
         refreshRootDirs();
-        $.get(sbRoot+'/config/general/save-root-dirs', {root_dir_string: $('#rootDirText').val()});
+        $.get(sgRoot+'/config/general/save-root-dirs', {root_dir_string: $('#rootDirText').val()});
     }
     
     $('#addRootDir').click(function(){$(this).nFileBrowser(addRootDir)});
@@ -80,8 +82,6 @@ $(document).ready(function() {
 
             if (newDefault) {
 
-                console.log('new default when deleting');
-
                 // we deleted the default so this isn't valid anymore
                 $("#whichDefaultRootDir").val('');
 
@@ -97,14 +97,14 @@ $(document).ready(function() {
 
         }
         refreshRootDirs();
-        $.get(sbRoot+'/config/general/save-root-dirs', {root_dir_string: $('#rootDirText').val()});
+        $.get(sgRoot+'/config/general/save-root-dirs', {root_dir_string: $('#rootDirText').val()});
     });
 
     $('#defaultRootDir').click(function(){
         if ($("#rootDirs option:selected").length)
             setDefault($("#rootDirs option:selected").attr('id'));
         refreshRootDirs();
-        $.get(sbRoot+'/config/general/save-root-dirs', {root_dir_string: $('#rootDirText').val()});
+        $.get(sgRoot+'/config/general/save-root-dirs', {root_dir_string: $('#rootDirText').val()});
     });
 
     function setDefault(which, force){
@@ -163,21 +163,16 @@ $(document).ready(function() {
         $('#defaultRootDir').prop('disabled', do_disable);
         $('#editRootDir').prop('disabled', do_disable);
 
-        var log_str = '';
         var dir_text = '';
         if ($('#whichDefaultRootDir').val().length >= 4)
             var dir_text = $('#whichDefaultRootDir').val().substr(3);
         $('#rootDirs option').each(function() {
-            log_str += $(this).val()+'='+$(this).text()+'->'+$(this).attr('id')+'\n';
             if (dir_text.length)
                 dir_text += '|' + $(this).val()
         });
-        log_str += 'def: '+ $('#whichDefaultRootDir').val();
-        console.log(log_str);
-        
+
         $('#rootDirText').val(dir_text);
         $('#rootDirText').change();
-        console.log('rootDirText: '+$('#rootDirText').val());
     }
 
     $('#rootDirs').click(refreshRootDirs);

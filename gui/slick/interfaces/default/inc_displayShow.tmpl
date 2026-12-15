@@ -30,10 +30,11 @@
 				<input type="checkbox" class="epCheck #echo 'hide' if $UNAIRED == int($ep['status']) else ''#" id="$ep_str" name="$ep_str">
 			</td>
 
-    #set $nfo, $nfo_img = (('No', '-no'), ('Yes', ''))[int($ep['hasnfo'])]
-    #set $tbn, $tbn_img = (('No', '-no'), ('Yes', ''))[int($ep['hastbn'])]
-			<td align="center" class="meta"><img src="$sbRoot/images/nfo${nfo_img}.gif" alt="$nfo" title="$nfo" width="23" height="11"><br>
-			<img src="$sbRoot/images/tbn${tbn_img}.gif" alt="$tbn" title="$tbn" width="23" height="11"></td>
+    ## the tip of a mark says which file it is for and whether the episode has it
+    #set $nfo, $nfo_img = (('No episode info file (.nfo)', '-no'), ('Episode info file (.nfo) found', ''))[int($ep['hasnfo'])]
+    #set $tbn, $tbn_img = (('No episode thumbnail (.tbn)', '-no'), ('Episode thumbnail (.tbn) found', ''))[int($ep['hastbn'])]
+			<td align="center" class="meta"><img src="$sg_root/images/nfo${nfo_img}.gif" alt="$nfo" title="$nfo" class="addQTip" width="23" height="11"><br>
+			<img src="$sg_root/images/tbn${tbn_img}.gif" alt="$tbn" title="$tbn" class="addQTip" width="23" height="11"></td>
 
     #if $epLoc and $show_obj._location and $epLoc.lower().startswith($show_obj._location.lower())
         #set $epLoc = $epLoc[len($show_obj._location)+1:]
@@ -74,7 +75,7 @@
     #end if
     #slurp
 			<td class="col-name">
-				<img src="$sbRoot/images/info32.png" width="16" height="16" alt="" class="plotInfo#echo '%s' %\
+				<img src="$sg_root/images/info32.png" width="16" height="16" alt="" class="plotInfo#echo '%s' %\
                     ('None opacity40', ('" id="plot_info_%s_%s_%s' % (($show_obj.tvid_prodid,) + $ep_key)))[None is not $ep['description'] and '' != $ep['description']]#">
     #set $cls = (' class="tba grey-text"', '')['good' == $Overview.overviewStrings[$ep_cats[$ep_str]]]
 				<span  title="$ep['release_name']">#if not $ep['name'] or 'TBA' == $ep['name']#<em${cls}>TBA</em>#else#$ep['name']#end if#</span>
@@ -90,9 +91,9 @@
         #if $ep['subtitles']
             #for $sub_lang in subliminal.language.language_list($ep['subtitles'].split(','), strict=False)
                 #if '' != sub_lang.alpha2
-				<img src="$sbRoot/images/flags/${sub_lang.alpha2}.png" width="16" height="11" alt="${sub_lang}">
+				<img src="$sg_root/images/flags/${sub_lang.alpha2}.png" width="16" height="11" alt="${sub_lang}">
                 #elif 'und' == sub_lang.alpha3
-				<img src="$sbRoot/images/flags/unknown.png" width="16" height="11" alt="undetermined">
+				<img src="$sg_root/images/flags/unknown.png" width="16" height="11" alt="undetermined">
                 #end if
             #end for
         #end if
@@ -109,14 +110,14 @@
     #if 0 != int($ep['season'])
         #set $status = $Quality.split_composite_status(int($ep['status']))[0]
         #if ($status in $SNATCHED_ANY + [$DOWNLOADED, $ARCHIVED]) and $sg_var('USE_FAILED_DOWNLOADS')
-				<a class="ep-retry" href="$sbRoot/home/episode-retry?tvid_prodid=$show_obj.tvid_prodid&amp;season=$ep['season']&amp;episode=$ep['episode']"><img src="$sbRoot/images/search16.png" height="16" alt="retry" title="Retry download"></a>
+				<a class="ep-retry" href="$sg_root/home/episode-retry?tvid_prodid=$show_obj.tvid_prodid&amp;season=$ep['season']&amp;episode=$ep['episode']"><img src="$sg_root/images/search16.png" height="16" alt="retry" title="Retry download"></a>
         #else
-				<a class="ep-search" href="$sbRoot/home/search-episode?tvid_prodid=$show_obj.tvid_prodid&amp;season=$ep['season']&amp;episode=$ep['episode']"><img src="$sbRoot/images/search16.png" width="16" height="16" alt="search" title="Manual search"></a>
+				<a class="ep-search" href="$sg_root/home/search-episode?tvid_prodid=$show_obj.tvid_prodid&amp;season=$ep['season']&amp;episode=$ep['episode']"><img src="$sg_root/images/search16.png" width="16" height="16" alt="search" title="Manual search"></a>
         #end if
     #end if
     #slurp
     #if $sg_var('USE_SUBTITLES') and $show_obj.subtitles and len(set(str($ep['subtitles']).split(',')).intersection(set($subtitles.wanted_languages()))) < len($subtitles.wanted_languages()) and $ep['location']
-				<a class="epSubtitlesSearch" href="$sbRoot/home/search-episode-subtitles?tvid_prodid=$show_obj.tvid_prodid&amp;season=$ep['season']&amp;episode=$ep['episode']"><img src="$sbRoot/images/closed_captioning.png" height="16" alt="search subtitles" title="Search subtitles"></a>
+				<a class="epSubtitlesSearch" href="$sg_root/home/search-episode-subtitles?tvid_prodid=$show_obj.tvid_prodid&amp;season=$ep['season']&amp;episode=$ep['episode']"><img src="$sg_root/images/closed_captioning.png" height="16" alt="search subtitles" title="Search subtitles"></a>
     #end if
 			</td>
 		</tr>

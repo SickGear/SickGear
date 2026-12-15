@@ -247,9 +247,11 @@ class URLBase:
         """This is primarily used to fullfill the `timeout` keyword argument
         that is used by requests.get() and requests.put() calls."""
     @property
-    def request_auth(self):
+    def request_auth(self) -> tuple[str, str] | None:
         """This is primarily used to fullfill the `auth` keyword argument that
         is used by requests.get() and requests.put() calls."""
+    def url_auth(self, privacy: bool = False) -> str:
+        '''Return the ``user:password@`` part of a URL, or ``""``.'''
     @property
     def request_url(self):
         """Assemble a simple URL that can be used by the requests library."""

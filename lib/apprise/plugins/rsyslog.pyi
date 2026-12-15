@@ -1,5 +1,6 @@
 from ..common import NotifyType as NotifyType
-from ..utils.parse import parse_bool as parse_bool
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import parse_bool as parse_bool, parse_choice as parse_choice
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
 

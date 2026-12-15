@@ -38,7 +38,7 @@ $(document).ready(function(){
         if (epArr.length == 0)
             return false
 
-        url = sbRoot + '/home/do-rename?tvid_prodid=' + $('#tvid-prodid').val() + '&eps=' + epArr.join('|');
+        url = $.SickGear.Root + '/home/do-rename?tvid_prodid=' + $('#tvid-prodid').val() + '&eps=' + epArr.join('|');
         window.location.href = url
     });
 

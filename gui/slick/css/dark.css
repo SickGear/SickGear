@@ -1,7 +1,20 @@
 :root{
-	--link:#00bfff;
-	--link-hover:#add8e6;
+	--link:#2d8fbf;
+	--link-hover:#09a2ff;
+	--link-page:#337ab7;
+	--link-page-hover:#23527c;
+	--btn-inverse-top:#555;
+	--btn-inverse-bottom:#222;
+	--btn-inverse-active:#222;
 	--text:#ddd;
+	/* the text of the top bar, 4.5:1 on the light top of its blue */
+	--nav-text:#fff;
+	/* the footer labels 5.6:1 on it, its credits 4.7:1, a warning 8.2:1, its links 5.7:1, 9.2:1 under the pointer */
+	--footer-label:#9a9a9a;
+	--footer-dim:#8c8c8c;
+	--footer-warn:#f0ad4e;
+	--link-footer:#5ba0dc;
+	--link-footer-hover:#9ccbf0;
 	--green-text:#393;
 }
 /* =======================================================================
@@ -503,6 +516,8 @@ home_newShow.tmpl
 .btn-inverse.dark-bg,
 #addRootDirTable td label .filepath,
 .grey-text{color:#a3a3a3}
+/* a note in a log line, as the count of repeat lines, light enough on a tinted row */
+#log-pane .grey-text{color:#b8b8b8}
 .highlight-text{color:#fff}
 #display-show.back-art.pro.ii .tablesorter tr .grey-text{color:#555}
 
@@ -1033,6 +1048,11 @@ body{
 	background-color:#222
 }
 
+/* the filter row of the cache table stays over its rows as they scroll, a solid fill hides them */
+#cache-pane > #cacheTable > thead .tablesorter-filter-row td{
+	background-color:#333
+}
+
 .back-art.pro.ii .body,
 .translucent.pro.ii .body{
 	background-color:rgba(2, 2, 2, 0.7)
@@ -1076,33 +1096,33 @@ input[type="checkbox"], input[type="radio"], input[type="search"]{
 }
 
 .navbar-default .navbar-brand{
-	color:var(--text)
+	color:var(--nav-text)
 }
 
 .navbar-default .navbar-brand:hover,
 .navbar-default .navbar-brand:focus{
-	color:var(--text);
+	color:var(--nav-text);
 	background-color:transparent
 }
 
 .navbar-default .navbar-text{
-	color:var(--text)
+	color:var(--nav-text)
 }
 
 .navbar-default .navbar-nav > li > a{
-	color:var(--text)
+	color:var(--nav-text)
 }
 
 .navbar-default .navbar-nav > li > a:hover,
 .navbar-default .navbar-nav > li > a:focus{
-	color:var(--text);
+	color:var(--nav-text);
 	background-color:#124477
 }
 
 .navbar-default .navbar-nav > .active > a,
 .navbar-default .navbar-nav > .active > a:hover,
 .navbar-default .navbar-nav > .active > a:focus{
-	color:var(--text);
+	color:var(--nav-text);
 	background-color:#124477
 }
 
@@ -1306,6 +1326,22 @@ fieldset[disabled] .form-control{
 .btn.disabled,
 .btn[disabled]{
 	background:#15528f none;
+}
+
+/* the quality buttons, dark grey, a chosen one darker */
+.btn-inverse{
+	background-color:var(--btn-inverse-bottom);
+	background-image:linear-gradient(to bottom, var(--btn-inverse-top), var(--btn-inverse-bottom));
+	border-color:rgba(0, 0, 0, 0.1) rgba(0, 0, 0, 0.1) rgba(0, 0, 0, 0.25);
+	filter:none
+}
+
+.btn-inverse:hover,
+.btn-inverse:active,
+.btn-inverse.active,
+.btn-inverse.disabled,
+.btn-inverse[disabled]{
+	background-color:var(--btn-inverse-active)
 }
 
 .btn-primary,
@@ -1570,6 +1606,46 @@ thead.tablesorter-stickyHeader{
 	border-bottom:0
 }
 
+/* cache, a show link of 4.5:1 or more on both row fills */
+#cacheTable td a{
+	color:#78a6d8
+}
+
+#cacheTable td a:hover,
+#cacheTable td a:focus{
+	color:#add8e6
+}
+
+/* a release a search would not pick greyed but for its show link, and the note of one it takes once wanted, 4.5:1 or more on both row fills */
+#cacheTable tr.cache-ignored > td,
+#cacheTable tr.cache-ignored > td:not(.col-show) a,
+#cacheTable tr.cache-ignored .cache-name,
+#cacheTable td a.cache-wanted-note{
+	color:#a3a3a3
+}
+
+/* an off provider dimmed, 4.5:1 or more on the page */
+.cache-provider-off{
+	color:#8c8c8c
+}
+
+.cache-provider[aria-pressed="true"],
+.cache-tab[aria-selected="true"]{
+	color:#fff
+}
+
+/* a filter box hint of 4.5:1 or more on its dark field */
+#cacheTable tbody > tr:hover > td,
+#cacheTable tbody > tr.cache-hot-mouseover > td,
+#cacheTable tbody > tr.cache-hot-focusin > td,
+#cacheTable tbody > tr:focus-within > td{
+	background-color:#282828
+}
+
+#cacheTable .tablesorter-filter::placeholder{
+	color:#a6a6a6
+}
+
 /* a line of 3:1 on the header sets the action columns, Update to Remove, apart from the columns before them */
 #bulk-change-table thead th.col-actions-start,
 #bulk-change-table-sticky thead th.col-actions-start{
@@ -1617,8 +1693,46 @@ div.token-input-dropdown ul li{
 	background-color:#232323
 }
 
+/* the field of the box, the chosen languages and the open list dark, the field was white with light grey text;
+   the field to type in a darker fill as the other fields */
+ul.token-input-list li input{
+	background-color:#181818;
+	color:var(--text)
+}
+
+ul.token-input-list li.token-input-input-token input{
+	border-color:#555
+}
+
+li.token-input-token{
+	background-color:#1a3524;
+	border:1px solid #2f5a3c;
+	color:#b9d9bf
+}
+
+li.token-input-token span{
+	color:#b9d9bf
+}
+
 li.token-input-selected-token{
-	color:#232323
+	background-color:#15528f;
+	color:#fff
+}
+
+div.token-input-dropdown{
+	border-color:#444
+}
+
+div.token-input-dropdown p,
+div.token-input-dropdown ul li.token-input-dropdown-item,
+div.token-input-dropdown ul li.token-input-dropdown-item2{
+	background-color:#232323;
+	color:var(--text)
+}
+
+div.token-input-dropdown ul li.token-input-selected-dropdown-item{
+	background-color:#15528f;
+	color:#fff
 }
 
 /* =======================================================================
@@ -1743,6 +1857,32 @@ body .select2-container--default .select2-search--dropdown .select2-search__fiel
 body .select2-container--default .select2-selection--single .select2-selection__rendered{
 	color:var(--text);
 }
+/* a menu of many picks, as the events of the log page: the picks dark grey with light text */
+body .select2-container--default .select2-selection--multiple,
+body .select2-container--default.select2-container--focus .select2-selection--multiple{
+	background-color:#121212;
+	border:1px solid #666
+}
+body .select2-container--default .select2-selection--multiple .select2-selection__choice{
+	background-color:#2e3a46;
+	border-color:#56606a;
+	color:var(--text)
+}
+body .select2-container--default .select2-selection--multiple .select2-selection__choice__remove{
+	color:#ccc;
+	border-right-color:#56606a
+}
+body .select2-container--default .select2-selection--multiple .select2-selection__choice__remove:hover,
+body .select2-container--default .select2-selection--multiple .select2-selection__choice__remove:focus{
+	background-color:#44505c;
+	color:#fff
+}
+body .select2-container--default .select2-search--inline .select2-search__field{
+	color:var(--text)
+}
+body .select2-container--default .select2-search--inline .select2-search__field::placeholder{
+	color:#999
+}
 body .select2-container--default .select2-selection--single .select2-selection__arrow b {
 	border-color: #ddd transparent transparent transparent;
 }
@@ -1754,23 +1894,33 @@ body .select2-results__options .select2-results__option {
 	color: var(--text) !important;
 	background-color: #121212;
 }
-body .select2-results__option--selected, 
+/* the show picker and language menus, the chosen row in a light red and the row under the pointer a dark blue, 4.5:1
+   or more on the dark menu */
+body .select2-results__options .select2-results__option--selected,
 body .select2-results__option--selected span,
 body #select2-infosrc-lang-select-results .select2-results__option--selected span{
-	color: rgb(204, 0, 0) !important;
+	color:#ff8a8a !important
 }
-body .select2-container--default .select2-results__option--highlighted.select2-results__option--selectable {
-	background-color: #5897fb;
-	color: white;
+body .select2-container--default .select2-results__option--highlighted.select2-results__option--selectable{
+	background-color:#15528f;
+	color:#fff
+}
+body .select2-results__options .select2-results__option--selected.select2-results__option--highlighted,
+body .select2-results__option--selected.select2-results__option--highlighted span,
+body #select2-infosrc-lang-select-results .select2-results__option--selected.select2-results__option--highlighted span{
+	color:#fff !important
 }
 
 .qtip-bootstrap .add-shows-title,
-.qtip-bootstrap .browse-title,
+.qtip-bootstrap .browse-title{
+	color:var(--text)
+}
+
 a{
-	color:var(--link)	/* DeepSkyBlue*/
+	color:var(--link-page)
 }
 a:focus, a:hover {
-	color:var(--link-hover)	/* LightBlue; */
+	color:var(--link-page-hover)
 }
 
 .profile-menu,
@@ -1796,4 +1946,108 @@ a:focus, a:hover {
 }
 .deselect-text{
 	color:var(--text);
+}
+
+/* the arrows of a number field and the scroll bars the browser draws, in their dark form; the open list of a menu keeps
+   its own colours, with the browser dark form its chosen row is a light blue */
+input[type="number"]{
+	color-scheme:dark
+}
+
+html{
+	scrollbar-color:#5a5a5a #1e1e1e
+}
+
+/* the chosen rows of a list box, as the ignore words, a dark blue with white text, not grey or dark text on blue;
+   the browser sets the fill and text of a chosen row with important, the gradient and the text fill colour win over it */
+select[multiple] option:checked,
+select[size] option:checked{
+	background:#15528f linear-gradient(#15528f, #15528f);
+	color:#fff;
+	-webkit-text-fill-color:#fff
+}
+
+/* view log, time and thread text on a tinted row lighter than on a plain row, 4.5:1 or more on the tint */
+#log-pane .log-error,
+#log-pane .log-warning,
+#log-pane .log-snatch,
+#log-pane .log-stop,
+#log-pane .log-anchor{
+	--log-dim:#c6c6c6
+}
+
+/* the dim text of a debug line in the shutdown band takes the lighter dim of the band, it is coloured by its line */
+#log-pane .log-debug .log-stop,
+#log-pane .log-db .log-stop{
+	color:var(--log-dim)
+}
+
+/* view log, the jump buttons tinted with an edge on the dark page, not a bright fill */
+#log-bar .log-jump-error,
+#log-bar .log-jump-warning,
+#log-bar .log-jump-snatch,
+#log-bar .log-jump-anchor{
+	border:1px solid currentColor
+}
+
+#log-bar .log-jump-error{
+	color:var(--log-error);
+	background:var(--log-error-bg) none
+}
+
+#log-bar .log-jump-warning{
+	color:var(--log-warning);
+	background:var(--log-warning-bg) none
+}
+
+#log-bar .log-jump-snatch{
+	color:var(--log-snatch);
+	background:var(--log-snatch-bg) none
+}
+
+#log-bar .log-jump-anchor{
+	color:var(--log-source);
+	background:rgba(140, 196, 240, 0.14) none
+}
+
+/* view log, a disabled step of find as a disabled button beside the pane */
+#log-bar .log-step .btn[disabled]{
+	border-color:#8a8a8a;
+	background:#333 none;
+	color:#b5b5b5
+}
+
+/* view log, the buttons beside the pane on the dark page, a light edge, and a disabled look of 3:1 or more */
+#log-nav{
+	--log-nav-edge:#8cc4f0;
+	--log-nav-off:#b5b5b5;
+	--log-nav-off-bg:#333;
+	--log-nav-off-edge:#8a8a8a
+}
+
+/* view log, the colours of a level, a snatch and the parts of a line start on the dark pane */
+#log-bar,
+#log-related,
+#log-pane{
+	--log-dim:#b2b2b2;
+	--log-source:#8cc4f0;
+	--log-error:#ff9b93;
+	--log-error-bg:rgba(255, 90, 80, 0.14);
+	--log-warning:#f2c46d;
+	--log-warning-bg:rgba(240, 180, 60, 0.12);
+	--log-snatch:#8fd6a0;
+	--log-snatch-bg:rgba(80, 190, 110, 0.13);
+	--log-flash:rgba(120, 170, 230, 0.4);
+	--log-hit:rgba(255, 200, 0, 0.32);
+	/* the text of a find match, full white on the amber, a grey thread name is not readable on it */
+	--log-hit-text:#fff;
+	--log-anchor-bg:rgba(120, 170, 230, 0.16);
+	--log-hit-now:#f0a040;
+	--log-hit-now-text:#1a1000;
+	--log-snatch-on:#10301a;
+	--log-btn-bg:#24382a
+}
+
+:root{
+	--restart-overlay-bg:rgba(0, 0, 0, 0.55)
 }

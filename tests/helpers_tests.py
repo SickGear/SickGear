@@ -56,9 +56,16 @@ class HelpersTests(unittest.TestCase):
             ('[HorribleSubs] Hidan no Aria AA - 08 [1080p]', True): '[HorribleSubs] Hidan no Aria AA - 08 [1080p]',
             ('The.Last.Man.On.Earth.S02E08.No.Bull.1080p.WEB-DL.DD5.1.H264-BTN[rartv]', False):
                 'The.Last.Man.On.Earth.S02E08.No.Bull.1080p.WEB-DL.DD5.1.H264-BTN',
+            # a bracketed quality loses its brackets, a bracketed tag goes
+            ('Bad.Monkey.(2024).S01E07.(2160p.ATVP.WEB-DL.H265.SDR.DDP.Atmos.5.1.English.-.HONE)', False):
+                'Bad.Monkey.(2024).S01E07.2160p.ATVP.WEB-DL.H265.SDR.DDP.Atmos.5.1.English-HONE',
+            ('Show.Name.S01E01.(720p.HDTV.x264-GRP)', False): 'Show.Name.S01E01.720p.HDTV.x264-GRP',
+            ('Show.Name.S01E01.1080p.WEB-DL.H264-GRP(SomeTag)', False): 'Show.Name.S01E01.1080p.WEB-DL.H264-GRP',
         }
         for test_name, test_result in test_names.items():
             self.assertEqual(test_result, helpers.remove_non_release_groups(test_name[0], test_name[1]))
+        self.assertEqual(Quality.UHD4KWEB, Quality.name_quality(helpers.remove_non_release_groups(
+            'Bad.Monkey.(2024).S01E07.(2160p.ATVP.WEB-DL.H265.SDR.DDP.Atmos.5.1.English.-.HONE)')))
 
     def test_should_delete_episode(self):
         test_cases = [
@@ -206,6 +213,14 @@ class TouchFileTests(unittest.TestCase):
             self.assertFalse(helpers.touch_file(self.file, 1163122200))
         self.assertIn(self.file, cur_log.output[0])
         self.assertIn('Permission denied', cur_log.output[0])
+
+    def test_read_only_file_warns_once(self):
+        os.chmod(self.file, stat.S_IREAD)
+        with self.assertLogs('sg.helper', 'DEBUG') as cur_log:
+            helpers.touch_file(self.file, 1163122200)
+            helpers.touch_file(self.file, 1163122200)
+        self.assertEqual(['WARNING', 'DEBUG'],
+                         [_l.split(':')[0] for _l in cur_log.output if 'Unable to set the modify date' in _l])
 
     def test_writable_file(self):
         self.assertTrue(helpers.touch_file(self.file, 1163122200))

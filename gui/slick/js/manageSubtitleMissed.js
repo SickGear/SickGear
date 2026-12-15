@@ -1,3 +1,5 @@
+var sgRoot = $.SickGear.Root;
+
 $(document).ready(function() {
 
     function make_row(tvid_prodid, season, episode, name, subtitles, checked) {
@@ -15,7 +17,7 @@ $(document).ready(function() {
         	subtitles = subtitles.split(',')
         	for (i in subtitles)
         	{
-        		row += '   <img src="' + sbRoot + '/images/flags/'+subtitles[i]+'.png" width="16" height="11" alt="'+subtitles[i]+'">&nbsp;';
+        		row += '   <img src="' + sgRoot + '/images/flags/'+subtitles[i]+'.png" width="16" height="11" alt="'+subtitles[i]+'">&nbsp;';
         	}
         row += '  </td>';
         row += ' </tr>'
@@ -33,7 +35,7 @@ $(document).ready(function() {
             checked = $('[id="allCheck-' + tvid_prodid + '"]').prop('checked'),
             last_row = $('tr[id="' + tvid_prodid + '"]');
 
-        $.getJSON(sbRoot+'/manage/show-subtitle-missed',
+        $.getJSON(sgRoot+'/manage/show-subtitle-missed',
                   {
                    tvid_prodid: tvid_prodid,
                    which_subs: $('#selectSubLang').val()

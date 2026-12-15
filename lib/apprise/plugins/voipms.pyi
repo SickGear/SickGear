@@ -1,4 +1,5 @@
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..utils.parse import is_email as is_email, is_phone_no as is_phone_no, parse_phone_no as parse_phone_no
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
@@ -19,6 +20,7 @@ class NotifyVoipms(NotifyBase):
     email: Incomplete
     source: Incomplete
     targets: Incomplete
+    invalid_targets: Incomplete
     def __init__(self, email, source=None, targets=None, **kwargs) -> None:
         """Initialize VoIPms Object."""
     def send(self, body, title: str = '', notify_type=..., **kwargs):

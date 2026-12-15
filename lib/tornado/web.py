@@ -2378,6 +2378,10 @@ class Application(ReversibleRouter):
             self.transforms = transforms
         self.default_host = default_host
         self.settings = settings
+        if isinstance(settings.get("trusted_origins"), (str, bytes)):
+            # A string would be searched as a substring, so that
+            # "https://example.com" would also trust "https://example.co".
+            raise TypeError("trusted_origins must be a list of origins, not a string")
         self.ui_modules = {
             "linkify": _linkify,
             "xsrf_form_html": _xsrf_form_html,
@@ -3235,6 +3239,15 @@ class StaticFileHandler(RequestHandler):
 
         .. versionadded:: 3.1
         """
+        if "\x00" in self.path or "\x00" in absolute_path:
+            # A null byte (%00 in the URL) can never be part of a file
+            # name. os.path.realpath and os.stat raise ValueError rather
+            # than OSError for it, which would otherwise surface as a 500
+            # (with a logged traceback) instead of a 404. The request's
+            # path is checked as well as absolute_path because on Python
+            # 3.11.0 through 3.11.4, os.path.abspath silently truncates at
+            # the first null byte, so absolute_path names a different file.
+            raise HTTPError(404)
         root = self._check_in_root(root, absolute_path, self.path)
         # Symlinks may point anywhere inside allowed_symlink_directory, which
         # defaults to the directory being served. Resolve that default here,

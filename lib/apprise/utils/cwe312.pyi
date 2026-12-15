@@ -1,4 +1,7 @@
 from .parse import is_hostname as is_hostname, parse_url as parse_url
+from _typeshed import Incomplete
+
+LOGGABLE_SCHEMA_RE: Incomplete
 
 def cwe312_word(word, force: bool = False, advanced: bool = True, threshold: int = 5):
     """This function was written to help mask secure/private information that
@@ -38,3 +41,9 @@ def cwe312_url(url):
     The idea is that the URL can still be interpreted by the person who
     constructed them, but not to an intruder.
     """
+def cwe312_loggable(value, secure: bool = True):
+    '''Return a log-safe string, masking URL secrets when ``secure`` is true.
+
+    Plain file paths stay readable, while empty values become ``"(none)"``.
+    Example: ``cwe312_loggable(path, asset.secure_logging)``.
+    '''

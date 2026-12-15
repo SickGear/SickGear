@@ -1,11 +1,16 @@
+from . import sas as sas
 from ...common import NotifyFormat as NotifyFormat, NotifyImageSize as NotifyImageSize, NotifyType as NotifyType, PersistentStoreMode as PersistentStoreMode
-from ...conversion import html_to_text as html_to_text
-from ...exception import AppriseException as AppriseException
+from ...conversion import html_to_text as html_to_text, markdown_to_html as markdown_to_html
+from ...exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured, ApprisePluginException as ApprisePluginException
 from ...url import PrivacyMode as PrivacyMode
+from ...utils.http import is_secure_http_url as is_secure_http_url, read_bounded_response as read_bounded_response
 from ...utils.parse import is_hostname as is_hostname, parse_bool as parse_bool, parse_list as parse_list, validate_regex as validate_regex
 from ..base import NotifyBase as NotifyBase
 from .e2ee import MATRIX_E2EE_SUPPORT as MATRIX_E2EE_SUPPORT, MatrixMegOlmSession as MatrixMegOlmSession, MatrixOlmAccount as MatrixOlmAccount, encrypt_attachment as encrypt_attachment, verify_device_keys as verify_device_keys, verify_signed_otk as verify_signed_otk
+from .sizing import MATRIX_EVENT_BYTE_LIMIT as MATRIX_EVENT_BYTE_LIMIT, MATRIX_EVENT_SAFETY_MARGIN as MATRIX_EVENT_SAFETY_MARGIN
 from _typeshed import Incomplete
+from collections.abc import Generator
+from typing import Any
 
 MATRIX_V1_WEBHOOK_PATH: str
 MATRIX_V2_API_PATH: str
@@ -13,7 +18,7 @@ MATRIX_V3_API_PATH: str
 MATRIX_V3_MEDIA_PATH: str
 MATRIX_V2_MEDIA_PATH: str
 
-class MatrixDiscoveryException(AppriseException):
+class MatrixDiscoveryException(ApprisePluginException):
     """Apprise Matrix Exception Class."""
 
 MATRIX_HTTP_ERROR_MAP: Incomplete
@@ -43,9 +48,6 @@ class MatrixWebhookMode:
     HOOKSHOT: str
 
 MATRIX_WEBHOOK_MODES: Incomplete
-MATRIX_EVENT_BYTE_LIMIT: int
-MATRIX_EVENT_SAFETY_MARGIN: int
-MATRIX_CONTENT_BYTE_LIMIT: Incomplete
 
 class NotifyMatrix(NotifyBase):
     """A wrapper for Matrix Notifications."""
@@ -55,30 +57,32 @@ class NotifyMatrix(NotifyBase):
     secure_protocol: str
     attachment_support: bool
     setup_url: str
+    notify_format: Incomplete
     image_size: Incomplete
+    title_maxlen: int
+    overflow_amalgamate_title: bool
     body_maxlen_default: int
-    body_maxlen_formatted: int
     body_maxlen_e2ee: int
-    body_maxlen_e2ee_formatted: int
-    body_maxlen_webhook: int
     request_rate_per_sec: float
     default_retries: int
     default_wait_ms: int
     storage_mode: Incomplete
     default_cache_expiry_sec: Incomplete
-    default_e2ee_otk_count: int
-    default_e2ee_otk_replenish_threshold: int
+    default_autoverify_timeout_sec: int
+    default_autoverify_retry_cooldown_sec: Incomplete
+    default_autoverify_refresh_interval_sec: Incomplete
     discovery_base_key: str
     discovery_identity_key: str
     discovery_cache_length_sec: int
+    max_response_bytes: Incomplete
     templates: Incomplete
     template_tokens: Incomplete
     template_args: Incomplete
+    access_token: Incomplete
     rooms: Incomplete
     users: Incomplete
     home_server: Incomplete
     user_id: Incomplete
-    access_token: Incomplete
     device_id: Incomplete
     transaction_id: int
     _e2ee_account: Incomplete
@@ -86,33 +90,49 @@ class NotifyMatrix(NotifyBase):
     discovery: Incomplete
     hsreq: Incomplete
     webhook_path: Incomplete
+    autoverify: Incomplete
     e2ee: Incomplete
+    _autoverify_lock: Incomplete
     mode: Incomplete
     version: Incomplete
     msgtype: Incomplete
-    def __init__(self, targets=None, mode=None, msgtype=None, version=None, include_image=None, discovery=None, hsreq=None, webhook_path=None, e2ee=None, **kwargs) -> None:
+    def __init__(self, targets=None, mode=None, msgtype=None, version=None, include_image=None, discovery=None, hsreq=None, webhook_path=None, e2ee=None, autoverify=None, **kwargs) -> None:
         """Initialize Matrix Object."""
+    def _build_send_calls(self, body=None, title=None, body_format=None, **kwargs) -> Generator[Incomplete, Incomplete]:
+        """Choose a content-aware limit before normal framework splitting.
+
+        A normalized preview sizes direct events without changing the values
+        passed to the framework. This preserves its trimming behavior and
+        warnings while accounting for JSON, rich text, titles, and E2EE.
+        """
     def send(self, body, title: str = '', notify_type=..., body_format=None, **kwargs):
         """Perform Matrix Notification."""
-    def _matrix_plain_fallback(self, body, body_format=None):
-        """Build the fallback shown by clients without rich-text support."""
-    @staticmethod
-    def _matrix_enforce_byte_budget(payload, byte_budget, keys):
-        """Shrink selected fields until the JSON payload fits its byte
-        budget."""
-    def _send_webhook_notification(self, body, title: str = '', notify_type=..., body_format=None, **kwargs):
+    def dialect_convert(self, body: str, body_format: NotifyFormat | None = None, *args: Any, **kwargs: Any) -> str:
+        """Render CommonMark as HTML for Matrix's rich-text fields.
+
+        Slack webhooks keep CommonMark and receive HTML as plain text.
+        """
+    def _matrix_html_body(self, body: str, body_format: NotifyFormat | None, body_passthrough: bool | None) -> str:
+        """Return the HTML sent in Matrix's formatted body."""
+    def _matrix_plain_fallback(self, body, body_format, body_passthrough):
+        """Build Matrix's plain-text fallback.
+
+        Strip confirmed HTML or Markdown. Preserve plain and passthrough
+        content because its source format is unknown.
+        """
+    def _send_webhook_notification(self, body, title: str = '', notify_type=..., **kwargs):
         """Perform Matrix Notification as a webhook."""
     _re_slack_formatting_map: Incomplete
     _re_slack_formatting_rules: Incomplete
-    def _slack_webhook_payload(self, body, title: str = '', notify_type=..., **kwargs):
+    def _slack_webhook_payload(self, body, title: str = '', notify_type=..., body_format=None, **kwargs):
         """Format the payload for a Slack based message."""
-    def _matrix_webhook_payload(self, body, title: str = '', notify_type=..., **kwargs):
+    def _matrix_webhook_payload(self, body, title: str = '', notify_type=..., body_format=None, body_passthrough=None, **kwargs):
         """Format the payload for a Matrix based message."""
     def _t2bot_webhook_payload(self, body, title: str = '', notify_type=..., **kwargs):
         """Format the payload for a T2Bot Matrix based messages."""
-    def _hookshot_webhook_payload(self, body, title: str = '', notify_type=..., **kwargs):
+    def _hookshot_webhook_payload(self, body, title: str = '', notify_type=..., body_format=None, body_passthrough=None, **kwargs):
         """Format the payload for a matrix-hookshot webhook."""
-    def _send_server_notification(self, body, title: str = '', notify_type=..., attach=None, body_format=None, **kwargs):
+    def _send_server_notification(self, body, title: str = '', notify_type=..., attach=None, body_format=None, body_passthrough=None, **kwargs):
         """Perform Direct Matrix Server Notification (no webhook)"""
     def _send_attachments(self, attach):
         """Posts all of the provided attachments."""
@@ -126,11 +146,8 @@ class NotifyMatrix(NotifyBase):
     def _whoami(self):
         """Resolve user_id, device_id, and home_server via GET /account/whoami.
 
-        Called when a raw access token is supplied (no login flow), so
-        the server never returned these identifiers directly.  Results
-        are cached in the persistent store for future calls.
-
-        Returns True on success, False otherwise.
+        Raw access tokens skip login, so this fetches the missing identity
+        values and caches them. Returns ``True`` on success.
         """
     def _logout(self):
         """Relinquishes token from remote server."""
@@ -155,65 +172,61 @@ class NotifyMatrix(NotifyBase):
         Returns:
             returns the room id if it can, otherwise it returns None
         """
-    def _fetch(self, path, payload=None, params=None, attachment=None, method: str = 'POST', url_override=None, ok_status=None):
-        '''Wrapper to request.post() to manage it\'s response better and
-        make the send() function cleaner and easier to maintain.
+    def _loggable_content(self, content, credentials: bool = False):
+        """Return enough of a reply for a useful debug log entry.
 
-        This function always returns a 3-tuple:
-            (success, response, status_code)
+        A reply to a request that carried our password is held back while
+        secure logging is on.
+        """
+    def _fetch(self, path, payload=None, params=None, attachment=None, method: str = 'POST', url_override=None, ok_status=None, timeout=None, max_retry_wait=None, max_response_bytes=None, credentials: bool = False, auth: bool = True):
+        """Send a Matrix HTTP request and normalize its result.
 
-        The response is a dict when JSON is parseable, otherwise an empty
-        dict. The status_code defaults to 500 on local failures.
+        Returns ``(success, response, status_code)``. Invalid JSON uses an
+        empty response. Optional arguments accept expected status codes and
+        limit request time, retry delays, or response size.
 
-        *ok_status* is an optional collection of additional HTTP status codes
-        to treat as success (no warning logged).  Use it for calls where a
-        non-200 response is expected and meaningful, e.g. 404 on a state-event
-        probe that returns "not found" = "feature not enabled".
-        '''
+        Set ``credentials`` when the payload contains a password. This hides
+        the payload from logs and prevents redirects to another server.
+
+        Set ``auth`` to False for probes that must not carry our access token.
+        """
     def _e2ee_room_encrypted(self, room_id):
         """Return ``True`` if *room_id* has E2EE enabled on the server.
 
         The result is cached in the persistent store so subsequent sends
         to the same room do not issue additional network requests.
         """
+    def _e2ee_binding_key(self):
+        """Return the identity shared by this device and E2EE account.
+
+        Keys uploaded status must match the current Matrix device identity
+        and the account keys we are about to use. This lets us recover from
+        cached state where the homeserver assigned a different device_id or
+        where the local E2EE account changed.  A changed user, device, or
+        account key must not reuse cached trust.
+        """
+    def _e2ee_auto_verify(self):
+        """Automatically complete one same-user SAS verification.
+
+        This delegates the opt-in bootstrap to the Matrix SAS helper.
+        """
+    def _e2ee_refresh_verified_state(self):
+        """Extend SAS verification trust after a successful send.
+
+        The Matrix SAS helper refreshes only identity-related state.
+        """
     def _e2ee_setup(self):
         """Ensure the E2EE device account exists and keys are uploaded.
 
-        Creates a new :class:`MatrixOlmAccount` if one does not yet
-        exist in the persistent store, then calls
-        :meth:`_e2ee_upload_keys` if the server has not yet received
-        our device keys for the current access token.
-
-        Returns ``True`` on success, ``False`` on failure.
+        Restores or creates the local account, then uploads device keys when
+        the current server identity has not received them. Returns a boolean.
         """
     def _e2ee_upload_keys(self):
-        """POST device keys to ``/_matrix/client/v3/keys/upload``."""
-    def _e2ee_replenish_otks(self, claimed_count: int = 0, skipped_no_otk: int = 0):
-        """Top up the server-side OTK pool after a ``/keys/claim`` event.
+        """POST device keys to ``/_matrix/client/v3/keys/upload``.
 
-        Parameters:
-          claimed_count   -- number of OTKs successfully consumed by the
-                             preceding ``/keys/claim`` (= ``built_count``
-                             from :meth:`_e2ee_share_room_key`)
-          skipped_no_otk  -- devices that were skipped because the server
-                             returned no OTK for them (pool already dry)
-
-        A replenishment upload is issued when any of the following is true:
-
-        - ``skipped_no_otk > 0``: the pool was already depleted during
-          the current claim -- top up immediately so the next key share
-          can reach those devices.
-        - estimated remaining OTKs after claim <
-          ``default_e2ee_otk_replenish_threshold``: pool is running low.
-        - server count was never recorded (unknown state): replenish as a
-          precaution.
-
-        Only ``one_time_keys`` is uploaded so the server does not treat
-        this as a device re-registration.
-
-        Returns ``True`` on success (or when no top-up was needed),
-        ``False`` on network failure (non-fatal -- the preceding send
-        already succeeded).
+        No one-time keys are published.  Apprise only sends, and a key
+        share consumes the recipient's one-time keys, never ours, so any
+        we upload would sit unused on the server.
         """
     def _e2ee_get_megolm(self, room_id):
         """Return the current outbound MegOLM session for *room_id*.
@@ -246,7 +259,7 @@ class NotifyMatrix(NotifyBase):
         Returns ``True`` on success (partial device failures are
         tolerated), ``False`` only when a critical step fails.
         """
-    def _e2ee_send_to_room(self, room_id, body, title, notify_type, body_format=None):
+    def _e2ee_send_to_room(self, room_id, body, title, notify_type, body_format=None, body_passthrough=None):
         """Encrypt and send one message to *room_id* via MegOLM.
 
         Shares the MegOLM session key with room members when the
@@ -283,7 +296,12 @@ class NotifyMatrix(NotifyBase):
         """Ensure we relinquish our token."""
     @property
     def body_maxlen(self):
-        """Return a conservative limit for the configured Matrix format."""
+        """Return the body character limit for the current message.
+
+        Direct sends use the content-aware value while chunks are prepared.
+        Reads outside preparation use the normal encrypted fallback, while
+        webhook modes always retain their standard flat limit.
+        """
     @property
     def url_identifier(self):
         """Returns all of the identifiers that make this URL unique from

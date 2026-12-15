@@ -20,10 +20,12 @@
 __lazy_modules__ = ['subliminal', 'rarfile.rarfile']
 
 import base64
+import collections
 import copy
 import glob
 import gzip
 import hashlib
+import html
 import io
 import os
 import random
@@ -37,6 +39,7 @@ import zipfile
 from datetime import date as dt_date, datetime, time as dt_time, timedelta, timezone
 from functools import cmp_to_key
 from mimetypes import MimeTypes
+from types import SimpleNamespace
 from urllib.parse import urljoin, quote as url_quote
 try:
     from multiprocessing import cpu_count
@@ -51,7 +54,7 @@ import rarfile.rarfile as rarfile
 # noinspection PyPackageRequirements
 from Cheetah.Template import Template
 from unidecode import unidecode
-from tornado import gen, iostream
+from tornado import gen, iostream, locks
 from tornado.escape import utf8
 from tornado.web import RequestHandler, StaticFileHandler, authenticated
 from tornado.concurrent import run_on_executor
@@ -76,8 +79,9 @@ from exceptions_helper import ex, MultipleShowObjectsException
 from json_helper import json_dumps, json_loads, json_dump, json_load, JSONEncoder
 from sg_helpers import copy_file, remove_file, scantree, is_virtualenv, strip_html_tags
 from sg_futures import SgThreadPoolExecutor
-from . import classes, clients, config, db, helpers, history, image_cache, logger, name_cache, naming, \
-    network_timezones, notifiers, nzbget, processTV, sab, scene_exceptions, search_queue, subtitles, ui
+from . import classes, clients, config, db, failed_history, helpers, history, image_cache, log_index, logger, \
+    name_cache, naming, network_timezones, notifiers, nzbget, processTV, sab, scene_exceptions, search_queue, \
+    subtitles, ui
 from .anime import AniGroupList, pull_anidb_groups, short_group_names
 from .browser import folders_at_path
 from .common import ARCHIVED, DOWNLOADED, FAILED, IGNORED, SKIPPED, SNATCHED, SNATCHED_ANY, UNAIRED, UNKNOWN, WANTED, \
@@ -95,7 +99,7 @@ from .scene_numbering import get_scene_absolute_numbering_for_show, get_scene_nu
 from .scheduler import Scheduler
 from .search_backlog import FORCED_BACKLOG
 from .sgdatetime import SGDatetime, Stopwatch
-from .show_name_helpers import abbr_showname
+from .show_name_helpers import abbr_showname, wordlist_block_reason
 from .show_updater import clean_ignore_require_words
 from .tv import TVidProdid, Person as TVPerson, Character as TVCharacter, TVSWITCH_NORMAL, tvswitch_names, \
     TVSWITCH_EP_DELETED, tvswitch_ep_names, usable_id
@@ -159,6 +163,29 @@ def get_class_methods(class_to_check, required_baseclass):
     return m_l
 
 
+_gui_stamp = ''
+
+
+def gui_stamp():
+    # type: () -> AnyStr
+    """
+    the time of the newest file of the pages, scripts and styles, read once a run; a page that stays through a restart
+    loads again when the stamp after it differs, as its scripts are then not the ones on disk
+    """
+    global _gui_stamp
+    if not _gui_stamp:
+        newest = 0
+        for cur_dir in ('css', 'interfaces', 'js'):
+            for cur_root, _, cur_files in os.walk(os.path.join(sickgear.PROG_DIR, 'gui', sickgear.GUI_NAME, cur_dir)):
+                for cur_file in cur_files:
+                    try:
+                        newest = max(newest, os.stat(os.path.join(cur_root, cur_file)).st_mtime_ns)
+                    except OSError:
+                        pass
+        _gui_stamp = '%x' % newest
+    return _gui_stamp
+
+
 def release_template(template):
     """ break the reference cycles of a template and of the templates that it includes, e.g. inc_top.tmpl,
     which share its search list and its filter """
@@ -190,16 +217,13 @@ class PageTemplate(Template):
         self.sg_handle_reverse_proxy = sickgear.HANDLE_REVERSE_PROXY
         self.sg_theme_name = sickgear.THEME_NAME
         self.sg_pid = str(sickgear.PID)
-        # then switch off the `sb` variants later (should reduce the number of issues for users)
-        # when vars inside templates are migrated to sg_
-        self.sbHost = self.sg_host
-        self.sbHttpPort = self.sg_http_port
-        self.sbHttpsPort = self.sg_https_port
-        self.sbRoot = self.sg_root
-        self.sbHttpsEnabled = self.sg_https_enabled
-        self.sbHandleReverseProxy = self.sg_handle_reverse_proxy
-        self.sbThemeName = self.sg_theme_name
-        self.sbPID = self.sg_pid
+        # seconds since the request came in, read by the page foot to show how long the page took to make
+        self.sg_request_time = web_handler.request.request_time
+        # the settings a page script reads, as json in a <script type="application/json"> that runs nothing; each <
+        # is written as its json escape, so no text in the values can end the element
+        self.sg_json = lambda obj: json_dumps(obj).replace('<', '\\u003c')
+        # the stamp is read by the first page, so it is of the files the pages of this run were made from
+        gui_stamp()
 
         self.log_num_errors = len(classes.ErrorViewer.errors)
         if None is not sickgear.showList:
@@ -256,9 +280,11 @@ class BaseStaticFileHandler(StaticFileHandler):
                 body = '\nRequest body: %s' % decode_str(self.request.body)
         except (BaseException, Exception):
             pass
-        logger.warning(f'Sent {status_code} error response to a `{self.request.method}`'
-                       f' request for `{self.request.path}` with headers:\n'
-                       f'{self.request.headers}{body}')
+        # a browser with its developer tools open asks for the source map a library file names, none is shipped
+        (logger.debug if 404 == status_code and self.request.path.endswith('.map') else logger.warning)(
+            f'Sent {status_code} error response to a `{self.request.method}`'
+            f' request for `{self.request.path}` with headers:\n'
+            f'{self.request.headers}{body}')
         # suppress traceback by removing 'exc_info' kwarg
         if 'exc_info' in kwargs:
             logger.debug(f'Gracefully handled exception text:\n{traceback.format_exception(*kwargs["exc_info"])}')
@@ -314,6 +340,7 @@ class BaseStaticFileHandler(StaticFileHandler):
         self.set_header('Expires', '0')
         if sickgear.SEND_SECURITY_HEADERS:
             self.set_header('X-Frame-Options', 'SAMEORIGIN')
+            self.set_header('Cross-Origin-Resource-Policy', 'same-origin')
 
 
 class RouteHandler(RequestHandler):
@@ -450,6 +477,22 @@ class RouteHandler(RequestHandler):
         return t.respond()
 
 
+# the browser blocks a script that is not a file of SickGear, and reports what it stops to csp-report
+CSP_HEADER = 'Content-Security-Policy'
+
+
+def csp_policy(connect=''):
+    # type: (AnyStr) -> AnyStr
+    """
+    :param connect: another address a page may ask, e.g. the address the restart page follows SickGear to
+    :return: the Content-Security-Policy of the pages
+    """
+    return '; '.join([
+        "default-src 'self'", "script-src 'self' 'report-sample'", "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data:", "object-src 'none'", "base-uri 'self'", "frame-ancestors 'self'", "form-action 'self'",
+        f"connect-src 'self'{connect and ' ' + connect}", f'report-uri {sickgear.WEB_ROOT}/csp-report'])
+
+
 class BaseHandler(RouteHandler):
 
     def set_default_headers(self):
@@ -457,6 +500,8 @@ class BaseHandler(RouteHandler):
         self.set_header('X-Robots-Tag', 'noindex, nofollow, noarchive, nocache, noodp, noydir, noimageindex, nosnippet')
         if sickgear.SEND_SECURITY_HEADERS:
             self.set_header('X-Frame-Options', 'SAMEORIGIN')
+            self.set_header('Cross-Origin-Resource-Policy', 'same-origin')
+            self.set_header(CSP_HEADER, csp_policy())
 
     def redirect(self, url, permanent=False, status=None):
         if not url.startswith(sickgear.WEB_ROOT):
@@ -948,6 +993,60 @@ class RepoHandler(BaseStaticFileHandler):
         return zip_data
 
 
+class CspReportHandler(BaseHandler):
+    """
+    the reports a browser sends for the Content-Security-Policy header; each place the policy stops
+    is logged once, by page, rule, blocked source, and script file and line
+    """
+    seen = set()
+    seen_day = None
+    max_seen = 500
+
+    def check_xsrf_cookie(self):
+        # a browser sends a report with no form token
+        pass
+
+    @staticmethod
+    def _text(value, size):
+        # a field of a report on one line and cut, as it goes into the log
+        return re.sub(r'\s+', ' ', str(value or ''))[:size]
+
+    @authenticated
+    def post(self, *args, **kwargs):
+        self.set_status(204)
+        # a browser sends a report as application/csp-report, a type a form of another site cannot post as it is
+        if self.request.headers.get('Content-Type', '').split(';')[0].strip() not in (
+                'application/csp-report', 'application/reports+json') or 16384 < len(self.request.body or b''):
+            return
+        cls = CspReportHandler
+        # the places are cleared each day, so reports never stop for good once the list is full
+        if dt_date.today() != cls.seen_day:
+            cls.seen_day, cls.seen = dt_date.today(), set()
+        if cls.max_seen <= len(cls.seen):
+            return
+        try:
+            report = json_loads(self.request.body)
+            report = isinstance(report, dict) and report.get('csp-report')
+            if not isinstance(report, dict):
+                return
+            page = self._text(urlparse(str(report.get('document-uri') or '')).path, 120)
+            rule = self._text(report.get('effective-directive') or report.get('violated-directive'), 40)
+            blocked = str(report.get('blocked-uri') or '')
+            blocked = self._text(blocked if blocked in ('inline', 'eval', 'self', '') else urlparse(blocked).path
+                                 or blocked, 120)
+            source = self._text(urlparse(str(report.get('source-file') or '')).path, 120)
+            line = helpers.try_int(report.get('line-number'), 0)
+            sample = self._text(report.get('script-sample'), 60)
+        except (BaseException, Exception):
+            return
+        key = (page, rule, blocked, source, line)
+        if key in cls.seen:
+            return
+        cls.seen.add(key)
+        logger.debug(f'Content-Security-Policy stopped {rule} {blocked} on {page},'
+                     f' at {source or "the page"}:{line}{sample and " [%s]" % sample or ""}')
+
+
 class NoXSRFHandler(RouteHandler):
 
     def __init__(self, *arg, **kwargs):
@@ -1016,24 +1115,22 @@ class IsAliveHandler(BaseHandler):
     @gen.coroutine
     def get(self, *args, **kwargs):
         kwargs = self.request.arguments
-        if 'callback' in kwargs and '_' in kwargs:
-            callback, _ = kwargs['callback'][0], kwargs['_']
-        else:
-            self.write('Error: Unsupported Request. Send jsonp request with callback variable in the query string.')
-            return
+        # a callback gets jsonp, as before; the pages ask plain json, as a policy of script files stops the eval that
+        # jquery runs a same site jsonp answer by, and a page of another address loads jsonp as a script
+        callback = 'callback' in kwargs and '_' in kwargs and kwargs['callback'][0]
 
         self.set_header('Cache-Control', 'max-age=0,no-cache,no-store')
-        self.set_header('Content-Type', 'text/javascript')
+        self.set_header('Content-Type', ('application/json', 'text/javascript')[bool(callback)])
         self.set_header('Access-Control-Allow-Origin', '*')
         self.set_header('Access-Control-Allow-Headers', 'x-requested-with')
 
         if sickgear.started:
-            results = decode_str(callback) + '(' + json_dumps(
-                {'msg': str(sickgear.PID)}) + ');'
+            # gui is the stamp of the scripts on disk, a page with another stamp loads again to get them
+            results = json_dumps({'msg': str(sickgear.PID), 'gui': gui_stamp()})
         else:
-            results = decode_str(callback) + '(' + json_dumps({'msg': 'nope'}) + ');'
+            results = json_dumps({'msg': 'nope'})
 
-        self.write(results)
+        self.write(callback and decode_str(callback) + '(' + results + ');' or results)
 
 
 class WrongHostWebHandler(BaseHandler):
@@ -1044,6 +1141,163 @@ class WrongHostWebHandler(BaseHandler):
     @gen.coroutine
     def prepare(self):
         self.send_error(404)
+
+
+class LogStreamHandler(BaseHandler):
+    """
+    push the log entries that are written after the offset of a view-log page to it, as server-sent events, for as long
+    as the page is open; each event has the html of the new entries and the offset as its id, so a reconnect by the
+    browser goes on from there
+    """
+    max_streams = 5  # the log pages that get new entries at once
+    open_streams = 0
+    # the thread and message of a start line of SickGear in a log entry
+    rxc_start = re.compile(r'\S+\s+Starting Sick\S* on ')
+
+    def on_connection_close(self):
+        # a page that is closed frees its place at the next check, not only at the next write
+        self.page_gone = True
+
+    # noinspection PyUnusedLocal
+    @authenticated
+    @gen.coroutine
+    def get(self, *args, **kwargs):
+        if LogStreamHandler.max_streams <= LogStreamHandler.open_streams:
+            # this status stops the browser from trying again
+            self.set_status(503)
+            self.finish()
+            return
+        LogStreamHandler.open_streams += 1
+        try:
+            min_level = helpers.try_int(self.get_argument('min_level', None), logger.MESSAGE)
+            offset = helpers.try_int(self.request.headers.get('Last-Event-ID') or self.get_argument('offset', None), 0)
+            self.set_header('Content-Type', 'text/event-stream; charset=utf-8')
+            self.set_header('Cache-Control', 'no-cache')
+            self.set_header('X-Accel-Buffering', 'no')
+            # the headers go at once with a ready event, so the page sees the stream ready before the first new line; after a
+            # break, as a restart, the browser tries again a second later
+            self.write('retry: 1000\nevent: ready\ndata: 1\n\n')
+            try:
+                yield self.flush()
+            except iostream.StreamClosedError:
+                return
+            last, quiet = None, 0
+            while not getattr(self, 'page_gone', False):
+                entries, new_offset = EventLogs.read_log_after(offset, min_level)
+                event = ''
+                at_start = next((n for n, e in enumerate(entries) if self.rxc_start.match(e[1])), None)
+                if None is not at_start:
+                    # a start of SickGear, the lines of the shutdown before it were sent with no marks, they go again
+                    # with the lines after them, as the page would draw them, with the divider and the band
+                    entries = EventLogs.read_log_before(entries[at_start][5], min_level, 200)[0] + entries[at_start:]
+                    last = entries[-1]
+                    data = {'html': EventLogs.blocks_html(entries), 'from': entries[0][5]}
+                    event = 'id: %s\ndata: %s\n\n' % (new_offset, json_dumps(data))
+                elif entries:
+                    first = entries[0]
+                    data = {'html': ''}
+                    # a message that repeats the last one sent adds to its count
+                    if last and last[1] == first[1] and not last[3] and not last[4] \
+                            and not first[3] and not first[4]:
+                        last[0], last[2] = first[0], last[2] + first[2]
+                        data['last'] = EventLogs.block_of(last)
+                        entries = entries[1:]
+                    if entries:
+                        last = entries[-1]
+                        data['html'] = ''.join([EventLogs.block_of(e) for e in entries])
+                    event = 'id: %s\ndata: %s\n\n' % (new_offset, json_dumps(data))
+                elif new_offset != offset:
+                    # lines under the level of the page, the offset goes on
+                    event = 'id: %s\n\n' % new_offset
+                elif 15 <= quiet:
+                    # a comment line keeps the connection open, and finds a page that is gone
+                    event = ': keep-alive\n\n'
+                offset = new_offset
+                if event:
+                    quiet = 0
+                    self.write(event)
+                    try:
+                        yield self.flush()
+                    except iostream.StreamClosedError:
+                        return
+                yield gen.sleep(1)
+                quiet += 1
+        finally:
+            LogStreamHandler.open_streams -= 1
+
+
+class LogStreamLoadingHandler(BaseHandler):
+    """
+    while SickGear starts or updates, the view-log stream of new lines is not served; an empty stream asks the browser to
+    try again in a second, where the loading page would stop it trying
+    """
+    # noinspection PyUnusedLocal
+    @authenticated
+    @gen.coroutine
+    def get(self, *args, **kwargs):
+        self.set_header('Content-Type', 'text/event-stream; charset=utf-8')
+        self.set_header('Cache-Control', 'no-cache')
+        self.write('retry: 1000\n\n')
+
+
+class NotifyStreamHandler(BaseHandler):
+    """
+    push the notifications of the ui to a page as server-sent events as they are added, in place of a poll; an open
+    stream waits on the IOLoop, not in a thread
+    """
+    max_streams = 20  # the pages over this poll
+    keep_alive = 25  # seconds, under the 60 s read timeout of a common proxy
+    open_streams = 0
+
+    def on_connection_close(self):
+        self.page_gone = True
+        if hasattr(self, 'woken'):
+            self.woken.set()
+
+    # noinspection PyUnusedLocal
+    @authenticated
+    @gen.coroutine
+    def get(self, *args, **kwargs):
+        if NotifyStreamHandler.max_streams <= NotifyStreamHandler.open_streams:
+            # this status stops the browser from trying again, the page polls
+            self.set_status(503)
+            self.finish()
+            return
+        NotifyStreamHandler.open_streams += 1
+        self.woken = locks.Event()
+        io_loop = IOLoop.current()
+
+        def waiter():
+            # notifications are added in worker threads, a tornado Event is set only on the IOLoop thread
+            io_loop.add_callback(self.woken.set)
+
+        ui.notifications.waiters.add(waiter)
+        try:
+            self.set_header('Content-Type', 'text/event-stream; charset=utf-8')
+            self.set_header('Cache-Control', 'no-cache')
+            self.set_header('X-Accel-Buffering', 'no')
+            # the page polls if the ready event does not arrive, as behind a proxy that buffers
+            event = 'retry: 1000\nevent: ready\ndata: 1\n\n'
+            while not getattr(self, 'page_gone', False):
+                self.woken.clear()
+                messages = UI.get_messages(self)
+                if '{}' != messages:
+                    event += f'data: {messages}\n\n'
+                if event:
+                    self.write(event)
+                    try:
+                        yield self.flush()
+                    except iostream.StreamClosedError:
+                        return
+                try:
+                    yield self.woken.wait(timeout=timedelta(seconds=self.keep_alive))
+                    event = ''
+                except gen.TimeoutError:
+                    # a comment line keeps the connection open through a proxy, and finds a page that is gone
+                    event = ': keep-alive\n\n'
+        finally:
+            ui.notifications.waiters.discard(waiter)
+            NotifyStreamHandler.open_streams -= 1
 
 
 class LoadingWebHandler(BaseHandler):
@@ -1516,13 +1770,14 @@ class MainHandler(WebHandler):
     def get_footer_time(change_layout=True, json_dump=True):
 
         now = datetime.now()
+        # looked up at call time, so a scheduler that is missing raises inside the try below
         events = [
-            ('recent', sickgear.search_recent_scheduler.time_left),
-            ('backlog', sickgear.search_backlog_scheduler.next_backlog_timeleft),
+            ('recent', lambda: sickgear.search_recent_scheduler.time_left()),
+            ('backlog', lambda: sickgear.search_backlog_scheduler.next_backlog_timeleft()),
         ]
 
         if sickgear.DOWNLOAD_PROPERS:
-            events += [('propers', sickgear.properFinder.next_proper_timeleft)]
+            events += [('propers', lambda: sickgear.properFinder.next_proper_timeleft())]
 
         if change_layout not in (False, 0, '0', '', None):
             sickgear.FOOTER_TIME_LAYOUT += 1
@@ -1536,15 +1791,47 @@ class MainHandler(WebHandler):
                 t = v()
             except AttributeError:
                 t = None
-            if 0 == sickgear.FOOTER_TIME_LAYOUT:
-                next_event += [{k + '_time': t and SGDatetime.sbftime(now + t, markup=True) or 'soon'}]
+            # 'at' is the next run in epoch seconds, the page counts down to it so its text is never stale
+            at = None if None is t else int(time.time() + t.total_seconds())
+            if None is t:
+                text = 'stopped'
+            elif 0 >= t.total_seconds():
+                text = 'now'
+            elif 0 == sickgear.FOOTER_TIME_LAYOUT:
+                when = now + t
+                text = 'at %s%s' % (('%s ' % SGDatetime.sbstrftime(when, '%a'), '')[when.date() == now.date()],
+                                    SGDatetime.sbftime(when, markup=True))
             else:
-                next_event += [{k + '_timeleft': t and str(t).split('.')[0] or 'soon'}]
+                text = MainHandler.footer_time_left(t.total_seconds())
+            next_event += [{k + ('_timeleft', '_time')[0 == sickgear.FOOTER_TIME_LAYOUT]: text, 'at': at}]
 
         if json_dump not in (False, 0, '0', '', None):
             next_event = json_dumps(next_event)
 
         return next_event
+
+    @staticmethod
+    def footer_time_left(seconds):
+        """ time left in words, as the footer script in inc_bottom.tmpl words it, e.g. 'in 2 h 5 min' """
+        if 0 >= seconds:
+            return 'now'
+        mins = max(1, int(seconds) // 60)  # whole minutes, under a minute left reads 'in 1 min'
+        days, hrs, mins = mins // 1440, mins // 60 % 24, mins % 60
+        return 'in ' + (days and '%d d%s' % (days, hrs and ' %d h' % hrs or '')
+                        or hrs and '%d h%s' % (hrs, mins and ' %d min' % mins or '')
+                        or '%d min' % mins)
+
+    @staticmethod
+    def footer_free_warning(free):
+        """ why a free space value of helpers.df is marked in the footer, '' when it is fine """
+        if 'unavailable' == free:
+            return 'Free space could not be read'
+        # df words a size as sizeof_fmt does, e.g. '9.9GB', so under 10 GB is any smaller unit or a GB value below 10
+        match = re.match(r'([\d.]+)\s*([A-Za-z]+)$', free.strip())
+        if match and (match.group(2) in ('bytes', 'KB', 'MB')
+                      or 'GB' == match.group(2) and 10 > float(match.group(1))):
+            return 'Under 10 GB free'
+        return ''
 
     @staticmethod
     def update_watched_state(payload=None, as_json=True):
@@ -1687,7 +1974,7 @@ r.close()
     @staticmethod
     def toggle_theme(theme):
 
-        if theme in ('dark', 'light'):
+        if theme in ('dark', 'light', 'dark-noglare'):
             sickgear.THEME_NAME = theme
 
     def toggle_paused(self, tvid_prodid):
@@ -1848,7 +2135,17 @@ class Home(MainHandler):
         t.submenu = self.home_menu()
         t.layout = sickgear.HOME_LAYOUT
 
-        # Get all show snatched / downloaded / next air date stats
+        t.show_stat = self.show_stats()
+
+        return t.respond()
+
+    @staticmethod
+    def show_stats():
+        # type: (...) -> Dict[AnyStr, Dict]
+        """
+        :return: snatched, downloaded and total episodes, next and last air date, of each show, keyed by tvid_prodid,
+         the figures of the Downloads column of the show list and of the bulk change page
+        """
         today = dt_date.today().toordinal()
         status_quality = ','.join([str(x) for x in Quality.SNATCHED_ANY])
         status_download = ','.join([str(x) for x in Quality.DOWNLOADED + Quality.ARCHIVED])
@@ -1882,12 +2179,7 @@ class Home(MainHandler):
                    status_quality, status_download, today, UNAIRED, WANTED,
                    today))
 
-        t.show_stat = {}
-
-        for cur_result in sql_result:
-            t.show_stat[TVidProdid({cur_result['tvid']: cur_result['prodid']})()] = cur_result
-
-        return t.respond()
+        return {TVidProdid({_r['tvid']: _r['prodid']})(): _r for _r in sql_result}
 
     def test_sabnzbd(self, host=None, username=None, password=None, apikey=None):
         self.set_header('Cache-Control', 'max-age=0,no-cache,no-store')
@@ -2147,6 +2439,12 @@ class Home(MainHandler):
             send_icon=bool(config.checkbox_to_value(send_icon)), access_token=access_token, chatid=chatid, quiet=quiet)
         return json_dumps(r)
 
+    def test_ntfy(self, topic_url=None, access_token=None, send_image=None):
+        self.set_header('Cache-Control', 'max-age=0,no-cache,no-store')
+
+        return notifiers.NotifierFactory().get('NTFY').test_notify(
+            topic_url=topic_url, access_token=access_token, send_image=bool(config.checkbox_to_value(send_image)))
+
     def test_email(self, host=None, port=None, smtp_from=None, use_tls=None, user=None, pwd=None, to=None):
         self.set_header('Cache-Control', 'max-age=0,no-cache,no-store')
 
@@ -2179,7 +2477,20 @@ class Home(MainHandler):
         if sickgear.update_packages_scheduler.action.check_for_new_version(force=True):
             logger.log('Forced package version check found results')
 
-        self.redirect('/home/')
+        self.redirect(self.page_before('/home/'))
+
+    @private_call
+    def page_before(self, default):
+        # type: (AnyStr) -> AnyStr
+        """
+        the page the browser came from, to go back to after an action of the menu
+        :param default: the page when the browser does not say, or came from elsewhere
+        :return: path and query of the page, of this SickGear only, as the host of the referer is not used
+        """
+        referer = urlparse(self.request.headers.get('Referer') or '')
+        if referer.netloc != self.request.host or not referer.path.startswith(sickgear.WEB_ROOT + '/'):
+            return default
+        return referer.path + ('?' + referer.query if referer.query else '')
 
     def view_changes(self):
 
@@ -2237,10 +2548,13 @@ class Home(MainHandler):
 
         return t.respond()
 
-    def restart(self, pid=None, update_pkg=None):
+    def restart(self, pid=None, update_pkg=None, overlay=None):
 
         if str(pid) != str(sickgear.PID):
             return self.redirect('/home/')
+
+        if overlay:
+            return self.restart_overlay(update_pkg)
 
         if self.maybe_ignore('Restart'):
             return
@@ -2252,10 +2566,92 @@ class Home(MainHandler):
             t.sg_listen_port = self.request.connection.stream.socket.getsockname()[1]
         except (BaseException, Exception):
             t.sg_listen_port = ''
+        # the page follows SickGear to the port it starts on, a port given at the command line is kept by a restart
+        t.sg_http_port = self.next_web_port()
+        # the page asks the address SickGear starts on, which differs after a change of port or https
+        if sickgear.SEND_SECURITY_HEADERS:
+            self.set_header(CSP_HEADER, csp_policy('http%s://%s:%s' % (
+                ('', 's')[bool(sickgear.ENABLE_HTTPS)], t.sg_host, t.sg_http_port)))
 
         sickgear.restart(soft=False, update_pkg=bool(helpers.try_int(update_pkg)))
 
         return t.respond()
+
+    @private_call
+    @staticmethod
+    def next_web_port():
+        # type: (...) -> int
+        """
+        :return: the port of the next start, a port given at the command line, as a restart starts with the same
+        arguments, else the port of the config
+        """
+        args = sickgear.MY_ARGS or []
+        for n, cur_arg in enumerate(args):
+            value = None
+            if cur_arg in ('-p', '--port') and n + 1 < len(args):
+                value = args[n + 1]
+            elif cur_arg.startswith('--port='):
+                value = cur_arg[len('--port='):]
+            elif cur_arg.startswith('-p') and 2 < len(cur_arg):
+                value = cur_arg[2:]
+            if None is not value and value.isdigit():
+                return int(value)
+        return sickgear.WEB_PORT
+
+    @private_call
+    def restart_overlay(self, update_pkg=None):
+        """
+        a restart asked by the page in view, that stays under an overlay while SickGear restarts
+        :param update_pkg: the restart installs the Python package updates found
+        :return: json, restart is overlay when the restart began, refused with the reason when a job blocks it, or page
+        when a change of port or https waits on the restart, as the page would then be at an address that is gone
+        """
+        answer = self.restart_overlay_check()
+        if answer:
+            return answer
+        sickgear.restart(soft=False, update_pkg=bool(helpers.try_int(update_pkg)))
+        return json_dumps({'restart': 'overlay'})
+
+    @private_call
+    def restart_overlay_check(self):
+        """
+        what stops a restart under an overlay, asked before an update too, so an update is not made for nothing
+        :return: json of restart page or refused, or empty when the restart can go ahead
+        """
+        self.set_header('Content-Type', 'application/json')
+        try:
+            listen_port = str(self.request.connection.stream.socket.getsockname()[1])
+        except (BaseException, Exception):
+            listen_port = ''
+        # a browser at another port than the one SickGear listens on came through docker or a proxy, it keeps its address
+        browser_port = self.request.host.rpartition(':')[2] if ':' in self.request.host else (
+            ('80', '443')['https' == self.request.protocol])
+        if browser_port != listen_port:
+            listen_port = ''
+        if 'page' == self.restart_mode(listen_port, self.next_web_port(), 'https' == self.request.protocol,
+                                       bool(sickgear.ENABLE_HTTPS)):
+            return json_dumps({'restart': 'page'})
+
+        response = Scheduler.blocking_jobs()
+        if response:
+            logger.log(f'Restart aborted because {response.lower()}', logger.DEBUG)
+            return json_dumps({'restart': 'refused', 'reason': response})
+        return ''
+
+    @private_call
+    @staticmethod
+    def restart_mode(listen_port, web_port, request_https, enable_https):
+        # type: (AnyStr, int, bool, bool) -> AnyStr
+        """
+        :param listen_port: the port SickGear listens on, empty when the browser came in at another port
+        :param web_port: the port set in the config, used from the next start
+        :param request_https: the page was asked over https
+        :param enable_https: https set in the config, used from the next start
+        :return: page when a change of port or https waits on the restart, else overlay
+        """
+        if listen_port and (str(web_port) != listen_port or request_https != enable_https):
+            return 'page'
+        return 'overlay'
 
     @private_call
     def maybe_ignore(self, task):
@@ -2269,27 +2665,35 @@ class Home(MainHandler):
                 return True
         return False
 
-    def update(self, pid=None):
+    def update(self, pid=None, overlay=None):
 
         if str(pid) != str(sickgear.PID):
             return self.redirect('/home/')
 
-        if sickgear.update_software_scheduler.action.update():
-            return self.restart(pid)
+        # under an overlay, a restart that would not go ahead stops the update before it is made
+        answer = overlay and self.restart_overlay_check()
+        if answer:
+            return answer
 
+        if sickgear.update_software_scheduler.action.update():
+            return self.restart(pid, overlay=overlay)
+
+        if overlay:
+            return json_dumps({'restart': 'refused', 'reason': 'The update was not made, the log says why'})
         return self._generic_message('Update Failed',
                                      'Update wasn\'t successful, not restarting.'
                                      ' Check your log for more information.')
 
-    def branch_checkout(self, branch):
+    def branch_checkout(self, branch, overlay=None):
         # a listed name only, git reads a leading "-" as an option
         if branch not in sickgear.update_software_scheduler.action.list_remote_branches():
             return self.redirect('/home/')
+        sickgear.update_software_scheduler.action.move_to_git_remote(branch)
         sickgear.BRANCH = branch
         ui.notifications.message('Checking out branch: ', branch)
-        return self.update(sickgear.PID)
+        return self.update(sickgear.PID, overlay=overlay)
 
-    def pull_request_checkout(self, branch):
+    def pull_request_checkout(self, branch, overlay=None):
         # a listed name only, git reads a leading "-" as an option
         if branch not in [_x[1] for _x in sickgear.update_software_scheduler.action.list_remote_pulls()]:
             return self.redirect('/home/')
@@ -2299,9 +2703,12 @@ class Home(MainHandler):
         if fetched:
             sickgear.BRANCH = branch
             ui.notifications.message('Checking out branch: ', branch)
-            return self.update(sickgear.PID)
+            return self.update(sickgear.PID, overlay=overlay)
+        elif overlay:
+            self.set_header('Content-Type', 'application/json')
+            return json_dumps({'restart': 'refused', 'reason': 'The pull request was not fetched, the log says why'})
         else:
-            self.redirect('/home/')
+            self.redirect(self.page_before('/config/general/'))
 
     # noinspection PyUnusedLocal
     @private_call
@@ -2443,6 +2850,13 @@ class Home(MainHandler):
                 '<br>show flagged as a duplicate, removed completely... etc">abandoned</span>%s, ' % last_found +
                 '<a href="%s/home/edit-show?tvid_prodid=%s&tvsrc=0&srcid=%s#core-component-group3">replace it here</a>'
                 % (sickgear.WEB_ROOT, tvid_prodid, show_obj.prodid)]
+
+        if show_obj.folder_has_prev_name():
+            show_message += [
+                f'Renamed at {sickgear.TVInfoAPI(show_obj.tvid).name} from {html.escape(show_obj.prev_name)} to'
+                f' {html.escape(show_obj.name)}, the folder is still'
+                f' {html.escape(os.path.basename(os.path.normpath(show_obj._location)))},'
+                f' <a href="{sickgear.WEB_ROOT}/home/rename-show-folder?tvid_prodid={tvid_prodid}">rename the folder</a>']
 
         show_message = '.<br>'.join(show_message)
 
@@ -3393,7 +3807,7 @@ class Home(MainHandler):
             ui.notifications.message(f'Library update command sent to Emby host(s): {sickgear.EMBY_HOST}')
         else:
             ui.notifications.error(f'Unable to contact one or more Emby host(s): {sickgear.EMBY_HOST}')
-        self.redirect('/home/')
+        self.redirect(self.page_before('/home/'))
 
     def update_kodi(self, show_name=None):
 
@@ -3408,7 +3822,7 @@ class Home(MainHandler):
             ui.notifications.message(f'Library update command sent to Kodi host(s): {host}')
         else:
             ui.notifications.error(f'Unable to contact one or more Kodi host(s): {host}')
-        self.redirect('/home/')
+        self.redirect(self.page_before('/home/'))
 
     def update_plex(self):
         result = notifiers.NotifierFactory().get('PLEX').update_library()
@@ -3418,7 +3832,7 @@ class Home(MainHandler):
                 'Plex Media Server host(s): ' + sickgear.PLEX_SERVER_HOST.replace(',', ', '))
         else:
             ui.notifications.error('Unable to contact', 'Plex Media Server host(s): ' + result)
-        self.redirect('/home/')
+        self.redirect(self.page_before('/home/'))
 
     def set_show_status(self, tvid_prodid=None, eps=None, status=None, direct=False):
 
@@ -3561,6 +3975,52 @@ class Home(MainHandler):
             return json_dumps({'result': 'success'})
         self.redirect('/home/view-show?tvid_prodid=%s' % tvid_prodid)
 
+    def rename_show_folder(self, tvid_prodid=None, auto=None, **kwargs):
+        """
+        the folder of a show renamed at its tv info source, with the old name still, renamed to the new name; a get shows
+        the change, a post makes it, then the list of episode files to rename to the new name shows
+        """
+        show_obj = helpers.find_show_by_id(tvid_prodid)
+        if None is show_obj:
+            return self._generic_message('Error', 'Show not in show list')
+        if not show_obj.folder_has_prev_name():
+            return self.redirect(f'/home/view-show?tvid_prodid={show_obj.tvid_prodid}')
+
+        e = html.escape
+        # noinspection PyProtectedMember
+        old_path, new_path = os.path.normpath(show_obj._location), show_obj.folder_after_rename()
+        refused = show_obj.folder_rename_refused()
+        if 'POST' == self.request.method and not refused:
+            if config.checkbox_to_value(auto):
+                sickgear.SHOW_FOLDER_RENAME_AUTO = True
+                sickgear.save_config()
+            refused = show_obj.rename_folder()
+            if not refused:
+                ui.notifications.message('Renamed the show folder', e(new_path))
+                return self.redirect(f'/home/rename-media?tvid_prodid={show_obj.tvid_prodid}')
+
+        show_url = f'{sickgear.WEB_ROOT}/home/view-show?tvid_prodid={show_obj.tvid_prodid}'
+        message = (f'<p>{sickgear.TVInfoAPI(show_obj.tvid).name} renamed <b>{e(show_obj.prev_name)}</b>'
+                   f' to <b>{e(show_obj.name)}</b>.</p>'
+                   f'<p>Folder <tt>{e(old_path)}</tt><br>becomes <tt>{e(new_path)}</tt></p>')
+        if refused:
+            message += (f'<p class="red-text">The folder can not be renamed now, {e(refused)}.</p>'
+                        f'<p><a class="btn" href="{show_url}">Back to the show</a></p>')
+        else:
+            message += (
+                '<p>A media server or another program that uses this folder keeps the old path until its library'
+                ' is updated.</p>'
+                f'<form method="post" action="{sickgear.WEB_ROOT}/home/rename-show-folder">{self.xsrf_form_html()}'
+                f'<input type="hidden" name="tvid_prodid" value="{show_obj.tvid_prodid}">'
+                + ('' if sickgear.SHOW_FOLDER_RENAME_AUTO else
+                   '<p><label><input type="checkbox" name="auto"> From now on, rename the folder of a renamed show by'
+                   ' itself when no episode has aired and it has no files (a setting at Config &gt; General &gt;'
+                   ' Misc)</label></p>')
+                + '<p>Next, a list of the episode files to rename to the new name shows, to rename them or not.</p>'
+                f'<input type="submit" class="btn" value="Rename folder"> <a class="btn" href="{show_url}">Cancel</a>'
+                '</form>')
+        return self._generic_message('Rename show folder', message)
+
     def rename_media(self, tvid_prodid=None):
 
         if None is tvid_prodid:
@@ -3660,8 +4120,11 @@ class Home(MainHandler):
                     if ep_obj not in root_ep_obj.related_ep_obj:
                         root_ep_obj.related_ep_obj.append(ep_obj)
 
-                root_ep_obj.rename()
+                # the media servers are told of the renamed files, once for the show
+                if root_ep_obj.rename():
+                    notifiers.notify_update_library(root_ep_obj, include_online=False)
 
+        notifiers.notify_update_library(None, flush_q=True)
         self.redirect('/home/view-show?tvid_prodid=%s' % tvid_prodid)
 
     def search_episode(self, tvid_prodid=None, season=None, episode=None, retry=False, **kwargs):
@@ -3676,7 +4139,8 @@ class Home(MainHandler):
 
             # make a queue item for the TVEpisode and put it on the queue
             ep_queue_item = (search_queue.ManualSearchQueueItem(ep_obj.show_obj, ep_obj),
-                             search_queue.FailedQueueItem(ep_obj.show_obj, [ep_obj]))[retry]
+                             search_queue.FailedQueueItem(ep_obj.show_obj, [ep_obj]))[
+                retry in (True, '1', 'true', 'on')]  # a url gives retry as text
 
             sickgear.search_queue_scheduler.action.add_item(ep_queue_item)
 
@@ -7386,7 +7850,8 @@ class Manage(MainHandler):
             dict(title='Backlog Overview', icon='backlog', path='manage/backlog-overview/'),
             dict(title='Search Tasks', icon='search', path='manage/search-tasks/'),
             dict(title='Show Tasks', icon='showqueue', path='manage/show-tasks/'),
-            dict(title='Episode Overview', icon='episodestatus', path='manage/episode-overview/')]
+            dict(title='Episode Overview', icon='episodestatus', path='manage/episode-overview/'),
+            dict(title='Snatch Cache', icon='list', path='cache/')]
                 + (sickgear.USE_SUBTITLES
                    and [dict(title='Subtitles Missed', icon='subtitles', path='manage/subtitle-missed/')] or [])
                 + (sickgear.USE_FAILED_DOWNLOADS
@@ -7429,6 +7894,9 @@ class Manage(MainHandler):
                                                             int(_r['size'] / _r['files']))
                        for _r in sql_result}
             t.sizes_from = 'database'
+        # downloaded of total episodes, the Downloads column of the show list
+        t.show_stat = Home.show_stats()
+
         # in the order the table script sorts the names, shows with no folder last, so the rows do not move when it starts
         def sort_name(show_obj):
             name = getattr(show_obj, 'unique_name', show_obj.name)
@@ -8731,6 +9199,16 @@ class History(MainHandler):
 
             elif 'failures' in sickgear.HISTORY_LAYOUT:
 
+                # the newest release of each provider, a newznab provider keeps the date its recent search read to, a
+                # torrent provider the time its feed last had a new release at its top
+                from .tvcache import TVCache
+                newest = sickgear.USE_TORRENTS and TVCache.feed_times() or {}
+                t.provider_activity = sorted(
+                    [(_p, _p.last_recent_search) for _p in (sickgear.newznab_providers, [])[not sickgear.USE_NZBS]]
+                    + [(_p, newest.get(_p.get_id())) for _p in (sickgear.providers.sorted_sources(), [])[
+                        not sickgear.USE_TORRENTS] if sickgear.GenericProvider.TORRENT == _p.providerType],
+                    key=lambda _x: _x[1] or SGDatetime(2000, 1, 1), reverse=True)
+
                 t.provider_fail_stats = list(filter(lambda stat: len(stat['fails']), [
                     dict(name=p.name, id=p.get_id(), active=p.is_active(), prov_img=p.image_name(),
                          prov_id=p.get_id(),  # 2020.03.17 legacy var, remove at future date
@@ -9131,20 +9609,24 @@ class History(MainHandler):
                             removed += ['%s-%s-%s' % (cur_result['rowid'], k, v)
                                         for k, v in row_show_ids[cur_result['rowid']].items()]
 
-        updating = False
-        with db.DBConnection(row_type='dict') as sg_db:  # type: db.DBConnection
-            for epid, tvid_prodid_dict in deleted.items():
-                sql_result = sg_db.select('SELECT season, episode FROM [tv_episodes] WHERE `episode_id` = %s' % epid)
-                for cur_result in sql_result:
-                    show_obj = helpers.find_show_by_id(tvid_prodid_dict)
-                    ep_obj = show_obj.get_episode(cur_result['season'], cur_result['episode'])
-                    for n in filter(lambda x: x.name.lower() in ('emby', 'kodi', 'plex'),
-                                    notifiers.NotifierFactory().get_enabled()):
-                        if 'PLEX' == n.name:
-                            if updating:
-                                continue
-                            updating = True
-                        n.update_library(show_obj=show_obj, show_name=show_obj.name, ep_obj=ep_obj)
+        # the media servers update a show, or Plex the library sections of a folder, so each is told once for a show
+        # of the deleted files, Plex once for a parent folder of them
+        shows_deleted = {}
+        for tvid_prodid_dict in deleted.values():
+            show_obj = helpers.find_show_by_id(tvid_prodid_dict)
+            if show_obj:
+                shows_deleted.setdefault(show_obj.tvid_prodid, show_obj)
+        for n in filter(lambda x: x.name.lower() in ('emby', 'kodi', 'plex'),
+                        notifiers.NotifierFactory().get_enabled()):
+            folders = set()
+            for cur_show_obj in shows_deleted.values():
+                location = cur_show_obj._location or ''
+                if 'PLEX' == n.name:
+                    folder = os.path.normcase(os.path.dirname(os.path.normpath(location)))
+                    if folder in folders:
+                        continue
+                    folders.add(folder)
+                n.update_library(show_obj=cur_show_obj, show_name=cur_show_obj.name, location=location)
 
         for tvid_prodid_dict in refresh:
             try:
@@ -9382,12 +9864,13 @@ class ConfigGeneral(Config):
                      trash_remove_show=None, trash_rotate_logs=None,
                      log_dir=None, web_log=None,
                      indexer_default=None, indexer_timeout=None, tvinfo_show_cache_limit=None,
-                     show_dirs_with_dots=None,
+                     show_dirs_with_dots=None, show_folder_rename_auto=None,
                      update_notify=None, update_auto=None, update_interval=None, notify_on_update=None,
                      update_packages_notify=None, update_packages_auto=None, update_packages_menu=None,
                      update_packages_interval=None,
                      update_frequency=None,  # deprecated 2020.11.07
-                     theme_name=None, default_home=None, fanart_limit=None, showlist_tagview=None, show_tags=None,
+                     theme_name=None, default_home=None, fanart_limit=None, fanart_refresh=None, showlist_tagview=None,
+                     show_tags=None,
                      home_search_focus=None, use_imdb_info=None, display_freespace=None, sort_article=None,
                      fuzzy_dating=None, trim_zero=None, date_preset=None, time_preset=None,
                      timezone_display=None,
@@ -9430,6 +9913,7 @@ class ConfigGeneral(Config):
             sickgear.TVINFO_SHOW_CACHE_LIMIT = config.minimax(tvinfo_show_cache_limit, 10, 1, 1000)
             ShowContainer.max_entries = sickgear.TVINFO_SHOW_CACHE_LIMIT
         sickgear.SHOW_DIRS_WITH_DOTS = config.checkbox_to_value(show_dirs_with_dots)
+        sickgear.SHOW_FOLDER_RENAME_AUTO = config.checkbox_to_value(show_folder_rename_auto)
 
         # Updates
         config.schedule_update_software_notify(config.checkbox_to_value(update_notify))
@@ -9446,6 +9930,7 @@ class ConfigGeneral(Config):
         sickgear.THEME_NAME = theme_name
         sickgear.DEFAULT_HOME = default_home
         sickgear.FANART_LIMIT = config.minimax(fanart_limit, 3, 0, 500)
+        sickgear.FANART_REFRESH = config.minimax(fanart_refresh, 7, 0, 30)
         sickgear.SHOWLIST_TAGVIEW = showlist_tagview
 
         # 'Show List' is the must-have default fallback. Tags in use that are removed from config ui are restored,
@@ -9571,6 +10056,11 @@ class ConfigSearch(Config):
 
         t = PageTemplate(web_handler=self, file='config_search.tmpl')
         t.submenu = self.config_menu('Search')
+        # what the snatch cache uses now, the releases kept and the size of the cache database file
+        with db.DBConnection('snatch.db') as sg_db:
+            t.cache_releases = sg_db.select('SELECT COUNT(*) AS n FROM release_cache')[0]['n']
+        cache_file = db.db_filename('snatch.db')
+        t.cache_mb = os.path.getsize(cache_file) / 1048576 if os.path.isfile(cache_file) else 0
         t.using_rls_ignore_words = [(cur_so.tvid_prodid, cur_so.name) for cur_so in sickgear.showList
                                     if cur_so.rls_ignore_words and cur_so.rls_ignore_words]
         t.using_rls_ignore_words.sort(key=lambda x: x[1], reverse=False)
@@ -9625,6 +10115,7 @@ class ConfigSearch(Config):
 
     def save_search(self, nzb_dir=None, torrent_dir=None,
                     recentsearch_interval=None, backlog_period=None, backlog_limited_period=None, backlog_nofull=None,
+                    snatch_cache_days=None,
                     recentsearch_frequency=None, backlog_frequency=None, backlog_days=None,
                     use_nzbs=None, use_torrents=None, nzb_method=None, torrent_method=None,
                     usenet_retention=None, ignore_words=None, require_words=None,
@@ -9662,6 +10153,9 @@ class ConfigSearch(Config):
         sickgear.search_backlog.BacklogSearcher.change_backlog_parts(
             old_backlog_period, sickgear.BACKLOG_PERIOD)
         sickgear.BACKLOG_LIMITED_PERIOD = config.to_int(backlog_limited_period, default=7)
+        sickgear.SNATCH_CACHE_DAYS = config.minimax(snatch_cache_days, 7, 0, sickgear.MAX_SNATCH_CACHE_DAYS)
+        from .tvcache import note_snatch_cache_since
+        note_snatch_cache_since()
 
         sickgear.BACKLOG_NOFULL = bool(config.checkbox_to_value(backlog_nofull))
         if sickgear.BACKLOG_NOFULL:
@@ -9674,7 +10168,7 @@ class ConfigSearch(Config):
 
         sickgear.NZB_METHOD = nzb_method
         sickgear.TORRENT_METHOD = torrent_method
-        sickgear.USENET_RETENTION = config.to_int(usenet_retention, default=500)
+        sickgear.USENET_RETENTION = config.to_int(usenet_retention, default=5000)
 
         sickgear.IGNORE_WORDS, sickgear.IGNORE_WORDS_REGEX = helpers.split_word_str(ignore_words
                                                                                     if ignore_words else '')
@@ -10009,6 +10503,18 @@ class ConfigProviders(Config):
         return json_dumps({'success': True, 'tv_categories': tv_categories, 'state': state, 'error': ''})
 
     @staticmethod
+    def get_hydra_indexers(provider_id, force=None):
+        provider = ([cur_p for cur_p in sickgear.newznab_providers if cur_p.get_id() == provider_id] or [None])[0]
+        indexers = provider and provider.get_hydra_indexers(force=bool(helpers.try_int(force)))
+        if None is indexers:
+            return json_dumps({'success': False, 'error': 'NZBHydra did not answer with its indexers, see the log'})
+        return json_dumps({'success': True, 'indexers': indexers, 'hosts': provider.hydra_hosts,
+                           'unknown': provider.hydra_unknown(), 'unread': provider.hydra_unread(), 'local': {
+            cur_name: [cur_p.get_id(), cur_p.name] for cur_name, cur_p in provider.hydra_local_matches().items()},
+            'any': {cur_name: [cur_p.get_id(), cur_p.name]
+                    for cur_name, cur_p in provider.hydra_local_matches(enabled_only=False).items()}})
+
+    @staticmethod
     def can_add_torrent_rss_provider(name, url, cookies):
         if not name:
             return json_dumps({'error': 'Invalid name specified'})
@@ -10113,7 +10619,7 @@ class ConfigProviders(Config):
                     ]):
                         setattr(nzb_src, attr, config.checkbox_to_value(kwargs.get(cur_id + '_' + attr)))
 
-                    for attr in ['scene_or_contain', 'search_mode']:
+                    for attr in ['scene_or_contain', 'search_mode', 'hydra_skip_indexers']:
                         attr_check = '%s_%s' % (cur_id, attr)
                         if attr_check in kwargs:
                             setattr(nzb_src, attr, str(kwargs.get(attr_check) or '').strip())
@@ -10205,7 +10711,7 @@ class ConfigProviders(Config):
 
         # the login settings of a provider, a setting not saved yet (None) is the same as an empty one
         login_of = (lambda p: [getattr(p, cur_a, None) or '' for cur_a in (
-            'username', 'uid', 'password', 'api_key', 'passkey', 'digest', 'hash')])
+            ('username', 'uid', 'password') + sickgear.GenericProvider.AUTH_ATTRS)])
 
         def login_changed(p, was):
             if was != login_of(p):
@@ -10231,6 +10737,7 @@ class ConfigProviders(Config):
                     src_id_prefix + attr, '').split(',')]))
                 torrent_src.url_home = ([url_edit], [])[not url_edit]
 
+            # the secret fields of the torrent provider page, not AUTH_ATTRS, a name with no field here would be emptied
             for attr in [x for x in ['password', 'api_key', 'passkey', 'digest', 'hash'] if hasattr(torrent_src, x)]:
                 key = str(kwargs.get(src_id_prefix + attr, '')).strip()
                 if 'password' == attr:
@@ -10278,6 +10785,7 @@ class ConfigProviders(Config):
             src_id_prefix = nzb_src.get_id() + '_'
             login_was = login_of(nzb_src)
 
+            # the secret fields of the nzb provider page, not AUTH_ATTRS, newznab has a key with no field here
             for attr in [x for x in ['api_key', 'digest'] if hasattr(nzb_src, x)]:
                 key = str(kwargs.get(src_id_prefix + attr, '')).strip()
                 if not starify(key, True):
@@ -10380,6 +10888,8 @@ class ConfigNotifications(Config):
             use_telegram=None, telegram_notify_onsnatch=None, telegram_notify_ondownload=None,
             telegram_notify_onsubtitledownload=None, telegram_access_token=None, telegram_chatid=None,
             telegram_send_image=None, telegram_quiet=None,
+            use_ntfy=None, ntfy_notify_onsnatch=None, ntfy_notify_ondownload=None,
+            ntfy_notify_onsubtitledownload=None, ntfy_topic_url=None, ntfy_access_token=None, ntfy_send_image=None,
             use_email=None, email_notify_onsnatch=None, email_notify_ondownload=None,
             email_notify_onsubtitledownload=None, email_host=None, email_port=25, email_from=None,
             email_tls=None, email_user=None, email_password=None, email_list=None,
@@ -10516,6 +11026,14 @@ class ConfigNotifications(Config):
         sickgear.TELEGRAM_CHATID = telegram_chatid
         sickgear.TELEGRAM_SEND_IMAGE = config.checkbox_to_value(telegram_send_image)
         sickgear.TELEGRAM_QUIET = config.checkbox_to_value(telegram_quiet)
+
+        sickgear.USE_NTFY = config.checkbox_to_value(use_ntfy)
+        sickgear.NTFY_NOTIFY_ONSNATCH = config.checkbox_to_value(ntfy_notify_onsnatch)
+        sickgear.NTFY_NOTIFY_ONDOWNLOAD = config.checkbox_to_value(ntfy_notify_ondownload)
+        sickgear.NTFY_NOTIFY_ONSUBTITLEDOWNLOAD = config.checkbox_to_value(ntfy_notify_onsubtitledownload)
+        sickgear.NTFY_TOPIC_URL = ntfy_topic_url
+        sickgear.NTFY_ACCESS_TOKEN = ntfy_access_token
+        sickgear.NTFY_SEND_IMAGE = config.checkbox_to_value(ntfy_send_image)
 
         sickgear.USE_EMAIL = config.checkbox_to_value(use_email)
         sickgear.EMAIL_NOTIFY_ONSNATCH = config.checkbox_to_value(email_notify_onsnatch)
@@ -10729,6 +11247,8 @@ class EventLogs(MainHandler):
                 result.append(cur_line)
                 continue
             when, thread, msg = match.groups()
+            # the offset of a line rides at its end through these marks, it is not a part of the message
+            msg = re.sub(r'\x01-?\d+$', '', msg)
             when = datetime.strptime(re.sub(r'\s+', ' ', when), '%Y-%m-%d %H:%M:%S')
             is_start = rxc_start.match(msg)
             if run and is_start:
@@ -10769,92 +11289,521 @@ class EventLogs(MainHandler):
             end_run()
         return result
 
-    def view_log(self, min_level=logger.MESSAGE, max_lines=1000):
+    # a log line, its level, thread and message
+    rxc_log_line = re.compile(r'^\d{4}-\d{2}-\d{2}\s*\d{2}:\d{2}:\d{2}\s*([A-Z]+)\s*(\S+)\s+:{2}\s*(.*\r?\n)$')
+
+    @classmethod
+    def log_entries(cls, lines, min_level, offsets=None):
+        # type: (List[AnyStr], int, Optional[List[int]]) -> List[List]
+        """
+        make the log entries of lines in file order, oldest first: a line with its traceback or command output, a run
+        of the same message folded into one entry with a count
+
+        :param lines: log lines in file order, decoded
+        :param min_level: the lowest level shown
+        :param offsets: the byte offset of each line in the log file
+        :return: entries, each [line, message, repeats, more lines, command output lines], html escaped, and with
+        offsets, the offset of the first line of the entry
+        """
+        entries = []
+        shown = False
+        for cur_n, cur_line in enumerate(lines):
+            cur_line = helpers.xhtml_escape(cur_line, False)
+            match = cls.rxc_log_line.match(cur_line)
+            if not match:
+                # a line of a traceback belongs to the entry before it
+                if shown and cur_line.strip():
+                    entries[-1][3].append(re.sub(r'\r?\n', '<br>', cur_line))
+                continue
+            level, log = match.group(1), ' '.join(match.groups()[1:])
+            shown = level in logger.reverseNames and min_level <= logger.reverseNames[level]
+            if not shown:
+                continue
+
+            # noinspection HttpUrlsUsage
+            if 'https://' in cur_line or 'http://' in cur_line:
+                cur_line = logger.RedactingFilter.mask_text(cur_line)
+
+            # the output of a command is one line in the file, show its lines as they were before
+            joined = []
+            if logger.JOINED_LINES in cur_line and ':: git output: ' in cur_line:
+                cur_line, *joined = cur_line.rstrip('\r\n').split(logger.JOINED_LINES)
+                cur_line += '\n'
+
+            last = entries and entries[-1]
+            if last and last[1] == log and not last[3] and not last[4] and not joined:
+                last[0], last[2] = cur_line, last[2] + 1
+                continue
+            entries.append([cur_line, log, 1, [], joined] + ([offsets[cur_n]] if offsets else []))
+        return entries
+
+    # the time, level and thread at the start of an entry, and the provider in square brackets after them
+    rxc_entry_head = re.compile(r'(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})(\s+)([A-Z]+)(\s+)(\S+)(\s+::\s)(?:(\[[^\]<]+\])( ::))?')
+    # a release sent to a client, the line the log reader looks for most
+    rxc_entry_snatch = re.compile(r':: (?:\[[^\]]+\] :: )?(?:Downloading .+ from |Snatched )')
+
+    @classmethod
+    def entry_block(cls, html):
+        # type: (AnyStr) -> AnyStr
+        """
+        :param html: the html of an entry, as entry_html makes it, maybe with the mark of a run start
+        :return: the entry as a block of the pane, its level, thread and a snatch as classes and data for the page, and
+        the parts of its start each in a span
+        """
+        match = cls.rxc_entry_head.search(html)
+        if not match:
+            return '<span class="log-entry">%s</span>' % html
+        time_, sp1, level, sp2, thread, sep, source, sep2 = match.groups()
+        head = ('<span class="log-time">%s</span>%s<span class="log-level">%s</span>%s<span class="log-thread">%s</span>%s'
+                % (time_, sp1, level, sp2, thread, sep))
+        if source:
+            head += '<span class="log-source">%s</span>%s' % (source, sep2)
+        kind = ' log-snatch' if cls.rxc_entry_snatch.search(html, match.start()) else ''
+        return '<span class="log-entry log-%s%s" data-thread="%s">%s%s%s</span>' % (
+            level.lower(), kind, thread, html[:match.start()], head, html[match.end():])
+
+    @staticmethod
+    def entry_html(entry):
+        # type: (List) -> AnyStr
+        """
+        :param entry: a log entry of log_entries
+        :return: the html of the entry, one block of the page
+        """
+        line, _, repeats, more, joined = entry[:5]
+        result = line.rstrip('\r\n')
+        if 1 < repeats:
+            result += ' <span class="grey-text">(...%s repeat lines)</span>' % repeats
+        for cur_lines, br in ((joined, '<br>'), (more, '')):
+            if cur_lines:
+                result += ('\n<code><span class="prelight">'
+                           + ''.join(['<span class="prelight-num">%02s)</span> %s%s' % (n + 1, x, br)
+                                      for n, x in enumerate(cur_lines)])
+                           + '</span></code>')
+        return result
+
+    @classmethod
+    def block_of(cls, entry):
+        # type: (List) -> AnyStr
+        """
+        :param entry: a log entry of log_entries with its offset
+        :return: the block of the entry in the pane, with its offset in the log file for the page to read on from there
+        """
+        return cls.with_offset(cls.entry_block(cls.entry_html(entry)), entry[5] if 5 < len(entry) else None)
+
+    @staticmethod
+    def with_offset(block, offset):
+        # type: (AnyStr, Optional[int]) -> AnyStr
+        if None is offset:
+            return block
+        return block.replace('<span class="log-entry', '<span data-offset="%s" class="log-entry' % offset, 1)
+
+    @classmethod
+    def blocks_html(cls, entries):
+        # type: (List[List]) -> AnyStr
+        """
+        :param entries: log entries with offsets, oldest first
+        :return: the blocks of the entries in reading order, with the marks of a restart
+        """
+        # the offset rides at the end of the html of an entry through the marks of a run, that are made newest first
+        blocks = cls.mark_runs([cls.entry_html(e) + '\x01%s' % e[5] for e in entries][::-1])[::-1]
+        result = []
+        for cur_block in blocks:
+            if not cur_block:
+                continue
+            if cur_block.startswith('<span class="log-run">'):
+                result.append(cur_block)
+                continue
+            match = re.search(r'\x01(-?\d+)', cur_block)
+            if match:
+                cur_block = cur_block[:match.start()] + cur_block[match.end():]
+            result.append(cls.with_offset(cls.entry_block(cur_block), match and match.group(1)))
+        return ''.join(result)
+
+    @classmethod
+    def entries_at(cls, data, base, min_level):
+        # type: (bytes, int, int) -> List[List]
+        """
+        :param data: whole lines read from the log file
+        :param base: the offset of the data in the file
+        :return: the entries of the lines, each with its offset
+        """
+        lines, offsets = [], []
+        for cur_line in data.split(b'\n')[:-1]:
+            lines.append(decode_str(cur_line + b'\n', errors='replace'))
+            offsets.append(base)
+            base += len(cur_line) + 1
+        return cls.log_entries(lines, min_level, offsets)
+
+    @classmethod
+    def read_back(cls, read, end, min_level, max_entries, shift=0):
+        # type: (Callable, int, int, int, int) -> Tuple[List[List], bool, int]
+        """
+        the entries of a log before a place in it, read back from there, more of it until there are enough
+
+        :param read: reads bytes of the log, as read(start, count)
+        :param end: the place in the log, the start of an entry or its size
+        :param shift: added to a place in the log to give the offset of the index, below 0 for yesterday's log
+        :return: the entries oldest first, if they reach the start of the log, and the offset of the end of the last
+        whole line read
+        """
+        chunk, start, entries, stop = 2 ** 18, end, [], 0
+        while True:
+            start = max(0, start - chunk)
+            chunk *= 2
+            data = read(start, end - start)
+            base = start
+            if start:
+                # the first line read is likely a part of a line
+                cut = data.find(b'\n') + 1
+                data, base = data[cut:], start + cut
+            # a line still being written is left for the stream
+            data = data[:data.rfind(b'\n') + 1]
+            stop = base + len(data)
+            entries = cls.entries_at(data, base + shift, min_level)
+            if max_entries <= len(entries) or not start:
+                break
+        return entries[-max_entries:], not start and len(entries) <= max_entries, stop + shift
+
+    @classmethod
+    def read_on(cls, read, start, size, min_level, max_entries, with_start=True, shift=0):
+        # type: (Callable, int, int, int, int, bool, int) -> Tuple[List[List], bool, int]
+        """
+        the entries of a log from a place in it on, more of it until there are enough
+
+        :param with_start: the entry at the place is one of them, else the ones after it
+        :return: the entries oldest first, if they reach the end of the log, and the offset of the end of the last whole
+        line read
+        """
+        start = max(0, min(start, size))
+        chunk, entries, stop = 2 ** 18, [], start
+        while True:
+            data = read(start, min(chunk, size - start))
+            at_end = start + len(data) >= size
+            data = data[:data.rfind(b'\n') + 1]
+            stop = start + len(data)
+            entries = cls.entries_at(data, start + shift, min_level)
+            if entries and not with_start and start + shift == entries[0][5]:
+                entries = entries[1:]
+            if not at_end and entries:
+                # the last entry can go on past the part read, its traceback
+                entries = entries[:-1]
+            if max_entries <= len(entries) or at_end:
+                break
+            chunk *= 2
+        return entries[:max_entries], at_end and len(entries) <= max_entries, stop + shift
+
+    # the start of a log line, its level
+    rxb_line_level = re.compile(br'\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+([A-Z]+)\s')
+    # each find counts up, a find that is not the newest stops at its next chunk
+    find_gen = 0
+    find_chunk = 4 << 20
+
+    class FindStale(Exception):
+        pass
+
+    @classmethod
+    def find_in_log(cls, text, min_level, most=5000):
+        # type: (AnyStr, int, int) -> Tuple[List[int], int]
+        """
+        the entries of yesterday's and today's log that have a text, in any case, at a level shown; the logs are read in
+        chunks, so the memory used does not grow with them, and a fast find of the text picks the lines to look at
+
+        :param text: the text to find
+        :param most: the most offsets to give, the newest
+        :return: the offsets of the entries, oldest first, as the pane has them, and how many there are
+        :raises FindStale: when a newer find started
+        """
+        needle = text.lower().encode('utf-8')
+        log_file = logger.current_log_file()
+        previous = log_index.previous_log(log_file)
+        cls.find_gen += 1
+        gen = cls.find_gen
+        found = collections.deque(maxlen=most)
+        state = dict(total=0, last=None, header=None)
+        shown = {}
+
+        def header_at(buf, line_start):
+            # the line itself when it starts an entry, else the entry a traceback line is in, back to the chunk start
+            cur = line_start
+            while True:
+                match = cls.rxb_line_level.match(buf, cur)
+                if match:
+                    return cur, match
+                if 0 == cur:
+                    return None, None
+                cur = buf.rfind(b'\n', 0, cur - 1) + 1
+
+        def is_shown(match):
+            name = match.group(1)
+            if name not in shown:
+                level = logger.reverseNames.get(name.decode('ascii', 'replace'))
+                shown[name] = None is not level and min_level <= level
+            return shown[name]
+
+        def process(buf, base):
+            low = buf.lower()
+            pos = low.find(needle)
+            while -1 != pos:
+                line_start = buf.rfind(b'\n', 0, pos) + 1
+                at, match = header_at(buf, line_start)
+                # a match in the time, level or thread name of the line that starts an entry is not one
+                if match and at == line_start:
+                    sep = buf.find(b' :: ', match.end(), buf.find(b'\n', pos) % (len(buf) + 1))
+                    if -1 == sep or pos < sep + 4:
+                        pos = low.find(needle, pos + 1)
+                        continue
+                entry, ok = (base + at, is_shown(match)) if match else (state['header'] or (None, False))
+                if ok and None is not entry and entry != state['last']:
+                    found.append(entry)
+                    state['total'] += 1
+                    state['last'] = entry
+                line_end = buf.find(b'\n', pos)
+                pos = -1 if -1 == line_end else low.find(needle, line_end + 1)
+            # the entry the next chunk starts in, for a traceback line at its start
+            if buf:
+                at, match = header_at(buf, buf.rfind(b'\n', 0, len(buf) - 1) + 1)
+                if match:
+                    state['header'] = (base + at, is_shown(match))
+
+        def scan(fh, base, size=None, whole=True):
+            carry, read = b'', 0
+            while True:
+                if gen != cls.find_gen:
+                    raise cls.FindStale
+                want = cls.find_chunk if None is size else min(cls.find_chunk, size - read)
+                data = fh.read(want) if 0 < want else b''
+                read += len(data)
+                if not data:
+                    # the last line of yesterday is whole, a line of today still being written is left for later
+                    if carry and whole:
+                        process(carry + b'\n', base)
+                    return
+                buf = carry + data
+                cut = buf.rfind(b'\n') + 1
+                if cut:
+                    process(buf[:cut], base)
+                    base += cut
+                carry = buf[cut:]
+
+        if previous:
+            try:
+                with zipfile.ZipFile(previous[0]) as zf, zf.open(previous[1]) as fh:
+                    scan(fh, -previous[2])
+            except cls.FindStale:
+                raise
+            except (BaseException, Exception):
+                pass
+        if os.path.isfile(log_file):
+            with io.open(log_file, 'rb') as fh:
+                scan(fh, 0, os.path.getsize(log_file), whole=False)
+        return list(found), state['total']
+
+    @classmethod
+    def read_log_before(cls, end, min_level, max_entries=500):
+        # type: (int, int, int) -> Tuple[List[List], bool, int]
+        """
+        the entries of the log before an offset, of today's file and before its start of yesterday's zip, its offsets
+        below 0 as in the event index
+
+        :param end: the offset, the start of an entry, or more than the size of today's file for its end
+        :return: the entries oldest first, if they reach the start of yesterday's log, or of today's with no zip, and the
+        offset of the end of the last whole line read of today
+        """
+        log_file = logger.current_log_file()
+        previous = log_index.previous_log(log_file)
+        size = os.path.getsize(log_file) if os.path.isfile(log_file) else 0
+        entries, at_start, stop = [], True, 0
+        with log_index.LineReader(log_file, previous) as reader:
+            if 0 < end and size:
+                entries, at_start, stop = cls.read_back(
+                    lambda s_, n: reader.read(s_, s_ + n), min(end, size), min_level, max_entries)
+            if at_start and previous:
+                if len(entries) < max_entries:
+                    shift = -previous[2]
+                    older, at_start, _ = cls.read_back(
+                        lambda s_, n: reader.read(s_ + shift, s_ + shift + n), min(end, 0) - shift, min_level,
+                        max_entries - len(entries), shift)
+                    entries = older + entries
+                else:
+                    at_start = False
+        return entries, at_start, stop
+
+    @classmethod
+    def read_log_from(cls, start, min_level, max_entries=500, with_start=True):
+        # type: (int, int, int, bool) -> Tuple[List[List], bool, int]
+        """
+        the entries of the log from an offset on, below 0 in yesterday's zip and on into today's file
+
+        :param start: the offset, the start of an entry
+        :param with_start: the entry at the offset is one of them, else the ones after it
+        :return: the entries oldest first, if they reach the end of today's file, and the offset of the end of the last
+        whole line read of it
+        """
+        log_file = logger.current_log_file()
+        previous = log_index.previous_log(log_file)
+        size = os.path.getsize(log_file) if os.path.isfile(log_file) else 0
+        with log_index.LineReader(log_file, previous) as reader:
+            entries = []
+            if 0 > start and previous:
+                shift = -previous[2]
+                entries, at_end, _ = cls.read_on(
+                    lambda s_, n: reader.read(s_ + shift, s_ + shift + n), start - shift, previous[2], min_level,
+                    max_entries, with_start, shift)
+                if not at_end or max_entries <= len(entries):
+                    return entries, False, 0
+                start, with_start = 0, True
+            newer, at_end, stop = cls.read_on(
+                lambda s_, n: reader.read(s_, s_ + n), max(0, start), size, min_level, max_entries - len(entries),
+                with_start)
+        return entries + newer, at_end, stop
+
+    @staticmethod
+    def log_day():
+        # type: () -> AnyStr
+        """
+        :return: the day of the first line of today's log file, a page open over midnight finds its offsets are of
+        another day
+        """
+        try:
+            with io.open(logger.current_log_file(), 'rb') as fh:
+                return decode_str(fh.read(10), errors='replace')
+        except (BaseException, Exception):
+            return ''
+
+    @classmethod
+    def read_log_tail(cls, min_level, max_entries=1000):
+        # type: (int, int) -> Tuple[List[List], int]
+        """
+        the newest entries of the log file
+
+        :return: the entries oldest first, and the offset of the end of the last whole line read
+        """
+        entries, _, stop = cls.read_log_before(2 ** 62, min_level, max_entries)
+        return entries, stop
+
+    @classmethod
+    def read_log_after(cls, offset, min_level, most=2 ** 20):
+        # type: (int, int, int) -> Tuple[List[List], int]
+        """
+        the entries written to the log file after an offset, whole lines only; a log file smaller than the offset is a
+        new one, it is read from its start
+
+        :return: the entries oldest first, and the offset of the end of the last whole line read
+        """
+        log_file = logger.current_log_file()
+        size = os.path.getsize(log_file) if os.path.isfile(log_file) else 0
+        if size < offset:
+            offset = 0
+        if size == offset:
+            return [], offset
+        with io.open(log_file, 'rb') as fh:
+            fh.seek(offset)
+            data = fh.read(min(size - offset, most))
+        data = data[:data.rfind(b'\n') + 1]
+        return cls.entries_at(data, offset, min_level), offset + len(data)
+
+    def log_page_html(self, min_level, max_lines=1000):
+        # type: (int, int) -> Tuple[AnyStr, int, bool]
+        """
+        :return: the html of the newest entries in reading order, each a block, with the marks of a restart, the
+        offset the stream of new entries goes on from, and if the entries reach the start of the file
+        """
+        entries, at_start, offset = self.read_log_before(2 ** 62, min_level, max_lines)
+        return self.blocks_html(entries), offset, at_start
+
+    # the lines a page opens with, scrolled up it loads older ones
+    log_lines = 1000
+
+    # noinspection PyUnusedLocal
+    def view_log(self, min_level=logger.MESSAGE, **kwargs):
 
         t = PageTemplate(web_handler=self, file='viewlogs.tmpl')
-        t.submenu = self.error_logs_menu
+        # the download of the log is in the bar of the page, the row of the menu is left for a clear of the errors
+        t.submenu = [x for x in self.error_logs_menu() if 'download-log' not in x['path']]
 
-        min_level = int(min_level)
+        t.min_level = helpers.try_int(min_level, logger.MESSAGE)
         # a value given in the url is a string
-        max_lines = helpers.try_int(max_lines, 1000)
-
-        regex = re.compile(r'^\d{4}-\d{2}-\d{2}\s*\d{2}:\d{2}:\d{2}\s*([A-Z]+)\s*(\S+)\s+:{2}\s*(.*\r?\n)$')
-
-        final_data = []
-        normal_data = []
-        truncate = []
-        repeated = None
-        num_lines = 0
-        if os.path.isfile(logger.sb_log_instance.log_file_path):
-            for cur_line in logger.sb_log_instance.reverse_readline(logger.sb_log_instance.log_file_path):
-
-                cur_line = helpers.xhtml_escape(decode_str(cur_line, errors='replace'), False)
-                try:
-                    match = regex.findall(cur_line)[0]
-                except(BaseException, Exception):
-                    if not any(normal_data) and not any([cur_line.strip()]):
-                        continue
-
-                    normal_data.append(re.sub(r'\r?\n', '<br>', cur_line))
-                else:
-                    level, log = match[0], ' '.join(match[1:])
-                    if level not in logger.reverseNames:
-                        normal_data = []
-                        continue
-
-                    if logger.reverseNames[level] < min_level:
-                        normal_data = []
-                        continue
-                    else:
-                        if truncate and not normal_data and truncate[0] == log:
-                            truncate += [log]
-                            repeated = cur_line
-                            continue
-
-                        if 1 < len(truncate):
-                            data = repeated.strip() + \
-                                   ' <span class="grey-text">(...%s repeat lines)</span>\n' % len(truncate)
-                            if not final_data:
-                                final_data = [data]
-                            else:
-                                final_data[-1] = data
-
-                        truncate = [log]
-
-                        # noinspection HttpUrlsUsage
-                        if 'https://' in cur_line or 'http://' in cur_line:
-                            cur_line = logger.RedactingFilter.mask_text(cur_line)
-
-                        # the output of a command is one line in the file, show its lines as they were before
-                        joined = None
-                        if logger.JOINED_LINES in cur_line and ':: git output: ' in cur_line:
-                            cur_line, *joined = cur_line.rstrip('\r\n').split(logger.JOINED_LINES)
-                            cur_line += '\n'
-                        final_data.append(cur_line)
-                        if joined:
-                            final_data += (['<code><span class="prelight">']
-                                           + ['<span class="prelight-num">%02s)</span> %s<br>' % (n + 1, x)
-                                              for n, x in enumerate(joined)]
-                                           + ['</span></code><br>'])
-                        if any(normal_data):
-                            final_data += ['<code><span class="prelight">'] + \
-                                          ['<span class="prelight-num">%02s)</span> %s' % (n + 1, x)
-                                           for n, x in enumerate(normal_data[::-1])] + \
-                                          ['</span></code><br>']
-                            num_lines += len(normal_data)
-                            normal_data = []
-
-                num_lines += 1
-
-                if num_lines >= max_lines:
-                    break
-
-        result = ''.join(self.mark_runs(final_data))
-
-        t.logLines = result
-        t.min_level = min_level
+        t.logLines, t.log_offset, t.log_at_start = self.log_page_html(t.min_level, self.log_lines)
+        t.log_day = self.log_day()
 
         return t.respond()
+
+    # noinspection PyUnusedLocal
+    def view_log_lines(self, min_level=logger.MESSAGE, **kwargs):
+        # the entries of another level or count, for the page to fill its log pane again
+        html, offset, at_start = self.log_page_html(helpers.try_int(min_level, logger.MESSAGE), self.log_lines)
+        return json_dumps({'html': html, 'offset': offset, 'at_start': at_start, 'day': self.log_day()})
+
+    def view_log_page(self, min_level=logger.MESSAGE, before=None, start=None, after=None, count=500):
+        """
+        the entries before an offset, or from or after one, for the page to go back or forward in time; with the end of
+        the file reached, the offset the stream of new entries goes on from
+        """
+        min_level = helpers.try_int(min_level, logger.MESSAGE)
+        count = min(max(helpers.try_int(count, 500), 50), 2000)
+        day = self.log_day()
+        if None is not before:
+            entries, at_start, _ = self.read_log_before(helpers.try_int(before), min_level, count)
+            return json_dumps({'html': self.blocks_html(entries), 'at_start': at_start, 'at_end': False, 'day': day})
+        offset = helpers.try_int(start if None is not start else after)
+        entries, at_end, stop = self.read_log_from(offset, min_level, count, None is not start)
+        # a jump, as to the first line of the log, starts at the start when no entry is before it
+        at_start = None is not start and not self.read_log_before(offset, min_level, 1)[0]
+        return json_dumps({'html': self.blocks_html(entries), 'at_start': at_start, 'at_end': at_end,
+                           'offset': stop, 'day': day})
+
+    def view_log_find(self, q='', min_level=logger.MESSAGE):
+        # the entries of yesterday's and today's log with a text, for find to step past the lines the page has
+        q = (q or '').strip()
+        if 2 > len(q):
+            return json_dumps({'offsets': [], 'total': 0})
+        try:
+            offsets, total = self.find_in_log(q, helpers.try_int(min_level, logger.MESSAGE))
+        except self.FindStale:
+            # a newer find of the page took over, the page does not use this answer
+            return json_dumps({'offsets': [], 'total': 0, 'stale': True})
+        return json_dumps({'offsets': offsets, 'total': total})
+
+    @staticmethod
+    def view_log_events(gen=None):
+        # the events of yesterday's and today's log for the menu of the page
+        return json_dumps(log_index.index.events_for(gen))
+
+    def view_log_flow(self, ids='', kinds='', min_level=logger.MESSAGE, most=5000, sig='', before=None, after=None):
+        """
+        the lines of the flows of the events picked on the page and of each event of a kind picked, each a block of the
+        pane with its offset, the line of a picked event and the first line of each flow marked
+        """
+        id_list, kind_list = [helpers.try_int(x, None) for x in ids.split(',') if x], [x for x in kinds.split(',') if x]
+        most = min(max(helpers.try_int(most, 5000), 100), 5000)
+        before = None if None is before else helpers.try_int(before)
+        after = None if None is after else helpers.try_int(after)
+        min_level = helpers.try_int(min_level, logger.MESSAGE)
+        # a block of older or newer lines with none at the level shown, as all debug, goes on to the next block, so a
+        # load of older lines gives lines or reaches the start
+        for _ in range(50):
+            data = log_index.index.flow_for(id_list, kind_list, most, sig, before, after)
+            if data.get('same'):
+                return json_dumps(data)
+            lines = data.pop('lines')
+            html, marked = [], set()
+            for cur_offset, cur_text, cur_picked, cur_start, cur_group in lines:
+                for cur_entry in self.log_entries(cur_text.splitlines(True), min_level):
+                    # the first line of a group shown at the level is its start, its first line may be of a lower level
+                    first = cur_group not in marked
+                    marked.add(cur_group)
+                    html.append(self.with_offset(self.entry_block(self.entry_html(cur_entry)), cur_offset).replace(
+                        'class="log-entry', 'class="log-entry%s%s' % (
+                            ('', ' log-anchor')[cur_picked], ('', ' log-flow-start')[first]), 1))
+            if html or not lines or (None is before and None is after) \
+                    or (None is not before and data.get('at_start')) or (None is not after and data.get('at_end')):
+                break
+            if None is not before:
+                before = lines[0][0]
+            else:
+                after = lines[-1][0]
+        data['html'] = ''.join(html)
+        return json_dumps(data)
 
 
 class WebFileBrowser(MainHandler):
@@ -10918,16 +11867,728 @@ class ApiBuilder(MainHandler):
 
 class Cache(MainHandler):
 
+    # the releases one fetch of the page adds
+    page_size = 100
+    # the newest releases of the last day of each provider on the page, enough to see that its feed works
+    recent_size = 20
+
+    # the releases of the last page load, the fetches of the page that leave them out reuse them for a while: those
+    # wanted, the newest of the last day, and the newest of all when there are neither
+    in_view_memo = (0, set(), set(), set())
+    in_view_memo_secs = 120
+
+    @staticmethod
+    def in_view_keys(shows=None):
+        # the episodes a search wants, as missing or to upgrade, by show and season, decided as wanted_episodes in
+        # search.py does; with shows, only theirs. A paused show is not searched, its wanted episodes are listed too,
+        # the notes of their releases say it is paused, see ignored_reason
+        only = '' if None is shows else ' AND (e.indexer, e.showid) IN (VALUES %s)' % (
+            ','.join('(%d,%d)' % _s for _s in shows) or '(0,0)')
+        with db.DBConnection() as my_db:
+            # a status a search never wants is left out in the db, and the episodes of one season and status come as
+            # one row, so a library of tens of thousands of episodes is a few thousand rows
+            sql_result = my_db.select(
+                'SELECT e.indexer, e.showid, e.season, e.status, s.quality, s.archive_firstmatch,'
+                ' GROUP_CONCAT(e.episode) AS episodes'
+                ' FROM tv_episodes e JOIN tv_shows s ON s.indexer = e.indexer AND s.indexer_id = e.showid'
+                ' WHERE e.status %% 100 NOT IN (%d, %d, %d, %d)%s'
+                ' GROUP BY e.indexer, e.showid, e.season, e.status' % (ARCHIVED, IGNORED, SKIPPED, UNAIRED, only))
+        keys = {}
+        for cur_row in sql_result:
+            cur_status, cur_quality = Quality.split_composite_status(int(cur_row['status']))
+            if sickgear.WANTEDLIST_CACHE.get_wantedlist(cur_row['quality'], cur_row['archive_firstmatch'],
+                                                        cur_quality, cur_status):
+                keys.setdefault((int(cur_row['indexer']), int(cur_row['showid']), int(cur_row['season'])),
+                                set()).update(int(_e) for _e in str(cur_row['episodes']).split(','))
+        return keys
+
+    @classmethod
+    def in_view_seqs(cls, sg_db, keys, since):
+        # the releases of a wanted episode, or a season pack of its season, and apart, the newest of the last day of
+        # each provider; the keys are numbers of the main db, written in the sql so a long list needs no parameter each
+        seqs, recent = set(), set()
+        values = ','.join('(%d,%d,%d)' % cur_key for cur_key in keys)
+        for cur_row in values and sg_db.select(
+                'SELECT seq, indexer, indexerid, season, episodes FROM release_cache'
+                f' WHERE (indexer, indexerid, season) IN (VALUES {values})') or []:
+            episodes = {helpers.try_int(_e) for _e in (cur_row['episodes'] or '').split('|') if _e}
+            if not episodes or episodes & keys[(cur_row['indexer'], cur_row['indexerid'], cur_row['season'])]:
+                seqs.add(cur_row['seq'])
+        for cur_row in sg_db.select('SELECT pid FROM release_provider'):
+            recent.update(_r['seq'] for _r in sg_db.select(
+                'SELECT seq FROM release_cache WHERE provider = ? AND time >= ? ORDER BY seq DESC LIMIT ?',
+                [cur_row['pid'], int(since), cls.recent_size]))
+        return seqs, recent
+
+    @classmethod
+    def in_view(cls, sg_db, fresh=False):
+        # the seq of each release in view, wanted, new and newest, worked out at a page load, reused by its fetches
+        if fresh or cls.in_view_memo_secs < time.time() - cls.in_view_memo[0]:
+            # only the shows with a release in the cache, a part of a big library
+            shows = [(int(_r['indexer']), int(_r['indexerid'])) for _r in sg_db.select(
+                'SELECT DISTINCT indexer, indexerid FROM release_cache')]
+            wanted, recent = cls.in_view_seqs(sg_db, cls.in_view_keys(shows), time.time() - 86400)
+            # nothing wanted or new of the last day, the newest releases are the first view, not an empty table
+            cls.in_view_memo = (time.time(), wanted, recent, set() if wanted or recent else {
+                _r['seq'] for _r in sg_db.select('SELECT seq FROM release_cache ORDER BY seq DESC LIMIT ?',
+                                                 [cls.page_size])})
+        return cls.in_view_memo[1:]
+
+    @staticmethod
+    def in_view_sql(seqs):
+        return seqs and 'seq IN (%s)' % ','.join('%d' % _s for _s in sorted(seqs)) or '0'
+
+    @staticmethod
+    def filter_words(text):
+        # the words of a filter, each must match, one that starts with ! must not; a ! alone is no word; as
+        # wordsMatch of cachePage.js takes them, so the table and the rows fetched agree
+        words = [_w.lower() for _w in text.split() if '!' != _w]
+        return [_w for _w in words if '!' != _w[0]], [_w[1:] for _w in words if '!' == _w[0]]
+
+    @staticmethod
+    def words_match(text, yes, no):
+        text = text.lower()
+        return all(_w in text for _w in yes) and not any(_w in text for _w in no)
+
+    @staticmethod
+    def words_sql(column, text):
+        # the words of a filter as sql of a text column, each a LIKE of its own; a column with no text has none of
+        # a word
+        def like(word):
+            return '%' + re.sub(r'([\\%_])', r'\\\1', word) + '%'
+        yes, no = Cache.filter_words(text)
+        return ([f"{column} LIKE ? ESCAPE '\\'"] * len(yes)
+                + [f"COALESCE({column}, '') NOT LIKE ? ESCAPE '\\'"] * len(no), [like(_w) for _w in yes + no])
+
+    # the reason of each name by the word lists it was checked with, a page load checks every release of the cache and
+    # a check is slow, so a name is checked again only once the lists change
+    ignored_memo = {}
+    # the columns a release is checked by, its first reason not to be picked
+    reason_columns = 'indexer, indexerid, provider, name, season, episodes, quality, release_group, size, time'
+    # the page of the wiki that tells why a search does not pick a release, a note of the page links to its part
+    faq = 'https://github.com/SickGear/SickGear/wiki/FAQ-Why-Not-Found#'
+    # a snatched release links to the history page, not a part of the FAQ
+    history_link = '/history/'
+
+    @staticmethod
+    def ignored(sql_result):
+        """
+        :return: for each release, the first reason a search would not pick it, as a note, the part of the FAQ that
+         tells of it, and whether it is a reject, never picked as things are, or '' when there is none. A reject is
+         checked in the order of a search that uses the cache: the word lists (pass_wordlist_checks in tvcache.py), a
+         provider of anime only, an episode not in the show or a quality the show does not want (want_episode of
+         TVShow), the release groups of an anime show and failed downloads (pick_best_result in search.py); a release
+         with none is a candidate while its episode is not wanted now or its show is paused, a search takes it once the
+         episode is wanted or the show unpaused.
+         A release that history has as snatched is noted, before any reject but a failed download, with a link to
+         history in place of the FAQ part and the time of the snatch as a 4th item; a snatch that failed is a reject.
+         A removed show has no lists or episodes, the global word lists alone decide
+        """
+        show_objs = {}
+        for cur_key in {(_r['indexer'], _r['indexerid']) for _r in sql_result}:
+            show_obj = Cache.show_obj(*cur_key)
+            show_objs[cur_key] = (show_obj, repr([getattr(show_obj, _a, None) for _a in (
+                'rls_ignore_words', 'rls_ignore_words_regex', 'rls_require_words', 'rls_require_words_regex',
+                'rls_global_exclude_ignore', 'rls_global_exclude_require')] + [getattr(sickgear, _a) for _a in (
+                'IGNORE_WORDS', 'IGNORE_WORDS_REGEX', 'REQUIRE_WORDS', 'REQUIRE_WORDS_REGEX')]))
+        # the status of each episode of the shows, the failed downloads and the providers, read once for all releases
+        episodes = {}
+        shows = ','.join('(%d,%d)' % _k for _k, (_so, _) in show_objs.items() if _so)
+        if shows:
+            with db.DBConnection() as my_db:
+                for cur_ep in my_db.select('SELECT indexer, showid, season, episode, status FROM tv_episodes'
+                                           f' WHERE (indexer, showid) IN (VALUES {shows})'):
+                    episodes.setdefault((cur_ep['indexer'], cur_ep['showid'], cur_ep['season']), {})[
+                        cur_ep['episode']] = cur_ep['status']
+        failed = {}
+        if sickgear.USE_FAILED_DOWNLOADS:
+            with db.DBConnection('failed.db') as failed_db:
+                for cur_failed in failed_db.select('SELECT release, size, provider FROM failed'):
+                    failed.setdefault(cur_failed['release'], []).append(
+                        (helpers.try_int(cur_failed['size']), (cur_failed['provider'] or '').lower()))
+        prov_objs = {_p: sickgear.providers.get_by_id(_p) for _p in {_r['provider'] for _r in sql_result}}
+        # the snatches of the shows in history, by show, season, release name and provider name as log_snatch of
+        # history.py writes them, the time of the last of each episode
+        snatches = {}
+        if show_objs:
+            with db.DBConnection() as my_db:
+                for cur_snatch in my_db.select(
+                        'SELECT indexer, showid, season, episode, resource, provider, date FROM history'
+                        ' WHERE (indexer, showid) IN (VALUES %s) AND action IN (%s)' % (
+                            ','.join('(%d,%d)' % _k for _k in show_objs),
+                            ','.join('%d' % _a for _a in Quality.SNATCHED_ANY))):
+                    eps = snatches.setdefault((cur_snatch['indexer'], cur_snatch['showid'], cur_snatch['season'],
+                                               cur_snatch['resource'], (cur_snatch['provider'] or '').lower()), {})
+                    eps[cur_snatch['episode']] = max(eps.get(cur_snatch['episode'], 0), cur_snatch['date'])
+        reasons = []
+        for cur_row in sql_result:
+            prov_obj = prov_objs[cur_row['provider']]
+            # a release snatched before, of an episode it is of, or a season pack of any of its season
+            eps = snatches.get((cur_row['indexer'], cur_row['indexerid'], cur_row['season'], cur_row['name'],
+                                (prov_obj and prov_obj.name or cur_row['provider'] or '').lower()), {})
+            numbers = {helpers.try_int(_e) for _e in (cur_row['episodes'] or '').split('|') if _e}
+            when = max([_d for _e, _d in eps.items() if not numbers or _e in numbers] or [0])
+            reason = Cache.ignored_reason(cur_row, *show_objs[(cur_row['indexer'], cur_row['indexerid'])],
+                                          episodes, failed, prov_obj)
+            # a snatch that failed is a reject, as a search skips it
+            if when and not (reason and 'failed-before' == reason[1]):
+                # history keeps the local time of a snatch, the time of a release is an epoch of the same clock
+                when = datetime.strptime(str(when), '%Y%m%d%H%M%S').timestamp()
+                age = int(time.time() - when)
+                reasons.append(('snatched %s' % ('now' if 60 > age else Cache.age_text(age) + ' ago'),
+                                Cache.history_link, False, when))
+                continue
+            reasons.append(reason)
+        return reasons
+
+    @staticmethod
+    def not_rejected(sql_result):
+        return sum(not (_w and _w[2]) for _w in Cache.ignored(sql_result))
+
+    @staticmethod
+    def ignored_reason(row, show_obj, lists, episodes, failed, prov_obj):
+        memo = Cache.ignored_memo
+        if (row['name'], lists) not in memo:
+            if 500000 < len(memo):
+                memo.clear()
+            memo[(row['name'], lists)] = wordlist_block_reason(row['name'], show_obj=show_obj)
+        word = memo[(row['name'], lists)]
+        if word:
+            # the text of the name a word matched, a regex word can match much of it
+            return ('no required word', 'required-word-missing', True) if 'no required word' == word \
+                else ('ignore word %s' % (word if 30 >= len(word) else word[:29] + '\u2026'), 'ignore-word', True)
+        if not show_obj:
+            return ''
+
+        if prov_obj and prov_obj.anime_only and not show_obj.is_anime:
+            return 'provider is anime only', 'anime-only-provider', True
+
+        # each episode of the release must be in the show, a season pack is of each episode of its season
+        season = episodes.get((row['indexer'], row['indexerid'], row['season']), {})
+        numbers = [helpers.try_int(_e) for _e in (row['episodes'] or '').split('|') if _e] or sorted(season)
+        if not numbers or any(_n not in season for _n in numbers):
+            # the episode list of a show is that of its tv info source
+            return 'episode not listed by %s' % sickgear.TVInfoAPI(getattr(show_obj, 'tvid', row['indexer'])).name, \
+                'episode-number-not-found', True
+        quality = helpers.try_int(row['quality'])
+        initial, upgrade = Quality.split_quality(show_obj.quality)
+        if quality not in initial + upgrade:
+            return 'quality not wanted (%s)' % Quality.get_quality_ui(quality), 'quality-not-wanted', True
+
+        if show_obj.is_anime and show_obj.release_groups:
+            if not row['release_group']:
+                return 'no release group', 'release-group-blocked', True
+            allowed, blocked = show_obj.release_groups.allowed_blocked(row['release_group'])
+            if blocked or not allowed:
+                return 'group %s' % ('on block list', 'not on allow list')[not blocked], 'release-group-blocked', True
+
+        # a failed download of the name at the provider, of the size or with no size, as has_failed matches it
+        size = helpers.try_int(row['size'])
+        prov_name = (prov_obj and prov_obj.name or row['provider'] or '').lower()
+        if any(prov_name == _p and (1 > size or 1 > _s or size == _s)
+               for _s, _p in failed.get(failed_history.prepare_failed_name(row['name']), ())):
+            return 'on failed downloads', 'failed-before', True
+
+        for cur_number in numbers:
+            # the qualities an episode wants by its status, as the wanted tab, in_view_keys, decides; an episode that
+            # wants a first quality takes one of the upgrade qualities only once it has a first
+            cur_status, cur_quality = Quality.split_composite_status(int(season[cur_number]))
+            wanted_quality = sickgear.WANTEDLIST_CACHE.get_wantedlist(
+                show_obj.quality, show_obj.upgrade_once, cur_quality, cur_status, unaired=True)
+            if not (quality in wanted_quality
+                    and (cur_status in (WANTED, UNAIRED, SKIPPED, FAILED) or quality > cur_quality)):
+                return 'not wanted: %s' % (
+                    wanted_quality and quality not in wanted_quality and quality in upgrade and 'upgrade only'
+                    or statusStrings[cur_status].lower()), 'episode-not-wanted', False
+        # a search would take it, but a paused show is not searched
+        if getattr(show_obj, 'paused', False):
+            return 'paused: unpause the show to search', 'show-paused', False
+        return ''
+
+    # the proper level of a release name, a name is parsed for it once
+    proper_memo = {}
+
+    @staticmethod
+    def picks(sql_result):
+        """
+        :return: by seq, the place a search takes a release in among the candidates of its episode, those not rejected,
+         1 the first, once the one before it is set failed the next; recent search takes the best result of each of its
+         providers in their order, by best_candidate as pick_best_result does, then a provider after one with a result
+         only for a better quality, as better_than_found decides; ranked over each release of the episode in the cache,
+         so a place is the same on any page. A season pack has none, as recent search does not take one from the cache.
+         And by episode, its candidates of any provider in two, those a search takes now and the rest, and the name,
+         provider and release group of its 1st pick, or ''.
+         And by seq of a snatched release sent, its place among the releases in the cache at the time of the snatch, and
+         how many that rank above it now came after
+        """
+        from .search import best_candidate, better_than_found
+        from .tvcache import proper_level
+        # the providers of recent search in its order; a release of another provider, or older than the days of the
+        # snatch cache, counts as a candidate but is not ranked
+        order = {_p.get_id(): _n for _n, _p in enumerate(
+            _p for _p in sickgear.providers.sorted_sources() if _p.is_active() and _p.enable_recentsearch)}
+        keys = {(_r['indexer'], _r['indexerid'], _r['season'], _r['episodes']) for _r in sql_result
+                if (_r['episodes'] or '').strip('|')}
+        if not keys:
+            return {}, {}, {}
+        cutoff = sickgear.SNATCH_CACHE_DAYS and int(time.time()) - sickgear.SNATCH_CACHE_DAYS * 86400 or 0
+        with db.DBConnection('snatch.db') as sg_db:
+            rows = sg_db.select(f'SELECT seq, {Cache.reason_columns}, is_repack, properlevel FROM release_cache_url'
+                                f' WHERE (indexer, indexerid, season, episodes) IN (VALUES %s) ORDER BY seq'
+                                % ','.join(['(?,?,?,?)'] * len(keys)), [_v for _k in keys for _v in _k])
+        memo, by_key, counts, sent = Cache.proper_memo, {}, {}, {_r['seq'] for _r in sql_result}
+        kept = []
+        for cur_row, cur_reason in zip(rows, Cache.ignored(rows)):
+            if cur_reason and cur_reason[2]:
+                continue
+            key = (cur_row['indexer'], cur_row['indexerid'], cur_row['season'], cur_row['episodes'])
+            # those a search takes now, and the rest that are not rejects: of an episode not wanted, a paused show, or
+            # snatched before
+            counts.setdefault(key, [0, 0])[bool(cur_reason)] += 1
+            if cur_row['provider'] not in order or cutoff > cur_row['time']:
+                continue
+            memo_key = (cur_row['name'], cur_row['indexer'], cur_row['indexerid'])
+            # kept as the release was added, a release added before they were kept has its name parsed once
+            if None is not cur_row['properlevel']:
+                is_repack, properlevel = bool(cur_row['is_repack']), cur_row['properlevel']
+            else:
+                if memo_key not in memo:
+                    if 500000 < len(memo):
+                        memo.clear()
+                    memo[memo_key] = proper_level(
+                        cur_row['name'], Cache.show_obj(cur_row['indexer'], cur_row['indexerid']), log=False)
+                is_repack, properlevel = memo[memo_key]
+                kept.append([int(is_repack), properlevel, cur_row['seq']])
+            # a result with what best_candidate compares
+            by_key.setdefault(key, {}).setdefault(order[cur_row['provider']], []).append(SimpleNamespace(
+                seq=cur_row['seq'], name=cur_row['name'], quality=helpers.try_int(cur_row['quality']),
+                release_group=cur_row['release_group'], is_repack=is_repack, properlevel=properlevel,
+                provider=cur_row['provider'], time=cur_row['time'],
+                snatched=cur_reason and 3 < len(cur_reason) and cur_row['seq'] in sent and cur_reason[3] or 0))
+
+        if kept:
+            # a name parsed here is kept with its release, so it is parsed once, not again after a restart
+            with db.DBConnection('snatch.db') as sg_db:
+                sg_db.mass_action([['UPDATE release_cache SET is_repack = ?, properlevel = ? WHERE seq = ?', _v]
+                                   for _v in kept])
+
+        def rank(providers):
+            # the results in the order a search takes them, each next as if the one before failed
+            left, ranked = [list(providers[_n]) for _n in sorted(providers)], []
+            while any(left):
+                found = None
+                for cur_results in left:
+                    best = None
+                    for cur_result in cur_results:
+                        best = best_candidate(best, cur_result, log=False)
+                    if best and better_than_found(best, found):
+                        found = best
+                ranked.append(found)
+                for cur_results in left:
+                    found in cur_results and cur_results.remove(found)
+            return ranked
+
+        places, firsts, then = {}, {}, {}
+        for cur_key, cur_providers in by_key.items():
+            ranked = rank(cur_providers)
+            places.update((_r.seq, _n) for _n, _r in enumerate(ranked, 1))
+            firsts[cur_key] = ranked[0]
+            # a snatched release, its place among those in the cache at the time of the snatch, and those that rank
+            # above it now and came after
+            for cur_result in [_r for _r in ranked if _r.snatched]:
+                before = rank({_n: [_r for _r in _l if _r.time <= cur_result.snatched]
+                               for _n, _l in cur_providers.items()})
+                if cur_result in before:
+                    then[cur_result.seq] = (before.index(cur_result) + 1, sum(
+                        cur_result.snatched < _r.time for _r in ranked[:ranked.index(cur_result)]))
+        return places, {_k: (_n[0], _n[1], firsts.get(_k) and (
+            firsts[_k].name, Cache.prov_info(firsts[_k].provider)[0], firsts[_k].release_group or '') or '')
+            for _k, _n in counts.items()}, then
+
+    @staticmethod
+    def ordinal(n):
+        return '%d%s' % (n, 'th' if 10 < n % 100 < 14 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th'))
+
+    @staticmethod
+    def age_text(seconds):
+        seconds = max(0, seconds)
+        return ('now' if 60 > seconds else f'{seconds // 60} m' if 3600 > seconds
+                else f'{seconds // 3600} h' if 86400 > seconds else f'{seconds // 86400} d')
+
+    @staticmethod
+    def filled_links(rows):
+        """
+        :return: the link of each row with the address and dupe details its provider has now, the settings of each
+        provider read once
+        """
+        from .tvcache import link_fill, link_values
+        values = {}
+        return [link_fill(_r['provider'], _r['url'], values.setdefault(_r['provider'], link_values(_r['provider'])))
+                for _r in rows]
+
+    @staticmethod
+    def page_rows(sql_result):
+        from .tvcache import links_for_display
+        places, lines, then = Cache.picks(sql_result)
+        # the page gets the form of each link with placeholders for keys, the whole link is only fetched to copy it
+        sql_result = [dict([(k, cur_row[k]) for k in cur_row.keys() if k not in ('url', 'link', 'link_id')]
+                           + [('id', str(cur_row['id'])), ('link_tip', cur_tip)])
+                      for cur_row, cur_tip in zip(sql_result, links_for_display(Cache.filled_links(sql_result)))]
+
+        # the text of each cell made here, once for each provider, source and show, as a template call for each of a
+        # thousand rows made the page slow
+        prov_by_id = {}
+        slug_by_tvid = {}
+        show_names = {}
+        for cur_row, cur_ignored in zip(sql_result, Cache.ignored(sql_result)):
+            # the candidates of its episode, and its 1st pick, for the line of the episode, see picks
+            cur_row['cands'], cur_row['cands_if'], cur_row['first'] = lines.get(
+                (cur_row['indexer'], cur_row['indexerid'], cur_row['season'], cur_row['episodes']), (0, 0, ''))
+            # the 1st pick by its name and provider, and in short by its group and provider
+            cur_row['first'], cur_row['first_short'] = cur_row['first'] and (
+                '%s (%s)' % cur_row['first'][:2], '%s (%s)' % (cur_row['first'][2] or cur_row['first'][0],
+                                                              cur_row['first'][1])) or ('', '')
+            # when snatched before, when, else a reject or the status of a candidate and the part of the FAQ that tells
+            # of it
+            snatched = cur_ignored and Cache.history_link == cur_ignored[1]
+            cur_row['snatched'] = snatched and cur_ignored[0] or ''
+            # its place at the time it was snatched, and how many better came after
+            if snatched and cur_row['seq'] in then:
+                place_then, better = then[cur_row['seq']]
+                cur_row['snatched'] += ', %s pick then%s' % (
+                    Cache.ordinal(place_then), better and ', %d better came after' % better or '')
+            cur_row['ignored'], cur_row['if_wanted'], cur_row['ignored_link'] = cur_ignored and not snatched and (
+                cur_ignored[2] and cur_ignored[0] or '', not cur_ignored[2] and cur_ignored[0] or '',
+                Cache.faq + cur_ignored[1]) or ('', '', '')
+            pid = cur_row['provider']
+            if pid not in prov_by_id:
+                prov_by_id[pid] = Cache.prov_info(pid, cur_row['link_tip'] or '')
+            # a provider turned off keeps its releases for the days of the cache, one gone keeps them until
+            # clear_unused_providers runs; recent search uses neither, so their rows are marked off
+            cur_row['prov_name'], cur_row['prov_image'], cur_row['prov_off'] = prov_by_id[pid]
+            # the indexer behind an aggregating provider, e.g. NZBHydra 2, its name comes from that provider
+            cur_row['source_attr'] = helpers.xhtml_escape(cur_row.get('source') or '', br=False)
+            cur_row['prov_label'] = '::'.join(filter(None, (cur_row['prov_name'], cur_row['source_attr'])))
+            tvid = cur_row['indexer']
+            if tvid not in slug_by_tvid:
+                slug_by_tvid[tvid] = (tvid in sickgear.TVInfoAPI().all_sources
+                                      and sickgear.TVInfoAPI(tvid).config.get('slug') or '')
+            cur_row['slug'] = slug_by_tvid[tvid]
+            key = (tvid, cur_row['indexerid'])
+            if key not in show_names:
+                show_names[key] = Cache.show_name(*key)
+            cur_row['show_name'] = show_names[key]
+            cur_row['when'] = SGDatetime.sbfdatetime(SGDatetime.fromtimestamp(cur_row['time']))
+            cur_row['age_secs'] = int(time.time()) - helpers.try_int(cur_row['time'])
+            cur_row['age_text'] = Cache.age_text(cur_row['age_secs'])
+            quality = helpers.try_int(cur_row['quality'])
+            cur_row['quality_css'] = Quality.get_quality_css(quality)
+            cur_row['quality_ui'] = Quality.get_quality_ui(quality)
+            cur_row['size'] = helpers.try_int(cur_row['size'])
+            cur_row['size_text'] = 0 < cur_row['size'] and helpers.sizeof_fmt(cur_row['size']).strip() or ''
+            cur_row['version'] = ('', cur_row['version'])[-1 != cur_row['version']]
+            cur_row['name_wbr'] = (cur_row['name'] or '').replace('.', '.<wbr>')
+            cur_row['name_attr'] = helpers.xhtml_escape(cur_row['name'] or '', br=False)
+            cur_row['episodes'] = (cur_row['episodes'] or '').strip('|').replace('|', ',')
+            # season and episodes in one short cell, e.g. 1x08 or 1x08,09, a season pack is its season alone
+            episodes = [helpers.try_int(_e) for _e in cur_row['episodes'].split(',') if _e]
+            cur_row['sxe'] = ('%s' % cur_row['season'] + (episodes and 'x' or '')
+                              + ','.join('%02d' % _e for _e in episodes))
+            cur_row['sxe_sort'] = helpers.try_int(cur_row['season']) * 10000 + (episodes and episodes[0] or 0)
+            # the releases of one show, season and episodes are one line of the page, a season pack is one of its own
+            cur_row['group_key'] = '%s:%s:%s:%s' % (tvid, cur_row['indexerid'], cur_row['season'], cur_row['episodes'])
+            # the place a search takes it in among the releases of its episode, e.g. 1st, see picks
+            cur_row['place'] = place = places.get(cur_row['seq'], 0)
+            cur_row['pick'] = place and Cache.ordinal(place) or ''
+        return sql_result, prov_by_id
+
+    @staticmethod
+    def prov_info(pid, tip=''):
+        """
+        :param pid: provider id
+        :param tip: a link of the provider, as the page shows it
+        :return: name, image and whether off, of a provider; a provider that is gone has no object, its image is the
+         one of its id, or of the kind its links show
+        """
+        prov_obj = sickgear.providers.get_by_id(pid)
+        prov_image = prov_obj and prov_obj.image_name() or sickgear.GenericProvider.image_name_of(
+            pid, ('newznab', 'torrent')[tip.startswith('magnet:') or '.torrent' in tip])
+        return prov_obj and prov_obj.name or pid, prov_image, not (prov_obj and prov_obj.is_active())
+
+    @staticmethod
+    def row_html(r, root):
+        # a row of the table, as rowHtml of cachePage.js makes one for a fetched release, one string for the page, as
+        # a template line for each cell of a few hundred rows made the page slow
+        def e(value):
+            return html.escape('%s' % ('' if None is value else value))
+        # the hint of a provider cell: name, source, off mark and time; the cell holds the id in data-text, a provider
+        # button filters by it, a name can differ between a row and a button
+        when = e('%s%s @ %s' % ('::'.join(filter(None, (r['prov_name'], r.get('source')))),
+                                r['prov_off'] and ' (off)' or '', r['when']))
+        show = e(r['show_name'] or 'removed show %s:%s' % (r['indexer'], r['indexerid']))
+        return ''.join([
+            # the tabs of the page a release of the first view is in, w wanted, r new today, n newest
+            # a release a search would not pick is greyed, and left off the page unless the page shows those
+            '<tr%s data-key="%s" data-q="%s"%s%s><td class="col-cache" data-text="%s">' % (
+                r['ignored'] and ' class="cache-ignored"' or '', e(r['group_key']), e(r['quality']),
+                r.get('cat') and ' data-cat="%s"' % e(r['cat']) or '',
+                # the candidates of its episode, and its 1st pick, for the line of the episode
+                (r['cands'] or r.get('cands_if')) and ' data-cands="%s" data-cands-if="%s" data-first="%s"%s' % (
+                    e(r['cands']), e(r.get('cands_if', 0)), e(r['first']),
+                    r.get('first_short') and ' data-first-short="%s"' % e(r['first_short']) or '') or '',
+                e(r['provider'])),
+            ('<img src="%s/images/providers/%s" class="addQTip" alt="%s" data-hint="%s" width="16" height="16">'
+             % (root, e(r['prov_image']), e(r['prov_name']), when)) if r['prov_image']
+            else '<span class="addQTip" data-hint="%s">%s</span>' % (when, e(r['prov_name'])),
+            '</td><td class="col-show col-wide">',
+            r['show_name'] and (
+                '<a tabindex="-1" href="%s/home/view-show?tvid_prodid=%s:%s#season-%s" data-hint="%s">%s</a>' % (
+                    root, e(r['indexer']), e(r['indexerid']), e(r['season']), show, show))
+            or '<span class="grey-text">%s</span>' % show,
+            '</td><td class="col-cache col-sn col-wide" data-text="%s">%s</td>' % (e(r['sxe_sort']), e(r['sxe'])),
+            # the release filter matches the name in data-text, not the show under it on a narrow screen
+            # the release column sorts by the place a search takes it in, see data-pick in cachePage.js
+            '<td class="col-name-cache" data-text="%s"%s><button type="button" class="cache-name addQTip"'
+            ' tabindex="-1" data-id="%s" data-tip="%s" data-when="%s" aria-label="copy the link of %s">%s</button>' % (
+                e(r['name']), r.get('place') and ' data-pick="%d"' % r['place'] or '', e(r['id']), e(r['link_tip']),
+                when, e(r['name']),
+                '.<wbr>'.join(e(r['name']).split('.'))),
+            r.get('source') and ' <span class="cache-source grey-text">via %s</span>' % e(r['source']) or '',
+            # a note of when it was snatched, a link to history
+            r['snatched'] and ' <a class="cache-snatched-note" href="%s%s" tabindex="-1">%s%s</a>' % (
+                root, Cache.history_link, e(r['snatched']), r['pick'] and ', now %s pick' % e(r['pick']) or '') or '',
+            # a note of why a search would not pick it, or of the status that keeps it from a search for now, a link
+            # to the part of the FAQ that tells of it
+            (r['ignored'] or r['if_wanted']) and ' <a class="%s" href="%s" target="_blank" rel="noopener noreferrer"'
+            ' tabindex="-1">%s</a>' % (('cache-wanted-note', 'cache-ignored-note')[bool(r['ignored'])],
+                                       e(r['ignored_link']), r['ignored'] and 'rejected: %s' % e(r['ignored'])
+                                       or e(r['if_wanted'])) or '',
+            # the place of a release of an episode not wanted now, or of a paused show, is the one it would have once
+            # wanted, or unpaused
+            r['pick'] and not r['snatched'] and (
+                ' <span class="cache-pick" data-hint="the order a search takes the releases of this episode in,'
+                ' once the 1st is set failed the 2nd comes next%s">%s%s pick</span>') % (
+                r['if_wanted'] and ', once the %s' % ('episode is wanted', 'show is unpaused')[
+                    r['if_wanted'].startswith('paused')] or '', r['if_wanted'] and 'would be ' or '',
+                e(r['pick'])) or '',
+            '<span class="cache-show-under grey-text">%s</span></td>' % show,
+            '<td class="col-cache col-tvinfo col-xwide"><i class="icon16 %s"></i> %s</td>' % (
+                e(r['slug']), e(r['indexerid'])),
+            '<td class="col-cache col-age" data-text="%s" data-hint="%s">%s</td>' % (
+                e(r['age_secs']), e(r['when']), e(r['age_text'])),
+            '<td class="col-cache"><span class="quality %s">%s</span></td>' % (e(r['quality_css']), e(r['quality_ui'])),
+            '<td class="col-cache col-group col-wide" data-hint="%s">%s</td>' % (
+                e(r['release_group']), e(r['release_group'])),
+            '<td class="col-cache col-xwide">%s</td>' % e(r['version']),
+            '<td class="col-cache col-size col-wide" data-text="%s">%s</td></tr>' % (e(r['size']), e(r['size_text']))])
+
+    @staticmethod
+    def show_obj(tvid, prodid):
+        try:
+            return helpers.find_show_by_id({int(tvid): int(prodid)})
+        except (BaseException, Exception):
+            return None
+
+    @staticmethod
+    def show_name(tvid, prodid):
+        show_obj = Cache.show_obj(tvid, prodid)
+        return show_obj and show_obj.unique_name or ''
+
     def index(self):
-        with db.DBConnection('cache.db') as sg_db:
-            sql_result = sg_db.select('SELECT * FROM provider_cache')
-            if not sql_result:
-                sql_result = []
+        with db.DBConnection('snatch.db') as sg_db:
+            wanted, recent, newest = self.in_view(sg_db, fresh=True)
+            in_view = self.in_view_sql(wanted | recent | newest)
+            since = int(time.time()) - 86400
+            today = sg_db.select('SELECT COUNT(*) AS n FROM release_cache WHERE time >= ?', [since])[0]['n']
+            # rows are added in time order, so the first and last seq of a provider give its oldest and newest
+            providers = [dict(_r) for _r in sg_db.select(
+                'SELECT p.provider, s.n, o.time AS oldest, w.time AS newest FROM'
+                ' (SELECT provider, COUNT(*) AS n, MIN(seq) AS lo, MAX(seq) AS hi'
+                ' FROM release_cache GROUP BY provider) s'
+                ' JOIN release_provider p ON p.pid = s.provider'
+                ' JOIN release_cache o ON o.seq = s.lo JOIN release_cache w ON w.seq = s.hi'
+                ' ORDER BY s.n DESC')]
+            # the releases of the first view: those that can change what a search does, those of the last day, or the
+            # newest when there are neither
+            sql_result = sg_db.select(f'SELECT * FROM release_cache_url WHERE {in_view} ORDER BY seq DESC')
+            # the releases of each show, the list of shows over the table narrows the table to one
+            groups = [dict(_r) for _r in sg_db.select(
+                'SELECT indexer, indexerid, COUNT(*) AS n, MIN(season) AS lo, MAX(season) AS hi'
+                ' FROM release_cache GROUP BY indexer, indexerid')]
+
+        from .tvcache import note_snatch_cache_since
+        if note_snatch_cache_since():
+            sickgear.save_config()
+        sql_result, prov_by_id = self.page_rows(sql_result)
+        for cur_row in sql_result:
+            cur_row['cat'] = ' '.join(_c for _c, _s in (('w', wanted), ('r', recent), ('n', newest))
+                                      if cur_row['seq'] in _s)
+        # a provider with no row on the page still has its name on its button, the filter of the button matches the name
+        # its fetched rows show
+        for cur_p in providers:
+            if cur_p['provider'] not in prov_by_id:
+                prov_by_id[cur_p['provider']] = self.prov_info(cur_p['provider'])
+        # a provider turned off after those a search uses, each by its count
+        providers.sort(key=lambda _p: prov_by_id[_p['provider']][2])
+        for cur_g in groups:
+            cur_g['show_name'] = self.show_name(cur_g['indexer'], cur_g['indexerid'])
+            # a removed show has no name, its rows and its line name it by its id, as the table filter matches it
+            cur_g['name_attr'] = helpers.xhtml_escape(
+                cur_g['show_name'] or 'removed show %s:%s' % (cur_g['indexer'], cur_g['indexerid']), br=False)
+        groups.sort(key=lambda _g: (not _g['show_name'], _g['show_name'].lower(), _g['indexer'], _g['indexerid']))
+        cache_total = sum(cur_p['n'] for cur_p in providers)
+
+        def option(attrs, name, n_all, seasons=''):
+            # the count of candidates is added after the total once the page has it, see counts
+            head = '%s, %s release%s' % (name, '{:,}'.format(n_all), helpers.maybe_plural(n_all))
+            return '<option %s data-head="%s" data-tail="%s">%s%s</option>' % (attrs, head, seasons, head, seasons)
+        # the list asks for a pick, its first option has no count
+        options = ['<option value="">pick a show\u2026</option>']
+        for cur_g in groups:
+            seasons = 'season%s' % (cur_g['lo'] != cur_g['hi'] and 's %s to %s' % (cur_g['lo'], cur_g['hi'])
+                                    or ' %s' % cur_g['lo'])
+            options.append(option('value="%s:%s" data-name="%s"' % (
+                cur_g['indexer'], cur_g['indexerid'], cur_g['name_attr']), cur_g['name_attr'], cur_g['n'],
+                ', ' + seasons))
 
         t = PageTemplate(web_handler=self, file='cache.tmpl')
         t.cacheResults = sql_result
+        t.cache_rows_html = ''.join(self.row_html(_r, sickgear.WEB_ROOT) for _r in sql_result)
+        t.cache_groups = groups
+        t.cache_group_options = groups and ''.join(options)
+        # a tab with no release is left out, the newest of all stand in for wanted and new today when both are empty;
+        # each by its releases, a show or provider is picked from all; the count of candidates follows, see
+        # counts
+        t.cache_tabs = ([_t for _t in (('w', 'Wanted', len(wanted)),
+                                       ('r', 'New today', len(recent) and max(len(recent), today))) if _t[2]]
+                        or [('n', 'Newest', cache_total)]) + [('show', 'By show', cache_total),
+                                                             ('prov', 'By provider', cache_total)]
+        t.cache_age = self.age_text
+        t.cache_providers = providers
+        t.cache_prov = prov_by_id
+        t.cache_total = cache_total
+        cache_file = db.db_filename('snatch.db')
+        t.cache_mb = os.path.getsize(cache_file) / 1048576 if os.path.isfile(cache_file) else 0
 
         return t.respond()
+
+    def rows(self, before='', prov='', sid='', show='', quality='', group='', name='', age='', rest='', ignored='',
+             **kwargs):
+        # a page of releases newest first, of the whole cache, for the filters, provider buttons and more of the
+        # page; a post with the page token from a logged in user, as link() is; with ignored, also the releases a
+        # search would not pick
+        self.set_header('Content-Type', 'application/json; charset=UTF-8')
+        args = (before, prov, sid, show, quality, group, name, age, rest, ignored)
+        if 'POST' != self.request.method or kwargs or not all(isinstance(_a, str) and 200 > len(_a) for _a in args) \
+                or not all(re.fullmatch(r'[0-9]{0,19}', _a) for _a in (before, age)) \
+                or not re.fullmatch(r'([0-9]{1,9}:[0-9]{1,19})?', sid) or rest not in ('', '1', 'r') \
+                or ignored not in ('', '1'):
+            self.set_status(400)
+            return json_dumps({'rows': [], 'more': False, 'total': 0})
+
+        # a removed show has no name to match, the page names it by its id
+        removed = re.fullmatch(r'"?removed show ([0-9]{1,9}:[0-9]{1,19})"?', show)
+        if removed:
+            sid, show = removed.group(1), ''
+        where, params = [], []
+        if prov:
+            where.append('provider = ?')
+            params.append(prov)
+        if sid:
+            where.append('indexer = ? AND indexerid = ?')
+            params += [int(_n) for _n in sid.split(':')]
+        if show:
+            # snatch.db has no show names, a name is matched to the ids of the show list, the whole name when quoted, as
+            # the table filter takes it
+            exact = 2 < len(show) and show.startswith('"') and show.endswith('"')
+            words = self.filter_words(show)
+            if exact or any(words):
+                ids = ','.join('(%d,%d)' % (_so.tvid, _so.prodid) for _so in sickgear.showList or []
+                               if (show[1:-1].lower() == _so.unique_name.lower() if exact
+                                   else self.words_match(_so.unique_name, *words)))
+                where.append(ids and f'(indexer, indexerid) IN (VALUES {ids})' or '0')
+        words = self.filter_words(quality)
+        if any(words):
+            where.append('quality IN (%s)' % ','.join(
+                [str(_q) for _q in Quality.qualityStrings if self.words_match(Quality.get_quality_ui(_q), *words)]
+                or ['NULL']))
+        for cur_col, cur_text in (('release_group', group), ('name', name)):
+            cur_where, cur_params = self.words_sql(cur_col, cur_text)
+            where += cur_where
+            params += cur_params
+        if age:
+            where.append('time >= ?')
+            params.append(int(time.time()) - int(age))
+        with db.DBConnection('snatch.db') as sg_db:
+            if rest:
+                # those not on the page, of the first view, or of new today alone
+                in_view = self.in_view(sg_db)
+                where.append('NOT ' + self.in_view_sql(in_view[1] if 'r' == rest else set().union(*in_view)))
+            sql_where = ' AND '.join(where) or '1'
+            # keyset paging, a page starts below the seq of the last row of the one before it; whether a search
+            # would pick a release is known once it is read, so without those, rows are read a chunk at a time until a
+            # page is full
+            chunk_size = self.page_size + 1 if ignored else 500
+            last, sql_result = before, []
+            while True:
+                chunk = sg_db.select(
+                    f'SELECT * FROM release_cache_url WHERE {sql_where}' + (last and ' AND seq < ?' or '')
+                    + ' ORDER BY seq DESC LIMIT ?', params + ([int(last)] if last else []) + [chunk_size])
+                sql_result += chunk if ignored else [_r for _r, _w in zip(chunk, self.ignored(chunk))
+                                                     if not (_w and _w[2])]
+                if self.page_size < len(sql_result) or chunk_size > len(chunk):
+                    break
+                last = str(chunk[-1]['seq'])
+            total = total_all = cands = None
+            if not before:
+                total = total_all = sg_db.select(
+                    f'SELECT COUNT(*) AS n FROM release_cache_url WHERE {sql_where}', params)[0]['n']
+                # each release that matches is checked, the candidates count, so the page knows a filter of rejects
+                # alone with the rejects shown too
+                cands = self.not_rejected(sg_db.select(
+                    f'SELECT {self.reason_columns} FROM release_cache_url WHERE {sql_where}', params))
+                if not ignored:
+                    total = cands
+        return json_dumps({'rows': self.page_rows(sql_result[:self.page_size])[0],
+                           'more': self.page_size < len(sql_result), 'total': total, 'total_all': total_all,
+                           'candidates': cands})
+
+    def counts(self, **kwargs):
+        # the candidates of each tab, provider and show, asked for once the page is drawn, as each release
+        # of the cache is checked, which a page load does not wait for; a post with the page token, as rows() is
+        self.set_header('Content-Type', 'application/json; charset=UTF-8')
+        if 'POST' != self.request.method or kwargs:
+            self.set_status(400)
+            return json_dumps({})
+        with db.DBConnection('snatch.db') as sg_db:
+            wanted = self.in_view(sg_db)[0]
+            every = sg_db.select(f'SELECT seq, {self.reason_columns} FROM release_cache_url')
+        # each count in two, the releases a search takes now, and the rest that are not rejects: of an episode not
+        # wanted, a paused show, or snatched before; a reject in neither
+        since, tabs, provs, shows = int(time.time()) - 86400, {}, {}, {}
+        for cur_row, cur_reason in zip(every, self.ignored(every)):
+            if cur_reason and cur_reason[2]:
+                continue
+            n = bool(cur_reason)
+            for cur_counts, cur_key in [(tabs, _t) for _t in ('n', 'show', 'prov')] + [
+                    (tabs, 'w')] * (cur_row['seq'] in wanted) + [(tabs, 'r')] * (since <= cur_row['time']) + [
+                    (provs, cur_row['provider']), (shows, '%s:%s' % (cur_row['indexer'], cur_row['indexerid']))]:
+                cur_counts.setdefault(cur_key, [0, 0])[n] += 1
+        return json_dumps({'tabs': tabs, 'provs': provs, 'shows': shows})
+
+    def link(self, rid=None, **kwargs):
+        # the whole link of a release, for the copy button only; a post with the page token from a logged in user,
+        # so a link or a script of another site cannot ask for it, and the id is a 64 bit number and nothing else
+        self.set_header('Content-Type', 'application/json; charset=UTF-8')
+        if 'POST' != self.request.method or kwargs or not isinstance(rid, str) \
+                or not re.fullmatch(r'-?[0-9]{1,19}', rid) or not -2 ** 63 <= int(rid) < 2 ** 63:
+            self.set_status(400)
+            return json_dumps({'url': ''})
+        with db.DBConnection('snatch.db') as sg_db:
+            rows = sg_db.select('SELECT provider, url FROM release_cache_url WHERE id = ?', [int(rid)])
+        # the link with the address and dupe details its provider has now
+        from .tvcache import link_fill
+        return json_dumps({'url': rows and link_fill(rows[0]['provider'], rows[0]['url']) or ''})
 
 
 class CachedImages(MainHandler):

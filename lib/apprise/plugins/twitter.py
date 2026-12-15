@@ -58,9 +58,10 @@ from requests_oauthlib import OAuth1
 
 from ..attachment.base import AttachBase
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..url import PrivacyMode
-from ..utils.parse import parse_bool, parse_list, validate_regex
+from ..utils.parse import parse_bool, parse_choice, parse_list, validate_regex
 from .base import NotifyBase
 
 IS_USER = re.compile(r"^\s*@?(?P<user>[A-Z0-9_]+)$", re.I)
@@ -241,25 +242,25 @@ class NotifyTwitter(NotifyBase):
         if not self.ckey:
             msg = "An invalid Twitter Consumer Key was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         self.csecret = validate_regex(csecret)
         if not self.csecret:
             msg = "An invalid Twitter Consumer Secret was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         self.akey = validate_regex(akey)
         if not self.akey:
             msg = "An invalid Twitter Access Key was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         self.asecret = validate_regex(asecret)
         if not self.asecret:
             msg = "An invalid Access Secret was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Store our webhook mode
         self.mode = (
@@ -268,16 +269,14 @@ class NotifyTwitter(NotifyBase):
             else mode.lower()
         )
 
-        if mode and isinstance(mode, str):
-            self.mode = next(
-                (a for a in TWITTER_MESSAGE_MODES if a.startswith(mode)), None
-            )
+        if mode and isinstance(mode, str) and mode.strip():
+            self.mode = parse_choice(mode, TWITTER_MESSAGE_MODES)
             if self.mode not in TWITTER_MESSAGE_MODES:
                 msg = (
                     f"The Twitter message mode specified ({mode}) is invalid."
                 )
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
         else:
             self.mode = self.template_args["mode"]["default"]
 
@@ -287,28 +286,21 @@ class NotifyTwitter(NotifyBase):
         # Prepare Image Batch Mode Flag
         self.batch = batch
 
-        # Track any errors
-        has_error = False
-
         # Identify our targets
         self.targets = []
+
+        # Users we could not make sense of; kept so url() can write them back
+        self.invalid_targets = []
         for target in parse_list(targets):
             match = IS_USER.match(target)
             if match and match.group("user"):
                 self.targets.append(match.group("user"))
                 continue
 
-            has_error = True
             self.logger.warning(
-                f"Dropped invalid Twitter user ({target}) specified.",
+                "Dropped invalid Twitter user (%s) specified.", target
             )
-
-        if has_error and not self.targets:
-            # We have specified that we want to notify one or more individual
-            # and we failed to load any of them.  Since it's also valid to
-            # notify no one at all (which means we notify ourselves), it's
-            # important we don't switch from the users original intentions
-            self.targets = None
+            self.invalid_targets.append(target)
 
         # Initialize our cache values
         self._whoami_cache = None
@@ -326,7 +318,11 @@ class NotifyTwitter(NotifyBase):
     ):
         """Perform Twitter Notification."""
 
-        if self.targets is None:
+        if not self.targets and self.invalid_targets:
+            # We have specified that we want to notify one or more individual
+            # and we failed to load any of them.  Since it's also valid to
+            # notify no one at all (which means we notify ourselves), it's
+            # important we don't switch from the users original intentions
             self.logger.warning("No valid Twitter targets to notify.")
             return False
 
@@ -502,6 +498,11 @@ class NotifyTwitter(NotifyBase):
                 payloads.append(payload_)
 
         for no, payload in enumerate(payloads, start=1):
+            # Skip a tweet that was already posted so a retry does not
+            # repeat it (X rejects duplicate tweets anyway)
+            if self.is_delivered(no):
+                continue
+
             # Send Tweet via v2 (JSON body required)
             postokay, response = self._fetch(
                 self.twitter_tweet,
@@ -549,6 +550,9 @@ class NotifyTwitter(NotifyBase):
                 no,
                 len(payloads),
             )
+
+            # Posted; a retry can safely skip this tweet.
+            self.mark_delivered(no)
 
         return not has_error
 
@@ -604,6 +608,12 @@ class NotifyTwitter(NotifyBase):
 
         for no, payload in enumerate(payloads, start=1):
             for screen_name, user_id in targets.items():
+                # Skip a recipient that already accepted this message so
+                # a retry does not deliver it twice.
+                delivery_key = (no, user_id)
+                if self.is_delivered(delivery_key):
+                    continue
+
                 # v2 DM endpoint embeds the recipient user_id in the URL
                 url = self.twitter_dm.format(user_id)
 
@@ -619,6 +629,9 @@ class NotifyTwitter(NotifyBase):
                     f"Sent [{no:02d}/{len(payloads):02d}] "
                     f"Twitter DM notification to @{screen_name}."
                 )
+
+                # Delivered; a retry can safely skip this recipient.
+                self.mark_delivered(delivery_key)
 
         return not has_error
 
@@ -910,15 +923,17 @@ class NotifyTwitter(NotifyBase):
                 asecret=self.pprint(
                     self.asecret, privacy, mode=PrivacyMode.Secret, safe=""
                 ),
-                targets=(
-                    "/".join(
-                        [
-                            NotifyTwitter.quote(f"@{target}", safe="@")
-                            for target in self.targets
-                        ]
-                    )
-                    if self.targets
-                    else ""
+                # Invalid users follow the valid ones so they are refused
+                # again on reload instead of falling back to ourselves
+                targets="/".join(
+                    [
+                        NotifyTwitter.quote(f"@{target}", safe="@")
+                        for target in self.targets
+                    ]
+                    + [
+                        NotifyTwitter.quote(target, safe="@")
+                        for target in self.invalid_targets
+                    ]
                 ),
                 params=NotifyTwitter.urlencode(params),
             )

@@ -1,4 +1,5 @@
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import parse_bool as parse_bool, parse_list as parse_list
 from .base import NotifyBase as NotifyBase
@@ -54,6 +55,8 @@ class NotifyMQTT(NotifyBase):
         """Returns the URL built dynamically based on specified arguments."""
     def __len__(self) -> int:
         """Returns the number of targets associated with this notification."""
+    def __del__(self) -> None:
+        """Close our broker connection and stop the network thread."""
     @staticmethod
     def parse_url(url):
         """There are no parameters nessisary for this protocol; simply having

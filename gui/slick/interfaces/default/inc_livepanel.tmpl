@@ -15,10 +15,9 @@
 #set $init_title_backart = $panel_title['backart_' + ('off', 'on')[$mainvar('DISPLAY_SHOW_BACKGROUND') and $has_art]]
 #set $init_title_view = $panel_title['viewmode%s' % ((1, 0)[not $mainvar('DISPLAY_SHOW_VIEWMODE')], $mainvar('DISPLAY_SHOW_VIEWMODE'))[$mainvar('DISPLAY_SHOW_BACKGROUND') and $has_art]]
 ##
-<script>
-	config.panelTitles = $panel_title;
-</script>
-<script src="$sbRoot/js/livepanel.js?v=$sbPID"></script>
+<script type="application/json">$sg_json({'config': {'panelTitles': $panel_title}})</script>
+<script src="$sg_root/js/page_config.js?v=$sg_pid"></script>
+<script src="$sg_root/js/livepanel.js?v=$sg_pid"></script>
 
 <div id="livepanel" class="off $getVar('fanart_panel', 'highlight2')">
 	<span class="over-layer0">
@@ -49,7 +48,7 @@
 #else
     #try
         #set $link = $anon_url('https://fanart.tv/?s=', $clean_show_name, '&sect=1')
-		<a id="back-art" title="No art! Force full update or add one to fanart.tv if none available" href="$link" rel="noreferrer" onclick="window.open(this.href, '_blank'); return !1;"><i class="icon-glyph fatv"></i></a>
+		<a class="ext-open" id="back-art" title="No art! Force full update or add one to fanart.tv if none available" href="$link" rel="noreferrer"><i class="icon-glyph fatv"></i></a>
     #except
 		<a id="back-art" title="No art available!" href="#"><i class="icon-glyph image"></i></a>
     #end try

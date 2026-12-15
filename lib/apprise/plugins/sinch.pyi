@@ -1,4 +1,5 @@
 from ..common import NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import is_phone_no as is_phone_no, parse_phone_no as parse_phone_no, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
@@ -30,6 +31,7 @@ class NotifySinch(NotifyBase):
     region: Incomplete
     source: Incomplete
     targets: Incomplete
+    invalid_targets: Incomplete
     def __init__(self, service_plan_id, api_token, source, targets=None, region=None, **kwargs) -> None:
         """Initialize Sinch Object."""
     def send(self, body, title: str = '', notify_type=..., **kwargs):

@@ -8,6 +8,7 @@ config.ini*
 cache.db*
 failed.db*
 sickbeard.db*
+snatch.db*
 server.crt
 server.key
 

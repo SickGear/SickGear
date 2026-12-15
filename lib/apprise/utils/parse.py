@@ -24,9 +24,12 @@
 # CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
+from bisect import bisect_left, bisect_right
 import contextlib
+from email.utils import formataddr as _formataddr
 from functools import reduce
 import re
+from typing import Any, Optional
 from urllib.parse import quote, unquote, urlencode as _urlencode, urlparse
 
 from .disk import tidy_path
@@ -37,9 +40,10 @@ from .disk import tidy_path
 #  - schema://path
 #  - schema://path?kwargs
 #
+#  Surrounding whitespace is stripped before matching; matching it here
+#  is very slow on long runs of spaces.
 VALID_URL_RE = re.compile(
-    r"^[\s]*((?P<schema>[^:\s]+):[/\\]+)?((?P<path>[^?]+)"
-    r"(\?(?P<kwargs>.+))?)?[\s]*$",
+    r"^((?P<schema>[^:\s]+):[/\\]+)?((?P<path>[^?]+)(\?(?P<kwargs>.+))?)?$",
 )
 VALID_QUERY_RE = re.compile(r"^(?P<path>.*[/\\])(?P<query>[^/\\]+)?$")
 
@@ -51,6 +55,15 @@ VALID_QUERY_RE = re.compile(r"^(?P<path>.*[/\\])(?P<query>[^/\\]+)?$")
 # '@' in a jsDelivr version selector) is never re-percent-encoded when a
 # URL is reconstructed.
 URL_PATH_SAFE_CHARS = "/:@!$&'()*+="
+
+# The same characters without the slash, for quoting one path segment.
+# An encoded slash (%2F) inside a segment then stays encoded.
+URL_SEGMENT_SAFE_CHARS = URL_PATH_SAFE_CHARS.replace("/", "")
+
+# The same characters plus '%', for quoting a path that is already
+# percent-encoded (the way parse_url() returns it).  Existing escapes
+# such as %20 or %2F are kept instead of being encoded a second time.
+URL_ENCODED_PATH_SAFE_CHARS = URL_PATH_SAFE_CHARS + "%"
 
 # delimiters used to separate values when content is passed in by string.
 # This is useful when turning a string into a list
@@ -87,9 +100,15 @@ URL_DETAILS_RE = re.compile(
 # The expression also parses the general email as well such as:
 #   - user@example.com
 #   - label+user@example.com
+#
+# re.ASCII keeps the address to plain a-z letters.  Without it, ignoring
+# case also lets look-alike letters through (such as the Kelvin sign for K).
+# The label is kept to printable ASCII too ([!-*,-~] is ! to ~ without +),
+# since mail servers can't take any other character in an address.  A
+# display name may still hold any character
 GET_EMAIL_RE = re.compile(
-    r'(([\s"\']+)?(?P<name>[^:<\'"]+)?[:<\s\'"]+)?'
-    r"(?P<full_email>((?P<label>[^+]+)\+)?"
+    r'(([\s"\']{0,32})?(?P<name>[^:<\'"]{0,128})?[:<\s\'"]{1,32})?'
+    r"(?P<full_email>((?P<label>[!-*,-~]{1,128})\+)?"
     r"(?P<email>(?P<userid>[a-z0-9_!#$%&*/=?%`{|}~^-]+"
     r"(?:\.[a-z0-9_!#$%&\'*/=?%`{|}~^-]+)"
     r"*)@(?P<domain>("
@@ -97,16 +116,18 @@ GET_EMAIL_RE = re.compile(
     r"[a-z0-9](?:[a-z0-9_-]*[a-z0-9]))|"
     r"[a-z0-9][a-z0-9_-]{5,})))"
     r"\s*>?",
-    re.IGNORECASE,
+    re.IGNORECASE | re.ASCII,
 )
 
 # A simple verification check to make sure the content specified
 # rougly conforms to a phone number before we parse it further
 IS_PHONE_NO = re.compile(r"^\+?(?P<phone>[0-9\s)(+-]+)\s*$")
 
-# Regular expression used to destinguish between multiple phone numbers
+# Regular expression used to destinguish between multiple phone numbers.
 PHONE_NO_DETECTION_RE = re.compile(
-    r"((?:[+(][+(\s]*)?[0-9][0-9()\s-]+[0-9])(?=$|[\s,+(]+[0-9])", re.I
+    r"((?:[+(][+(\s]{0,32})?[0-9][0-9()\s-]{1,32}[0-9])"
+    r"(?=$|[\s,+(]+[0-9])",
+    re.I,
 )
 
 IS_DOMAIN_SERVICE_TARGET = re.compile(
@@ -122,10 +143,10 @@ DOMAIN_SERVICE_TARGET_DETECTION_RE = re.compile(
     re.I,
 )
 
-# Support for prefix: (string followed by colon) infront of phone no
+# Support for prefix: (string followed by colon) infront of phone no.
 PHONE_NO_WPREFIX_DETECTION_RE = re.compile(
-    r"((?:[a-z]+:)?(?:[+(][+(\s]*)?[0-9][0-9()\s-]+[0-9])"
-    r"(?=$|(?:[a-z]+:)?[\s,+(]+[0-9])",
+    r"((?:[a-z]{1,32}:)?(?:[+(][+(\s]{0,32})?[0-9][0-9()\s-]{1,32}[0-9])"
+    r"(?=$|(?:[a-z]{1,32}:)?[\s,+(]+[0-9])",
     re.I,
 )
 
@@ -144,10 +165,24 @@ CALL_SIGN_DETECTION_RE = re.compile(
     re.I,
 )
 
-# Regular expression used to destinguish between multiple URLs
+# Regular expression used to destinguish between multiple URLs.
+# parse_urls() finds the same URLs with _find_urls(), which reads the text
+# once; this expression is kept for anyone who uses it directly.
 URL_DETECTION_RE = re.compile(
-    r"([a-z0-9]+?:\/\/.*?)(?=$|[\s,]+[a-z0-9]{1,32}?:\/\/)", re.I
+    r"((?<![a-z0-9])[a-z0-9]+?:\/\/.*?)"
+    r"(?=$|[\s,;]{1,32}[a-z0-9]{1,32}?:\/\/)",
+    re.I,
 )
+
+# Where a URL may start: a schema that is not the tail of a longer run of
+# letters and digits, followed by "://".
+URL_START_RE = re.compile(r"(?<![a-z0-9])[a-z0-9]+?:\/\/", re.I)
+
+# A run of the delimiters that may sit between two URLs.
+URL_DELIMITER_RUN_RE = re.compile(r"[\s,;]+")
+
+# A schema of at most 32 characters, directly after a delimiter run.
+URL_NEXT_SCHEMA_RE = re.compile(r"[a-z0-9]{1,32}:\/\/", re.I)
 
 # No leading separator; first-char anchors make separator positions O(1)-fail
 # so findall skips them without any backtracking blowup.
@@ -176,11 +211,6 @@ UUID4_RE = re.compile(
 VALID_PYTHON_FILE_RE = re.compile(r".+\.py(o|c)?$", re.IGNORECASE)
 
 # Keys created exclusively by full-mode (simple=False) parse_qsd() calls.
-# Simple-mode calls produce only 'qsd'; full-mode adds all three of these.
-# Used both internally by parse_qsd() and externally to detect whether a
-# result dict came from a full-mode parse without re-enumerating the names.
-# Stored as a tuple (not frozenset) so that dict construction order is
-# deterministic across Python runs regardless of PYTHONHASHSEED.
 QSD_FULL_MODE_KEYS = ("qsd+", "qsd-", "qsd:")
 
 # validate_regex() utilizes this mapping to track and re-use pre-complied
@@ -196,7 +226,7 @@ def is_ipaddr(addr, ipv4=True, ipv6=True):
         #       validating-ipv4-addresses-with-regexp
         re_ipv4 = re.compile(
             r"^(?P<ip>((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}"
-            r"(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?))$"
+            r"(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?))\Z"
         )
         match = re_ipv4.match(addr)
         if match is not None:
@@ -210,8 +240,28 @@ def is_ipaddr(addr, ipv4=True, ipv6=True):
         # IPV6 URLs should be enclosed in square brackets when placed on a URL
         #   Source: https://tools.ietf.org/html/rfc2732
         #   - For this reason, they are additionally checked for existance
+        #
+        # The brackets are taken off before matching so that the pattern
+        # below can be anchored at both ends. Anchoring matters: without a
+        # closing anchor the pattern is happy to match just the leading
+        # part of an address and hand that shortened value back, so
+        # something like 2001:db8::1 would come back as 2001:db8:: and
+        # point at a completely different machine.
+        ip = addr
+        if ip[:1] == "[":
+            if ip[-1:] != "]":
+                # Brackets have to come in pairs
+                return False
+
+            # Drop the brackets so the address can be matched on its own
+            ip = ip[1:-1]
+
+        elif ip[-1:] == "]":
+            # Brackets have to come in pairs
+            return False
+
         re_ipv6 = re.compile(
-            r"\[?(?P<ip>(([0-9a-f]{1,4}:){7,7}[0-9a-f]{1,4}|([0-9a-f]{1,4}:)"
+            r"^(?P<ip>(([0-9a-f]{1,4}:){7,7}[0-9a-f]{1,4}|([0-9a-f]{1,4}:)"
             r"{1,7}:|([0-9a-f]{1,4}:){1,6}:[0-9a-f]{1,4}|([0-9a-f]{1,4}:){1,5}"
             r"(:[0-9a-f]{1,4}){1,2}|([0-9a-f]{1,4}:){1,4}"
             r"(:[0-9a-f]{1,4}){1,3}|([0-9a-f]{1,4}:){1,3}"
@@ -223,11 +273,11 @@ def is_ipaddr(addr, ipv4=True, ipv6=True):
             r"|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|"
             r"1{0,1}[0-9]){0,1}[0-9])|([0-9a-f]{1,4}:){1,4}:((25[0-5]|"
             r"(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|"
-            r"1{0,1}[0-9]){0,1}[0-9])))\]?",
+            r"1{0,1}[0-9]){0,1}[0-9])))\Z",
             re.I,
         )
 
-        match = re_ipv6.match(addr)
+        match = re_ipv6.match(ip)
         if match is not None:
             # Return our matched IP between square brackets since that is
             # required for URL formatting as per RFC 2732.
@@ -252,7 +302,7 @@ def is_hostname(hostname, ipv4=True, ipv6=True, underscore=True):
     labels = hostname.split(".")
 
     # ipv4 check
-    if len(labels) == 4 and re.match(r"^[0-9.]+$", hostname):
+    if len(labels) == 4 and re.match(r"^[0-9.]+\Z", hostname):
         return is_ipaddr(hostname, ipv4=ipv4, ipv6=False)
 
     # - RFC 1123 permits hostname labels to start with digits
@@ -265,17 +315,21 @@ def is_hostname(hostname, ipv4=True, ipv6=True, underscore=True):
     #   being able to address services in other stacks, we also allow
     #   underscores in hostnames (if flag is set accordingly)
     # - labels can not exceed 63 characters
-    # - allow single character alpha characters
+    # - allow single character alpha and numeric labels (0.pool.ntp.org)
     allowed = re.compile(
         (
-            r"^([a-z0-9][a-z0-9_-]{1,62}|[a-z_-])(?<![_-])$"
+            r"^([a-z0-9][a-z0-9_-]{1,62}|[a-z0-9_-])(?<![_-])\Z"
             if underscore
-            else r"^([a-z0-9][a-z0-9-]{1,62}|[a-z-])(?<!-)$"
+            else r"^([a-z0-9][a-z0-9-]{1,62}|[a-z0-9-])(?<!-)\Z"
         ),
         re.IGNORECASE,
     )
 
-    if not all(allowed.match(x) for x in labels):
+    if not all(allowed.match(x) for x in labels) or (
+        # A single digit label is only accepted inside a named host
+        # (0.pool.ntp.org), never in plain numbers such as 1.2.3
+        re.match(r"^[0-9.]+\Z", hostname) and any(len(x) == 1 for x in labels)
+    ):
         return is_ipaddr(hostname, ipv4=ipv4, ipv6=ipv6)
 
     return hostname
@@ -460,6 +514,35 @@ def is_call_sign(callsign):
     }
 
 
+def formataddr(pair: tuple[Any, str], charset: str = "utf-8") -> str:
+    """Return a display name and email address written as one sender.
+
+    - Works like email.utils.formataddr(): ``(name, address)`` gives
+      ``Name <address>``, with the name quoted or encoded where email needs
+      it, and a missing name gives the address alone.
+    - An address with non-ASCII characters makes the standard version
+      raise.  It is written as given instead, so the caller can refuse it
+      the usual way (``is_email()`` never accepts it).
+    """
+    try:
+        return _formataddr(pair, charset=charset)
+
+    except UnicodeEncodeError:
+        # The standard version only takes an address made of ASCII
+        # characters, so the address is written as it was given
+        name, address = pair
+        if not name:
+            # No name, so the address is the whole sender
+            return address
+
+        # The name is still quoted or encoded the standard way.  Given an
+        # empty address, the standard version ends with "<>", which the
+        # real address then fills in
+        return "{}<{}>".format(
+            _formataddr((name, ""), charset=charset)[:-2], address
+        )
+
+
 def is_email(address):
     """Determine if the specified entry is an email address.
 
@@ -484,6 +567,12 @@ def is_email(address):
 
     except TypeError:
         # not parseable content
+        return False
+
+    if match and match.end() < len(address.rstrip()):
+        # Only the start of the text reads as an address; a character the
+        # address can't hold follows it (me@test.exämple would otherwise
+        # be read as me@test.ex, a different domain)
         return False
 
     if match:
@@ -601,6 +690,20 @@ def parse_qsd(qs, simple=False, plus_to_space=False, sanitize=True):
     return result
 
 
+def quote_path(path: str) -> str:
+    """Return a URL path in the form parse_url() gives it.
+
+    - Each segment is decoded and re-encoded on its own, so an encoded
+      slash (%2F) stays part of its segment instead of splitting it.
+    - RFC 3986 path characters some services use literally are kept.
+    - Commas and semicolons stay encoded, since Apprise splits on them.
+    """
+    return "/".join(
+        quote(unquote(segment), safe=URL_SEGMENT_SAFE_CHARS)
+        for segment in path.split("/")
+    )
+
+
 def parse_url(
     url,
     default_schema="http",
@@ -710,7 +813,7 @@ def parse_url(
     )
 
     qsdata = ""
-    match = VALID_URL_RE.search(url)
+    match = VALID_URL_RE.search(url.strip())
     if match:
         # Extract basic results (with schema present)
         result["schema"] = (
@@ -753,12 +856,7 @@ def parse_url(
 
     # Parse results
     result["host"] = parsed[1].strip()
-    # Preserve RFC 3986 path characters used literally by some services.
-    # Keep commas and semicolons encoded because Apprise uses them as
-    # delimiters.
-    result["fullpath"] = quote(
-        unquote(tidy_path(parsed[2].strip())), safe=URL_PATH_SAFE_CHARS
-    )
+    result["fullpath"] = quote_path(tidy_path(parsed[2].strip()))
 
     try:
         # Handle trailing slashes removed by tidy_path
@@ -803,9 +901,11 @@ def parse_url(
                 r"[:]+", result["user"]
             )[:2]
 
-    # Port Parsing
+    # Port Parsing. An IPv6 address keeps its square brackets; whatever is
+    # inside them (any case, an embedded IPv4 address) is checked by
+    # is_hostname() below
     pmatch = re.search(
-        r"^(?P<host>(\[[0-9a-f:]+\]|[^:]+)):(?P<port>[^:]*)$", result["host"]
+        r"^(?P<host>(\[[^\]]+\]|[^:]+)):(?P<port>[^:]*)$", result["host"]
     )
 
     if pmatch:
@@ -930,6 +1030,90 @@ def parse_bool(arg, default=False):
     return bool(arg)
 
 
+def parse_choice(
+    value: Any,
+    choices: Any,
+    default: Optional[Any] = None,
+    length: Optional[int] = None,
+) -> Optional[Any]:
+    """Match a value to one of the choices.
+
+    - Case and surrounding spaces in the value are ignored.
+    - An exact match wins; otherwise the first choice (in the order given)
+      that starts with the value is returned, so abbreviations work.
+    - Set length to only compare the first few characters of the value;
+      with length=2, "highest" matches "high". An invalid length is
+      ignored.
+    - Choices can be a list, tuple, dict (its keys) or a str Enum.
+    - The matching choice is returned as-is; default is returned when
+      nothing matches or the input can not be used.
+    """
+
+    if not isinstance(value, str):
+        # Only strings can be matched
+        return default
+
+    # Ignore case and surrounding spaces
+    value = value.strip().lower()
+    if not value:
+        # Nothing to match against
+        return default
+
+    if isinstance(choices, str):
+        # A single string is a single choice, not a set of characters
+        choices = (choices,)
+
+    try:
+        # Pair each choice with its lowercase name; keep the order given
+        options = [(c, c.lower()) for c in choices if isinstance(c, str)]
+
+    except Exception:
+        # Choices can not be iterated over (or broke while we tried)
+        return default
+
+    # An exact match always wins
+    for choice, name in options:
+        if name == value:
+            return choice
+
+    if isinstance(length, int) and not isinstance(length, bool) and length > 0:
+        # Only the first few characters of our value are compared
+        value = value[:length]
+
+    # Otherwise take the first choice that starts with our value
+    return next(
+        (choice for choice, name in options if name.startswith(value)),
+        default,
+    )
+
+
+def _flatten_values(*args):
+    """Yield values from nested lists, sets, and tuples.
+
+    Iterative traversal handles deep nesting. A list that appears more than
+    once is walked each time, but a list found inside itself is skipped.
+    """
+    # The lists we are currently inside of
+    active = set()
+    pending = [(None, iter(args))]
+    while pending:
+        for arg in pending[-1][1]:
+            if not isinstance(arg, (set, list, tuple)):
+                yield arg
+                continue
+
+            if id(arg) not in active:
+                # Walk this list first, then resume its parent where we left
+                # off so the original order is kept
+                active.add(id(arg))
+                pending.append((id(arg), iter(arg)))
+                break
+
+        else:
+            # Everything at this level has been handled
+            active.discard(pending.pop()[0])
+
+
 def parse_domain_service_targets(
     *args, store_unparseable=True, domain="notify", **kwargs
 ):
@@ -947,61 +1131,54 @@ def parse_domain_service_targets(
     """
 
     result = []
-    for arg in args:
+    for arg in _flatten_values(*args):
         if isinstance(arg, str) and arg:
             _result = DOMAIN_SERVICE_TARGET_DETECTION_RE.findall(arg)
             if _result:
                 result += _result
 
             elif not _result and store_unparseable:
-                # we had content passed into us that was lost because it was
-                # so poorly formatted that it didn't even come close to
-                # meeting the regular expression we defined. We intentially
-                # keep it as part of our result set so that parsing done
-                # at a higher level can at least report this to the end user
-                # and hopefully give them some indication as to what they
-                # may have done wrong.
+                # Keep invalid values so callers can report them to the user.
                 result += list(filter(bool, re.split(STRING_DELIMITERS, arg)))
-
-        elif isinstance(arg, (set, list, tuple)):
-            # Use recursion to handle the list of phone numbers
-            result += parse_domain_service_targets(
-                *arg, store_unparseable=store_unparseable, domain=domain
-            )
 
     return result
 
 
-def parse_phone_no(*args, store_unparseable=True, prefix=False, **kwargs):
+def parse_phone_no(
+    *args: Any,
+    store_unparseable: bool = True,
+    prefix: bool = False,
+    **kwargs: Any,
+) -> list[str]:
     """Takes a string containing phone numbers separated by comma's and/or
     spaces and returns a list."""
 
+    # Pick the pattern that finds our phone numbers
+    detect = (
+        PHONE_NO_DETECTION_RE if not prefix else PHONE_NO_WPREFIX_DETECTION_RE
+    )
+
     result = []
-    for arg in args:
+    for arg in _flatten_values(*args):
         if isinstance(arg, str) and arg:
-            result_ = (
-                PHONE_NO_DETECTION_RE
-                if not prefix
-                else PHONE_NO_WPREFIX_DETECTION_RE
-            ).findall(arg)
-            if result_:
-                result += result_
+            # A phone number never holds a comma, a semicolon or a bracket,
+            # so each entry between them is read on its own.  A bad entry
+            # then can not hide the phone number written next to it.
+            for entry in re.split(STRING_DELIMITERS_NO_WS, arg):
+                # Trim the spaces around the entry, so a number can end
+                # where the entry does
+                entry = entry.strip()
 
-            elif not result_ and store_unparseable:
-                # we had content passed into us that was lost because it was
-                # so poorly formatted that it didn't even come close to
-                # meeting the regular expression we defined. We intentially
-                # keep it as part of our result set so that parsing done
-                # at a higher level can at least report this to the end user
-                # and hopefully give them some indication as to what they
-                # may have done wrong.
-                result += list(filter(bool, re.split(STRING_DELIMITERS, arg)))
+                result_ = detect.findall(entry)
+                if result_:
+                    result += result_
 
-        elif isinstance(arg, (set, list, tuple)):
-            # Use recursion to handle the list of phone numbers
-            result += parse_phone_no(
-                *arg, store_unparseable=store_unparseable, prefix=prefix
-            )
+                elif store_unparseable:
+                    # Keep invalid values so callers can report them to the
+                    # user.
+                    result += list(
+                        filter(bool, re.split(STRING_DELIMITERS, entry))
+                    )
 
     return result
 
@@ -1011,27 +1188,15 @@ def parse_call_sign(*args, store_unparseable=True, **kwargs):
     spacesand returns a list."""
 
     result = []
-    for arg in args:
+    for arg in _flatten_values(*args):
         if isinstance(arg, str) and arg:
             result_ = CALL_SIGN_DETECTION_RE.findall(arg)
             if result_:
                 result += result_
 
             elif not result_ and store_unparseable:
-                # we had content passed into us that was lost because it was
-                # so poorly formatted that it didn't even come close to
-                # meeting the regular expression we defined. We intentially
-                # keep it as part of our result set so that parsing done
-                # at a higher level can at least report this to the end user
-                # and hopefully give them some indication as to what they
-                # may have done wrong.
+                # Keep invalid values so callers can report them to the user.
                 result += list(filter(bool, re.split(STRING_DELIMITERS, arg)))
-
-        elif isinstance(arg, (set, list, tuple)):
-            # Use recursion to handle the list of call signs
-            result += parse_call_sign(
-                *arg, store_unparseable=store_unparseable
-            )
 
     return result
 
@@ -1041,28 +1206,15 @@ def parse_emails(*args, store_unparseable=True, **kwargs):
     returns a list."""
 
     result = []
-    for arg in args:
+    for arg in _flatten_values(*args):
         if isinstance(arg, str) and arg:
             result_ = EMAIL_DETECTION_RE.findall(arg) if "@" in arg else []
             if result_:
                 result += result_
 
             elif not result_ and store_unparseable:
-                # we had content passed into us that was lost because it was
-                # so poorly formatted that it didn't even come close to
-                # meeting the regular expression we defined. We intentially
-                # keep it as part of our result set so that parsing done
-                # at a higher level can at least report this to the end user
-                # and hopefully give them some indication as to what they
-                # may have done wrong.
+                # Keep invalid values so callers can report them to the user.
                 result += list(filter(bool, re.split(STRING_DELIMITERS, arg)))
-
-        elif isinstance(arg, (set, list, tuple)):
-            # Use recursion to handle the list of Emails
-            result += parse_emails(
-                *arg,
-                store_unparseable=store_unparseable,
-            )
 
     return result
 
@@ -1095,10 +1247,16 @@ def url_assembly(encode=False, **kwargs):
         auth=auth,
         # never encode hostname since we're expecting it to be a valid one
         hostname="" if not kwargs.get("host") else kwargs.get("host", ""),
+        # A port of 0 is a real value, so only a None or empty port is
+        # left out.
         port=(
-            "" if not kwargs.get("port") else ":{}".format(kwargs.get("port"))
+            ""
+            if kwargs.get("port") in (None, "")
+            else ":{}".format(kwargs.get("port"))
         ),
-        fullpath=quote_(kwargs.get("fullpath", ""), safe="/"),
+        # parse_url() sets fullpath to None for a URL without a path, so
+        # treat it the same as a missing one.
+        fullpath=quote_(kwargs.get("fullpath") or "", safe="/"),
         params=(
             ""
             if not kwargs.get("qsd")
@@ -1152,53 +1310,96 @@ def urlencode(query, doseq=False, safe="", encoding=None, errors=None):
     )
 
 
+def _find_urls(text: str) -> list[str]:
+    """Return the detected URLs.
+
+    - A URL runs from its schema to the first place where up to 32
+      delimiters lead into another schema, or to the end of the text.
+    - It never runs past a new line.
+    - The regular expression scans to the end of the line again for every
+      schema that fails, which takes time that grows with the square of
+      the text's length. Here each position is looked at a set number of
+      times instead.
+    """
+    # Where a URL may end before another: anywhere in the last 32
+    # characters of a delimiter run that leads into a schema, kept as
+    # (first position, one past the last).
+    spans = []
+    for run in URL_DELIMITER_RUN_RE.finditer(text):
+        if URL_NEXT_SCHEMA_RE.match(text, run.end()):
+            spans.append((max(run.start(), run.end() - 32), run.end()))
+
+    # The end of the text also ends a URL; like "$", that includes the
+    # place just before a new line that closes the text.
+    tail = len(text) - 1 if text.endswith("\n") else len(text)
+
+    # Each URL stops at the first new line after its schema.
+    newlines = [index for index, char in enumerate(text) if char == "\n"]
+    highs = [high for _, high in spans]
+
+    found = []
+    # Where the last URL found ended; the next one starts after it.
+    resume = 0
+    for start in URL_START_RE.finditer(text):
+        if start.start() < resume:
+            # Part of the URL just found.
+            continue
+
+        # The text after the schema's "://".
+        body = start.end()
+
+        # The first new line at or after the body, if any.
+        index = bisect_left(newlines, body)
+        limit = newlines[index] if index < len(newlines) else None
+
+        # The first place to end at or after the body: in a delimiter
+        # span, or at the end of the text. The body always starts before
+        # any new line that closes the text, so it never starts past it.
+        index = bisect_right(highs, body)
+        ends = [max(spans[index][0], body)] if index < len(spans) else []
+        ends.append(tail)
+
+        ends = [end for end in ends if limit is None or end <= limit]
+        if not ends:
+            # It cannot end on its own line, so it is not a URL.
+            continue
+
+        resume = min(ends)
+        found.append(text[start.start() : resume])
+
+    return found
+
+
 def parse_urls(*args, store_unparseable=True, **kwargs):
-    """Takes a string containing URLs separated by comma's and/or spaces and
-    returns a list."""
+    """Takes a string containing URLs separated by commas, semicolons and/or
+    spaces and returns a list."""
 
     result = []
-    for arg in args:
+    for arg in _flatten_values(*args):
         if isinstance(arg, str) and arg:
-            result_ = (
-                URL_DETECTION_RE.findall(arg.rstrip()) if "://" in arg else []
-            )
+            result_ = _find_urls(arg.rstrip()) if "://" in arg else []
             if result_:
                 result += result_
 
             elif not result_ and store_unparseable:
-                # we had content passed into us that was lost because it was
-                # so poorly formatted that it didn't even come close to
-                # meeting the regular expression we defined. We intentially
-                # keep it as part of our result set so that parsing done
-                # at a higher level can at least report this to the end user
-                # and hopefully give them some indication as to what they
-                # may have done wrong.
+                # Keep invalid values so callers can report them to the user.
                 result += list(filter(bool, re.split(STRING_DELIMITERS, arg)))
-
-        elif isinstance(arg, (set, list, tuple)):
-            # Use recursion to handle the list of URLs
-            result += parse_urls(*arg, store_unparseable=store_unparseable)
 
     return result
 
 
 def parse_list(*args, cast=None, allow_whitespace=True, sort=True):
-    """Take a string list and break it into a delimited list of arguments. This
-    funciton also supports the processing of a list of delmited strings and
-    will always return a unique set of arguments. Duplicates are always
-    combined in the final results.
+    """Split strings and nested containers into a list of values.
 
-    You can append as many items to the argument listing for
-    parsing.
+    Results are unique and sorted by default. Set ``sort=False`` to preserve
+    their order and duplicates. Accepted delimiters include whitespace,
+    slashes, commas, semicolons, and pipes.
 
-    Hence: parse_list('.mkv, .iso, .avi') becomes:
+    ``parse_list('.mkv, .iso, .avi')`` becomes:
         ['.mkv', '.iso', '.avi']
 
-    Hence: parse_list('.mkv, .iso, .avi', ['.avi', '.mp4']) becomes:
+    ``parse_list('.mkv, .iso, .avi', ['.avi', '.mp4'])`` becomes:
         ['.mkv', '.iso', '.avi', '.mp4']
-
-    The parsing is very forgiving and accepts spaces, slashes, commas
-    semicolons, and pipes as delimiters
     """
 
     result = []
@@ -1206,27 +1407,20 @@ def parse_list(*args, cast=None, allow_whitespace=True, sort=True):
         if not isinstance(arg, (str, set, list, bool, tuple)) and arg and cast:
             arg = cast(arg)
 
-        if isinstance(arg, str):
-            result += re.split(
-                (
-                    STRING_DELIMITERS
-                    if allow_whitespace
-                    else STRING_DELIMITERS_NO_WS
-                ),
-                arg,
-            )
+        # Only top-level values are cast; inside a list, strings are kept
+        # and anything else is skipped
+        for value in _flatten_values(arg):
+            if isinstance(value, str):
+                result += re.split(
+                    (
+                        STRING_DELIMITERS
+                        if allow_whitespace
+                        else STRING_DELIMITERS_NO_WS
+                    ),
+                    value,
+                )
 
-        elif isinstance(arg, (set, list, tuple)):
-            result += parse_list(
-                *arg, allow_whitespace=allow_whitespace, sort=sort
-            )
-
-    #
-    # filter() eliminates any empty entries
-    #
-    # Since Python v3 returns a filter (iterator) whereas Python v2 returned
-    # a list, we need to change it into a list object to remain compatible with
-    # both distribution types.
+    # Remove empty entries; sorting also removes duplicates.
     if sort:
         return (
             sorted(filter(bool, list(set(result))))

@@ -161,9 +161,11 @@ class StreamMatrix:
         self,
         stream_id: int | None = None,
         excl_event: tuple[type[Event], ...] | None = None,
+        *,
+        ignore_connection_events: bool = False,
     ) -> bool:
         if stream_id is None:
-            return self._count > 0
+            return (self._stream_count if ignore_connection_events else self._count) > 0
         if stream_id not in self._matrix:
             return False
 

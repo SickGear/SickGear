@@ -60,7 +60,7 @@ $(document).ready(function() {
 		btnExpand$.val(expand ? 'Expanding...' : 'Collapsing...');
 
 		if (0 === episodeRows.length) {
-			$.getJSON(sbRoot + '/manage/get-status-episodes',
+			$.getJSON($.SickGear.Root + '/manage/get-status-episodes',
 				{
 					tvid_prodid: tvid_prodid,
 					which_status: $('#old-status').val()

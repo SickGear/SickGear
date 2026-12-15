@@ -16,10 +16,10 @@ mkdir -p "${data}"
 # create initial config
 [ ! -f "${cfg}" ] && cat > "${cfg}" <<EOT
 [General]
-branch = master
+branch = main
 git_remote = origin
 cur_commit_hash = "snap"
-cur_commit_branch = "master"
+cur_commit_branch = "main"
 version_notify = 0
 EOT
 

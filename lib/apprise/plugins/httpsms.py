@@ -33,6 +33,7 @@ import json
 import requests
 
 from ..common import NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..utils.parse import is_phone_no, parse_phone_no, validate_regex
 from .base import NotifyBase
@@ -128,7 +129,7 @@ class NotifyHttpSMS(NotifyBase):
         if not self.apikey:
             msg = f"An invalid API Key ({apikey}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         result = is_phone_no(source)
         if not result:
@@ -136,7 +137,7 @@ class NotifyHttpSMS(NotifyBase):
                 f"The Account (From) Phone # specified ({source}) is invalid."
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Tidy source
         self.source = result["full"]
@@ -144,7 +145,8 @@ class NotifyHttpSMS(NotifyBase):
         # Parse our targets
         self.targets = []
 
-        has_error = False
+        # Keep refused phone numbers so url() can write them back
+        self.invalid_targets = []
         for target in parse_phone_no(targets):
             # Parse each phone number we found
             result = is_phone_no(target)
@@ -152,12 +154,14 @@ class NotifyHttpSMS(NotifyBase):
                 self.targets.append(result["full"])
                 continue
 
-            has_error = True
+            self.invalid_targets.append(target)
             self.logger.warning(
                 f"Dropped invalid phone # ({target}) specified.",
             )
 
-        if not targets and not has_error:
+        # Fall back to ourselves only when no phone numbers were given.
+        # If every number given was refused, there is nobody to notify
+        if not self.targets and not self.invalid_targets:
             # Default the SMS Message to ourselves
             self.targets.append(self.source)
 
@@ -194,6 +198,11 @@ class NotifyHttpSMS(NotifyBase):
         while len(targets):
             # Get our target to notify
             target = targets.pop(0)
+
+            # Skip a target that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(target):
+                continue
 
             # Prepare our user
             payload["to"] = "+" + target
@@ -258,6 +267,9 @@ class NotifyHttpSMS(NotifyBase):
                 has_error = True
                 continue
 
+            # Delivered; a retry can safely skip this target.
+            self.mark_delivered(target)
+
         return not has_error
 
     @property
@@ -276,10 +288,12 @@ class NotifyHttpSMS(NotifyBase):
         params = self.url_parameters(privacy=privacy, *args, **kwargs)
 
         # A nice way of cleaning up the URL length a bit
+        # Refused phone numbers are written back after the valid ones
+        # so that loading this URL again still has nobody to notify
         targets = (
             []
-            if len(self.targets) == 1 and self.targets[0] == self.source
-            else self.targets
+            if self.targets == [self.source] and not self.invalid_targets
+            else self.targets + self.invalid_targets
         )
 
         return "{schema}://{apikey}@{source}/{targets}?{params}".format(

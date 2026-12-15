@@ -24,6 +24,10 @@ TEST_BASE_VERSION = None  # the base production db version, only needed for TEST
 
 
 # Add new migrations at the bottom of the list; subclass the previous migration.
+# To change the layout, add a group of queries to the end of self.queries, add a step at the bottom that runs the group
+# (an existing db is changed by the step), and raise MAX_DB_VERSION. A new db is made by InitialSchema from every group,
+# so it needs no other change. Each step runs as one transaction (db.DBConnection.upgrade_step), so write it as the
+# existing ones are, with do_query and finish, no commit of its own.
 class InitialSchema(db.SchemaUpgrade):
     def __init__(self, connection):
         super(InitialSchema, self).__init__(connection)
@@ -57,7 +61,8 @@ class InitialSchema(db.SchemaUpgrade):
                 ' tmr_limit_count NUMERIC, tmr_limit_time NUMERIC, tmr_limit_wait NUMERIC)'
             ]),
             ('add_indexer_to_tables', [
-                'DELETE FROM provider_cache WHERE 1=1'
+                'DELETE FROM provider_cache WHERE 1=1',
+                'ALTER TABLE [provider_cache] ADD [indexer] NUMERIC'
             ]),
             ('connection_fails', [
                 'CREATE TABLE connection_fails(domain_url TEXT, fail_type INTEGER, fail_code INTEGER,'
@@ -109,8 +114,10 @@ class InitialSchema(db.SchemaUpgrade):
         return self.has_table('lastUpdate')
 
     def execute(self):
-        self.do_query(self.queries[next(iter(self.queries))])
-        self.set_db_version(MIN_DB_VERSION, check_db_version=False)
+        # a new db is made at the latest layout in one go, from every group of queries in order, then the test() of each
+        # step finds it done by its version
+        self.do_query(list(self.queries.values()))
+        self.set_db_version(MAX_DB_VERSION, check_db_version=False)
 
 
 class ConsolidateProviders(InitialSchema):
@@ -153,7 +160,6 @@ class AddIndexerToTables(AddProviderFailureHandling):
 
     def execute(self):
         self.do_query(self.queries['add_indexer_to_tables'])
-        self.add_column('provider_cache', 'indexer', 'NUMERIC')
         self.finish()
 
 

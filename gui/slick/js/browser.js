@@ -1,11 +1,13 @@
+var sgRoot = $.SickGear.Root;
+
 ;(function($) {
 'use strict';
 
 	$.Browser = {
 		defaults: {
 			title:             'Choose Directory (or enter manually)',
-			url:               sbRoot + '/browser/',
-			autocompleteURL:   sbRoot + '/browser/complete',
+			url:               sgRoot + '/browser/',
+			autocompleteURL:   sgRoot + '/browser/complete',
 			include_files:      0,
 			showBrowseButton:  !0
 		}
@@ -57,8 +59,10 @@
 
 			list = $('<ul>').appendTo(fileBrowserDialog);
 			$.each(data, function(i, entry){
-				link = $('<a href="javascript:void(0)">').on('click',
-					function(){
+				// a link with no address, as a javascript: address is script a Content-Security-Policy stops
+				link = $('<a href="#" role="button">').on('click',
+					function(e){
+						e.preventDefault();
 						if (entry.isFile) {
 							currentBrowserPath = entry.path;
 							$('.browserDialog .ui-button:contains("Ok")').click();

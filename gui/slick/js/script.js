@@ -69,8 +69,8 @@ function preventDefault() {
 
 function initFancybox() {
 	if (!!$('a[rel="dialog"]').length) {
-		var fancy = sbRoot + '/js/fancybox/jquery.fancybox.min';
-		$.getScript(fancy + '.js', function () {
+		var fancy = $.SickGear.Root + '/js/fancybox/jquery.fancybox.min';
+		$.SickGear.loadScript(fancy + '.js', function () {
 			$('head').append('<link rel="stylesheet" href="' + fancy + '.css">');
 
 			$.sgFancyBoxOptions = {

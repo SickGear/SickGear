@@ -1,5 +1,6 @@
 from .. import exception as exception
 from ..common import NotifyFormat as NotifyFormat, NotifyType as NotifyType, PersistentStoreMode as PersistentStoreMode
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..url import PrivacyMode as PrivacyMode
 from ..utils.parse import is_email as is_email, parse_bool as parse_bool, parse_emails as parse_emails, validate_regex as validate_regex
 from ..utils.sanitize import sanitize_payload as sanitize_payload
@@ -43,6 +44,7 @@ class NotifyOffice365(NotifyBase):
     cc: Incomplete
     bcc: Incomplete
     targets: Incomplete
+    invalid_targets: Incomplete
     reply_to: Incomplete
     token: Incomplete
     token_expiry: Incomplete

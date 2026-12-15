@@ -219,7 +219,8 @@ function rowRestore() {
 	$.fn.ajaxEpSearch = function(uiOptions) {
 		uiOptions = $.extend( {}, $.ajaxEpSearch.defaults, uiOptions);
 
-		$('.ep-search, .ep-retry').on('click', function(event) {
+		// bound once on the document, so rows a season adds later work and a second call adds no second handler
+		$(document).off('click.epSearch').on('click.epSearch', '.ep-search, .ep-retry', function(event) {
 			event.preventDefault();
 			logInfo(($(this).hasClass('ep-search') ? 'Search' : 'Retry') + ' clicked');
 

@@ -1,7 +1,9 @@
+from _typeshed import Incomplete
 from enum import Enum
 
 AWARE_DATE_ISO_FORMAT: str
 NAIVE_DATE_ISO_FORMAT: str
+JSON_COMPACT_SEPARATORS: Incomplete
 
 class NotifyType(str, Enum):
     """A simple mapping of notification types most commonly used with all types
@@ -45,6 +47,7 @@ class ConfigFormat(str, Enum):
     """A list of pre-defined config formats that can be passed via the apprise
     library."""
     TEXT = 'text'
+    YAML = 'yaml'
 
 CONFIG_FORMATS: frozenset[str]
 

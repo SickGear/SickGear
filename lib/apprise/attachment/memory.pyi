@@ -1,7 +1,10 @@
+import io
 from .. import exception as exception
 from ..common import ContentLocation as ContentLocation
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from .base import AttachBase as AttachBase
 from _typeshed import Incomplete
+from typing import Any
 
 class AttachMemory(AttachBase):
     """A wrapper for Memory based attachment sources."""
@@ -13,7 +16,7 @@ class AttachMemory(AttachBase):
         """Initialize Memory Based Attachment Object."""
     def url(self, privacy: bool = False, *args, **kwargs):
         """Returns the URL built dynamically based on specified arguments."""
-    def open(self, *args, **kwargs):
+    def open(self, *args: Any, **kwargs: Any) -> io.BytesIO:
         """Return an independent handle to our memory object."""
     def __enter__(self):
         """Support with clause."""

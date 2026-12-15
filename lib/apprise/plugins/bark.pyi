@@ -1,8 +1,10 @@
 from ..common import NotifyFormat as NotifyFormat, NotifyImageSize as NotifyImageSize, NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured, ApprisePluginException as ApprisePluginException
 from ..url import PrivacyMode as PrivacyMode
-from ..utils.parse import parse_bool as parse_bool, parse_list as parse_list
+from ..utils.parse import parse_bool as parse_bool, parse_choice as parse_choice, parse_list as parse_list
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
+from typing import Any
 
 BARK_AESGCM_SUPPORT: bool
 BARK_SOUNDS: Incomplete
@@ -15,6 +17,13 @@ class NotifyBarkLevel:
     CRITICAL: str
 
 BARK_LEVELS: Incomplete
+
+class NotifyBarkAction:
+    """Defines the Bark tap action options."""
+    ALERT: str
+    NONE: str
+
+BARK_ACTIONS: Incomplete
 BARK_AES_KEY_LENGTHS: Incomplete
 BARK_GCM_IV_RANDOM_BYTES: int
 BARK_GCM_IV_LENGTH: int
@@ -41,13 +50,20 @@ class NotifyBark(NotifyBase):
     sound: Incomplete
     volume: Incomplete
     call: Incomplete
+    subtitle: Incomplete
+    copy: Incomplete
+    action: Incomplete
+    archive: Incomplete
+    ttl: Incomplete
+    notification_id: Incomplete
+    delete: Incomplete
     encryption_key: Incomplete
     _cipher: Incomplete
     icon: Incomplete
     level: Incomplete
-    def __init__(self, targets=None, include_image: bool = True, sound=None, category=None, group=None, level=None, click=None, badge=None, volume=None, icon=None, call=None, encryption_key=None, **kwargs) -> None:
+    def __init__(self, targets: str | list[str] | None = None, include_image: bool = True, sound: str | None = None, category: str | None = None, group: str | None = None, level: str | None = None, click: str | None = None, badge: int | str | None = None, volume: int | str | None = None, icon: str | None = None, call: bool | str | None = None, subtitle: str | None = None, copy: str | None = None, action: str | None = None, archive: bool | str | None = None, ttl: int | str | None = None, notification_id: str | None = None, delete: bool | str | None = None, encryption_key: str | None = None, **kwargs: Any) -> None:
         """Initialize Notify Bark Object."""
-    def send(self, body, title: str = '', notify_type=..., **kwargs):
+    def send(self, body: str, title: str = '', notify_type: NotifyType = ..., **kwargs: Any) -> bool:
         """Perform Bark Notification."""
     def _encrypt_payload(self, payload):
         """Encrypt one Bark parameter object with a fresh AES-GCM IV."""
@@ -58,12 +74,12 @@ class NotifyBark(NotifyBase):
 
         Targets or end points should never be identified here.
         """
-    def url(self, privacy: bool = False, *args, **kwargs):
+    def url(self, privacy: bool = False, *args: Any, **kwargs: Any) -> str:
         """Returns the URL built dynamically based on specified arguments."""
     def __len__(self) -> int:
         """Returns the number of targets associated with this notification."""
     @staticmethod
-    def parse_url(url):
+    def parse_url(url: str) -> dict[str, Any] | None:
         """Parses the URL and returns enough arguments that can allow us to re-
         instantiate this object."""
     @staticmethod

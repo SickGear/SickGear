@@ -1,18 +1,21 @@
 from .. import common as common, plugins as plugins
 from ..asset import AppriseAsset as AppriseAsset
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured, AppriseInvalidData as AppriseInvalidData, AppriseTemplateError as AppriseTemplateError
+from ..locale import AppriseLocale as AppriseLocale
 from ..logger import logging as logging
 from ..manager_config import ConfigurationManager as ConfigurationManager
 from ..manager_plugins import NotificationManager as NotificationManager
 from ..tag import AppriseTag as AppriseTag
+from ..template import NotifyTemplate as NotifyTemplate
 from ..url import URLBase as URLBase, URL_TOKEN_ALIASES as URL_TOKEN_ALIASES
-from ..utils.cwe312 import cwe312_url as cwe312_url
+from ..utils.cwe312 import cwe312_loggable as cwe312_loggable
 from ..utils.parse import GET_SCHEMA_RE as GET_SCHEMA_RE, QSD_FULL_MODE_KEYS as QSD_FULL_MODE_KEYS, parse_bool as parse_bool, parse_list as parse_list, parse_urls as parse_urls
+from ..utils.template import TemplatePlaceholderMap as TemplatePlaceholderMap, TemplateSchema as TemplateSchema
 from ..utils.time import zoneinfo as zoneinfo
+from ..utils.yaml import YAML_DEPTH_MAX as YAML_DEPTH_MAX, YAML_EXPANDED_MAX as YAML_EXPANDED_MAX, YAML_REAPPLY_SKIP as YAML_REAPPLY_SKIP, dropped_template as dropped_template, expanded_size as expanded_size, template_in_schema as template_in_schema, template_references as template_references, templated_tag as templated_tag
 from _typeshed import Incomplete
-from collections import deque as deque
 
 VALID_TOKEN: Incomplete
-_YAML_REAPPLY_SKIP: Incomplete
 N_MGR: Incomplete
 C_MGR: Incomplete
 
@@ -22,76 +25,76 @@ class ConfigBase(URLBase):
     default_config_format: Incomplete
     config_format: Incomplete
     max_buffer_size: int
+    max_group_memberships: int
     allow_cross_includes: Incomplete
     config_path: Incomplete
     _cached_time: Incomplete
-    _cached_servers: Incomplete
+    _cached_services: Incomplete
     recursion: Incomplete
     insecure_includes: Incomplete
     cache: Incomplete
     def __init__(self, cache: bool | int = True, recursion: int = 0, insecure_includes: bool = False, **kwargs: object) -> None:
-        """Initialize some general logging and common server arguments that
-        will keep things consistent when working with the configurations that
-        inherit this class.
+        """Initialize behavior shared by all configuration plugins.
 
-        By default we cache our responses so that subsiquent calls does not
-        cause the content to be retrieved again.  For local file references
-        this makes no difference at all.  But for remote content, this does
-        mean more then one call can be made to retrieve the (same) data.  This
-        method can be somewhat inefficient if disabled.  Only disable caching
-        if you understand the consequences.
+        ``cache=True`` retains parsed services after the first read.
+        ``cache=False`` reads and parses the source whenever :meth:`services`
+        is called, and a non-negative integer retains results for that many
+        seconds. Reloading is especially significant for an ``http://`` or
+        ``https://`` source because it performs another network request.
 
-        You can alternatively set the cache value to an int identifying the
-        number of seconds the previously retrieved can exist for before it
-        should be considered expired.
+        ``recursion`` controls how many levels of ``include`` entries are
+        followed. Zero ignores all includes; one reads sources included by this
+        source; two also follows includes found in those child sources, and so
+        on. A low limit protects against unexpectedly large or circular trees.
 
-        recursion defines how deep we recursively handle entries that use the
-        `include` keyword. This keyword requires us to fetch more configuration
-        from another source and add it to our existing compilation. If the
-        file we remotely retrieve also has an `include` reference, we will only
-        advance through it if recursion is set to 2 deep.  If set to zero
-        it is off.  There is no limit to how high you set this value. It would
-        be recommended to keep it low if you do intend to use it.
+        Each configuration plugin declares an
+        :class:`~apprise.common.ContentIncludeMode`. ``ALWAYS`` sources may be
+        included normally, ``NEVER`` sources cannot be included, and ``STRICT``
+        sources may only be included by a compatible source type. For example,
+        a local ``file://`` configuration can include another local file, but
+        an ``http://`` configuration cannot include a local file.
+        ``insecure_includes=True`` relaxes the ``STRICT`` compatibility check,
+        effectively treating strict sources as always includable; it never
+        overrides ``NEVER``. This is useful when trusted in-memory content must
+        include a local file, but it should not be enabled for untrusted input.
 
-        insecure_include by default are disabled. When set to True, all
-        Apprise Config files marked to be in STRICT mode are treated as being
-        in ALWAYS mode.
-
-        Take a file:// based configuration for example, only a file:// based
-        configuration can include another file:// based one. because it is set
-        to STRICT mode. If an http:// based configuration file attempted to
-        include a file:// one it woul fail. However this include would be
-        possible if insecure_includes is set to True.
-
-        There are cases where a self hosting apprise developer may wish to load
-        configuration from memory (in a string format) that contains 'include'
-        entries (even file:// based ones).  In these circumstances if you want
-        these 'include' entries to be honored, this value must be set to True.
+        Additional keyword arguments are handled by :class:`URLBase`. The
+        optional ``encoding`` and ``format`` values select the source encoding
+        and force ``text`` or ``yaml`` parsing respectively.
         """
-    def servers(self, asset: AppriseAsset | None = None, **kwargs: object) -> list[plugins.NotifyBase]:
-        """Performs reads loaded configuration and returns all of the services
-        that could be parsed and loaded."""
+    def services(self, asset: AppriseAsset | None = None, **kwargs: object) -> list[plugins.NotifyBase]:
+        """Read, parse, and return all services defined by this source.
+
+        A valid cache is returned immediately. Otherwise :meth:`read` obtains
+        the raw text, the selected text or YAML parser creates service plugins,
+        and any permitted ``include`` entries are loaded recursively. Included
+        services are appended to the direct services in the returned list.
+
+        ``asset`` overrides the source's asset for newly parsed services and is
+        propagated to included sources. A read failure or source with no
+        usable content returns an empty list. The result becomes this object's
+        mutable cache; methods such as ``len()``, iteration, indexing, and
+        :meth:`pop` all operate on that same list.
+        """
     def read(self) -> str | None:
         """This object should be implimented by the child classes."""
     def expired(self) -> bool:
         """Simply returns True if the configuration should be considered as
         expired or False if content should be retrieved."""
     @staticmethod
-    def __normalize_tag_groups(group_tags: dict[str, set[str]]) -> None:
-        """
-        Used to normalize a tag assign map which looks like:
-          {
-             'group': set('{tag1}', '{group1}', '{tag2}'),
-             'group1': set('{tag2}','{tag3}'),
-          }
+    def __tag_group_lookup(group_tags: dict[str, set[str]]):
+        """Return a function that lists the groups a service's tags reach.
 
-          Then normalized it (merging groups); with respect to the above, the
-          output would be:
-          {
-             'group': set('{tag1}', '{tag2}', '{tag3}),
-             'group1': set('{tag2}','{tag3}'),
-          }
+        - A tag belongs to every group that lists it, then to every group
+          that lists one of those groups, and so on.
+        - Groups may list each other in a loop (a=b and b=a).
+        - Only plain tags count; a service tagged with a group's name does
+          not join the groups that list that group.
+        - It returns None once all services together have been added to
+          more than ``max_group_memberships`` groups.
 
+        Example: with ``a=x,b`` and ``b=y``, the tags ``{y}`` reach the
+        groups ``{a, b}``.
         """
     @staticmethod
     def parse_url(url: str, verify_host: bool = True) -> dict[str, object] | None:
@@ -130,8 +133,8 @@ class ConfigBase(URLBase):
         """Parse the specified content as though it were a simple text file
         only containing a list of URLs.
 
-        Return a tuple that looks like (servers, configs) where:
-          - servers contains a list of loaded notification plugins
+        Return a tuple that looks like (services, configs) where:
+          - services contains a list of loaded notification plugins
           - configs contains a list of additional configuration files
             referenced.
 
@@ -157,6 +160,18 @@ class ConfigBase(URLBase):
             # Assign tag contents to a group identifier
             <Group(s)>=<Tag(s)>
         """
+    @staticmethod
+    def config_parse_yaml(content: str, asset: AppriseAsset | None = None) -> tuple[list[object], list[str]]:
+        """Parse the specified content as though it were a yaml file
+        specifically formatted for Apprise.
+
+        Return a tuple that looks like (services, configs) where:
+          - services contains a list of loaded notification plugins
+          - configs contains a list of additional configuration files
+            referenced.
+
+        You may optionally associate an asset with the notification.
+        """
     def pop(self, index: int = -1) -> object:
         """Removes an indexed Notification Service from the stack and returns
         it.
@@ -167,25 +182,21 @@ class ConfigBase(URLBase):
         """Cleans cache"""
     @staticmethod
     def _special_token_handler(schema: str, tokens: dict[str, object]) -> dict[str, object]:
-        """This function takes a list of tokens and updates them to no longer
-        include any special tokens such as +,-, and :
+        """Normalize YAML keys before constructing a notification plugin.
 
-        - schema must be a valid schema of a supported plugin type
-        - tokens must be a dictionary containing the yaml entries parsed.
-
-        The idea here is we can post process a set of tokens provided in
-        a YAML file where the user provided some of the special keywords.
-
-        We effectivley look up what these keywords map to their appropriate
-        value they're expected
+        Applies common aliases, collects prefixed template values, and maps
+        plugin argument or URL-token names to constructor arguments.
         """
     def __getitem__(self, index: int) -> object:
-        """Returns the indexed server entry associated with the loaded
-        notification servers."""
+        """Return the cached service at ``index``, loading it if necessary."""
     def __iter__(self) -> object:
-        """Returns an iterator to our server list."""
+        """Iterate over cached services, loading the source if necessary."""
     def __len__(self) -> int:
-        """Returns the total number of servers loaded."""
+        """Return the number of parsed services, loading when necessary.
+
+        The configuration source itself is not counted. Services obtained from
+        permitted nested includes are included in the total.
+        """
     def __bool__(self) -> bool:
         """Allows the Apprise object to be wrapped in an 'if statement'.
 

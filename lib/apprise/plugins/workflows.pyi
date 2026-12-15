@@ -1,5 +1,6 @@
 from ..apprise_attachment import AppriseAttachment as AppriseAttachment
 from ..common import NotifyFormat as NotifyFormat, NotifyImageSize as NotifyImageSize, NotifyType as NotifyType
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
 from ..utils.parse import parse_bool as parse_bool, validate_regex as validate_regex
 from ..utils.templates import TemplateType as TemplateType, apply_template as apply_template
 from .base import NotifyBase as NotifyBase
@@ -67,4 +68,9 @@ class NotifyWorkflows(NotifyBase):
             or
             https://HOST:443/powerautomate/automations/direct/workflows
             /WORKFLOWID/triggers/manual/paths/invoke
+
+        HOST must be a Microsoft Logic Apps or Power Platform host.  The
+        ending is left loose because every Microsoft cloud (public, US
+        Government and China) uses its own:
+            https://learn.microsoft.com/power-automate/ip-address-configuration
         """

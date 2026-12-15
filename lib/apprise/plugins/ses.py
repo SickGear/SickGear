@@ -90,14 +90,15 @@ from hashlib import sha256
 import hmac
 import re
 from urllib.parse import quote
-from xml.etree import ElementTree
 
 import requests
 
 from ..common import NotifyFormat, NotifyType
+from ..exception import AppriseImproperlyConfigured
 from ..locale import gettext_lazy as _
 from ..url import PrivacyMode
 from ..utils.parse import is_email, parse_emails, validate_regex
+from ..utils.xml import flatten_xml_response
 from .base import NotifyBase
 
 # Our Regin Identifier
@@ -161,7 +162,7 @@ class NotifySES(NotifyBase):
             },
             "from_email": {
                 "name": _("From Email"),
-                "type": "string",
+                "type": "email",
                 "map_to": "from_addr",
                 "required": True,
             },
@@ -264,7 +265,7 @@ class NotifySES(NotifyBase):
         if not self.aws_access_key_id:
             msg = "An invalid AWS Access Key ID was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Store our AWS API Secret Access key
         self.aws_secret_access_key = validate_regex(secret_access_key)
@@ -274,7 +275,7 @@ class NotifySES(NotifyBase):
                 f"({secret_access_key}) was specified."
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Acquire our AWS Region Name:
         # eg. us-east-1, cn-north-1, us-west-2, ...
@@ -284,10 +285,13 @@ class NotifySES(NotifyBase):
         if not self.aws_region_name:
             msg = f"An invalid AWS Region ({region_name}) was specified."
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         # Acquire Email 'To'
         self.targets = []
+
+        # Recipients that are not valid email addresses, kept for url()
+        self.invalid_targets = []
 
         # Acquire Carbon Copies
         self.cc = set()
@@ -325,7 +329,7 @@ class NotifySES(NotifyBase):
                 f"{self.user}@{self.host}"
             )
             self.logger.warning(msg)
-            raise TypeError(msg)
+            raise AppriseImproperlyConfigured(msg)
 
         self.reply_to = None
         if reply_to:
@@ -335,16 +339,19 @@ class NotifySES(NotifyBase):
                     f"{reply_to}"
                 )
                 self.logger.warning(msg)
-                raise TypeError(msg)
+                raise AppriseImproperlyConfigured(msg)
 
             self.reply_to = (
                 result["name"] if result["name"] else False,
                 result["full_email"],
             )
 
-        if targets:
+        # Text holding only separators (such as ;) names nobody, and counts
+        # the same as giving no recipients at all
+        recipients = parse_emails(targets)
+        if recipients:
             # Validate recipients (to:) and drop bad ones:
-            for recipient in parse_emails(targets):
+            for recipient in recipients:
                 result = is_email(recipient)
                 if result:
                     self.targets.append(
@@ -356,8 +363,9 @@ class NotifySES(NotifyBase):
                     continue
 
                 self.logger.warning(
-                    f"Dropped invalid To email ({recipient}) specified.",
+                    "Dropped invalid To email (%s) specified.", recipient
                 )
+                self.invalid_targets.append(recipient)
 
         else:
             # If our target email list is empty we want to add ourselves to it
@@ -440,6 +448,11 @@ class NotifySES(NotifyBase):
         while len(emails):
             # Get our email to notify
             to_name, to_addr = emails.pop(0)
+
+            # Skip a recipient that already accepted this message so
+            # a retry does not deliver it twice.
+            if self.is_delivered(to_addr):
+                continue
 
             # Strip target out of cc list if in To or Bcc
             cc = self.cc - self.bcc - {to_addr}
@@ -537,11 +550,12 @@ class NotifySES(NotifyBase):
                             else f"file{no:03}.dat"
                         )
 
+                        # The name is passed as a parameter, so quotes in it
+                        # are escaped and accents are encoded
                         app.add_header(
                             "Content-Disposition",
-                            'attachment; filename="{}"'.format(
-                                Header(filename, "utf-8")
-                            ),
+                            "attachment",
+                            filename=filename,
                         )
 
                         base.attach(app)
@@ -570,6 +584,9 @@ class NotifySES(NotifyBase):
                 # Mark our failure
                 has_error = True
                 continue
+
+            # Delivered; a retry can safely skip this recipient.
+            self.mark_delivered(to_addr)
 
         return not has_error
 
@@ -808,44 +825,11 @@ class NotifySES(NotifyBase):
             "Message": "error_message",
         }
 
-        # A default response object that we'll manipulate as we pull more data
-        # from our AWS Response object
-        response = {
-            "type": None,
-            "request_id": None,
-            "message_id": None,
-        }
-
-        try:
-            # we build our tree, but not before first eliminating any
-            # reference to namespacing (if present) as it makes parsing
-            # the tree so much easier.
-            root = ElementTree.fromstring(
-                re.sub(r' xmlns="[^"]+"', "", aws_response, count=1)
-            )
-
-            # Store our response tag object name
-            response["type"] = str(root.tag)
-
-            def _xml_iter(root, response):
-                if len(root) > 0:
-                    for child in root:
-                        # use recursion to parse everything
-                        _xml_iter(child, response)
-
-                elif root.tag in aws_keep_map:
-                    response[aws_keep_map[root.tag]] = (root.text).strip()
-
-            # Recursivly iterate over our AWS Response to extract the
-            # fields we're interested in in efforts to populate our response
-            # object.
-            _xml_iter(root, response)
-
-        except (ElementTree.ParseError, TypeError):
-            # bad data just causes us to generate a bad response
-            pass
-
-        return response
+        return flatten_xml_response(
+            aws_response,
+            aws_keep_map,
+            defaults={"request_id": None, "message_id": None},
+        )
 
     @property
     def url_identifier(self):
@@ -877,7 +861,7 @@ class NotifySES(NotifyBase):
             params["cc"] = ",".join(
                 [
                     "{}{}".format(
-                        "" if not e not in self.names else f"{self.names[e]}:",
+                        "" if not self.names.get(e) else f"{self.names[e]}:",
                         e,
                     )
                     for e in self.cc
@@ -898,7 +882,7 @@ class NotifySES(NotifyBase):
 
         # a simple boolean check as to whether we display our target emails
         # or not
-        has_targets = not (
+        has_targets = self.invalid_targets or not (
             len(self.targets) == 1 and self.targets[0][1] == self.from_addr
         )
 
@@ -944,6 +928,13 @@ class NotifySES(NotifyBase):
                                 safe="",
                             )
                             for e in self.targets
+                        ]
+                        # Recipients that were dropped are written back too, so
+                        # the URL still reads as having recipients rather than
+                        # falling back to the sender's own address
+                        + [
+                            NotifySES.quote(target, safe="")
+                            for target in self.invalid_targets
                         ]
                     )
                 ),
@@ -1028,11 +1019,11 @@ class NotifySES(NotifyBase):
 
         # Handle Carbon Copy Addresses
         if "cc" in results["qsd"] and len(results["qsd"]["cc"]):
-            results["cc"] = NotifySES.parse_list(results["qsd"]["cc"])
+            results["cc"] = results["qsd"]["cc"]
 
         # Handle Blind Carbon Copy Addresses
         if "bcc" in results["qsd"] and len(results["qsd"]["bcc"]):
-            results["bcc"] = NotifySES.parse_list(results["qsd"]["bcc"])
+            results["bcc"] = results["qsd"]["bcc"]
 
         # Handle From Address handling
         if "from" in results["qsd"] and len(results["qsd"]["from"]):

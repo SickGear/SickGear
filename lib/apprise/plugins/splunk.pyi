@@ -1,5 +1,6 @@
 from ..common import NOTIFY_TYPES as NOTIFY_TYPES, NotifyType as NotifyType
-from ..utils.parse import validate_regex as validate_regex
+from ..exception import AppriseImproperlyConfigured as AppriseImproperlyConfigured
+from ..utils.parse import parse_choice as parse_choice, validate_regex as validate_regex
 from .base import NotifyBase as NotifyBase
 from _typeshed import Incomplete
 
