@@ -5,6 +5,7 @@
 * Change TokyoToshokan to its new address
 * Fix a link on another site removing a show or clearing history or errors
 * Fix Clear History and Trim History not asking for confirmation
+* Change a link on another site to open the home page only, so it cannot run an action
 
 
 ### 3.37.16 (2026-12-14 17:10:00 UTC)

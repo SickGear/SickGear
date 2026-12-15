@@ -1121,6 +1121,9 @@ class WebHandler(BaseHandler):
     @authenticated
     @gen.coroutine
     def get(self, route, *args, **kwargs):
+        # GET actions skip xsrf, so another site gets a refresh to home, a redirect stays cross-site and loops
+        if self.request.headers.get('Sec-Fetch-Site', 'none') not in ('same-origin', 'none'):
+            return self.finish(f'<meta http-equiv="refresh" content="0;url={sickgear.WEB_ROOT}/home/">')
         yield self.route_method(route, use_404=True)
 
     def send_message(self, message):
