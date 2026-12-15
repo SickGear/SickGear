@@ -413,10 +413,12 @@ class TimedCompressedRotatingFileHandler(TimedRotatingFileHandler):
 
         self.logger_instance.init_logging()
 
+        # append, the new file handler of init_logging writes to the same file, and a line it wrote in the rollover is
+        # overwritten from the start of the file by the record that started the rollover
         if self.encoding:
-            self.stream = open(self.baseFilename, 'w', encoding=self.encoding, newline='')
+            self.stream = open(self.baseFilename, 'a', encoding=self.encoding, newline='')
         else:
-            self.stream = open(self.baseFilename, 'w')
+            self.stream = open(self.baseFilename, 'a')
 
         zip_name = f'{dfn.rpartition(".")[0]}.zip'
         self.delete_logfile(zip_name)

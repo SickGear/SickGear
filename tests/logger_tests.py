@@ -202,6 +202,21 @@ class RolloverTests(unittest.TestCase):
         self.assertEqual(self.path('sickgear_2026-12-01.zip'), remove.call_args_list[-1].args[0])
         self.assertTrue(os.path.exists(self.path('sickgear_2026-12-02.zip')))
 
+    def test_line_logged_during_rollover_kept_whole(self):
+        # the new file handler of the logger writes a line in the rollover, then this one writes the record that
+        # started the rollover
+        new_log = []
+        self.handler.logger_instance.init_logging.side_effect = (
+            lambda: new_log.append(open(self.path('sickgear.log'), 'a')))
+        self.handler.doRollover()
+        new_log[0].write('a warning written during the rollover\n')
+        new_log[0].close()
+        self.handler.emit(_rec('the record that started the rollover'))
+        self.handler.stream.flush()
+        with open(self.path('sickgear.log')) as fh:
+            self.assertEqual(['a warning written during the rollover', 'the record that started the rollover'],
+                             fh.read().splitlines())
+
 
 if '__main__' == __name__:
     unittest.main()
