@@ -426,13 +426,15 @@ class TimedCompressedRotatingFileHandler(TimedRotatingFileHandler):
         self.delete_logfile(dfn)
 
         if 0 < self.backupCount:
-            # find the oldest log file and delete it
+            # delete the oldest log files over backup_count
             # phase out files named sickgear.log in favour of sickgear.logs over backup_count days
-            all_names = glob.glob(f'{file_name}_*') \
-                        + glob.glob(os.path.join(os.path.dirname(file_name), 'sickbeard_*'))
-            if len(all_names) > self.backupCount:
-                all_names.sort()
-                self.delete_logfile(all_names[0])
+            # only files, a folder of the same name is the user's, and cannot be removed as a file
+            all_names = [_n for _n in glob.glob(f'{file_name}_*')
+                         + glob.glob(os.path.join(os.path.dirname(file_name), 'sickbeard_*')) if os.path.isfile(_n)]
+            for _n in sorted(all_names)[:-self.backupCount]:
+                # a file that stays waits up to 45 s, so stop there, the next rollover tries again
+                if not self.delete_logfile(_n):
+                    break
 
         self.rolloverAt = self.rolloverAt + self.interval
 
@@ -442,6 +444,8 @@ class TimedCompressedRotatingFileHandler(TimedRotatingFileHandler):
 
         :param filepath: file path
         :type filepath: AnyStr
+        :return: True if the file is gone
+        :rtype: bool
         """
         if os.path.exists(filepath):
             if sickgear.TRASH_ROTATE_LOGS:
@@ -451,6 +455,7 @@ class TimedCompressedRotatingFileHandler(TimedRotatingFileHandler):
                     pass
             else:
                 remove_file_perm(filepath)
+        return not os.path.exists(filepath)
 
 
 sb_log_instance = SBRotatingLogHandler('sickgear.log')

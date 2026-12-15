@@ -100,6 +100,7 @@
 * Change a scheduled media processing run with no file to log at debug, as Success, no media to process every 2 minutes
 * Fix FutureWarning lines printed to the console when a show's tvshow.nfo is read
 * Change a request for a missing .map file, sent by browser developer tools, to log at debug, not as a warning
+* Fix the midnight log rotation stalling SickGear for 45 s on a sickgear_* folder in the log folder
 * Change the snap to Python 3 on core24 with the recommended packages and UnRAR 7.30, it was still set up for Python 2
 * Change recent search to log one line per provider with new and read releases, and at debug the lines with no news
 * Change start and stop to log passing steps at debug, and one line for all threads, a warning names a stuck thread
