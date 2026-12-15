@@ -1,4 +1,9 @@
-﻿### 3.37.16 (2026-12-14 17:10:00 UTC)
+﻿### 3.37.17 (2026-12-15 02:15:00 UTC)
+
+* Change LimeTorrents to its new address and to fetch direct
+
+
+### 3.37.16 (2026-12-14 17:10:00 UTC)
 
 * Update UnRar x64 for Windows 7.23 to 7.30
 
