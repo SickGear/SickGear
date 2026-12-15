@@ -2278,11 +2278,17 @@ class Home(MainHandler):
                                      ' Check your log for more information.')
 
     def branch_checkout(self, branch):
+        # a listed name only, git reads a leading "-" as an option
+        if branch not in sickgear.update_software_scheduler.action.list_remote_branches():
+            return self.redirect('/home/')
         sickgear.BRANCH = branch
         ui.notifications.message('Checking out branch: ', branch)
         return self.update(sickgear.PID)
 
     def pull_request_checkout(self, branch):
+        # a listed name only, git reads a leading "-" as an option
+        if branch not in [_x[1] for _x in sickgear.update_software_scheduler.action.list_remote_pulls()]:
+            return self.redirect('/home/')
         pull_request = branch
         branch = branch.split(':')[1]
         fetched = sickgear.update_software_scheduler.action.fetch(pull_request)

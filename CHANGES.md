@@ -6,6 +6,7 @@
 * Fix a link on another site removing a show or clearing history or errors
 * Fix Clear History and Trim History not asking for confirmation
 * Change a link on another site to open the home page only, so it cannot run an action
+* Fix branch and pull request checkout taking a name that is not on the list
 
 
 ### 3.37.16 (2026-12-14 17:10:00 UTC)
