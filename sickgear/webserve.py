@@ -962,6 +962,10 @@ class NoXSRFHandler(RouteHandler):
     @gen.coroutine
     def post(self, route, *args, **kwargs):
 
+        # refuse a browser on another site, this endpoint has no login or token
+        if self.request.headers.get('Sec-Fetch-Site', 'none') not in ('same-origin', 'none'):
+            self.set_status(403)
+            return self.finish()
         yield self.route_method(route, limit_route=False, xsrf_filter=False)
 
     def update_watched_state_kodi(self, payload=None, as_json=True, **kwargs):
