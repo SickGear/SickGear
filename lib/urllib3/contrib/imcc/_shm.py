@@ -43,7 +43,7 @@ def load_cert_chain(
             keydata = keydata.decode("ascii")
 
     if hasattr(os, "memfd_create"):
-        fd = os.memfd_create(unique_name, os.MFD_CLOEXEC)
+        fd = os.memfd_create(unique_name)
     else:
         # this branch patch is for CPython <3.8 and PyPy 3.7+
         try:

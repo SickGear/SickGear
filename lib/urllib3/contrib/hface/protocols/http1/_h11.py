@@ -380,11 +380,15 @@ class HTTP1ProtocolHyperImpl(HTTP1Protocol):
         return ConnectionTerminated(error_code, message)
 
     def _maybe_start_next_cycle(self) -> None:
-        if h11.DONE == self._connection.our_state == self._connection.their_state:
-            self._connection.start_next_cycle()
-            self._current_stream_id += 1
-        if h11.SWITCHED_PROTOCOL == self._connection.their_state and not self._switched:
-            data, closed = self._connection.trailing_data
+        conn = self._connection
+        their_state = conn.their_state
+
+        if their_state is h11.DONE:
+            if conn.our_state is h11.DONE:
+                conn.start_next_cycle()
+                self._current_stream_id += 1
+        elif their_state is h11.SWITCHED_PROTOCOL and not self._switched:
+            data, closed = conn.trailing_data
             if data:
                 self._events.append(DataReceived(self._current_stream_id, data))
             self._switched = True
