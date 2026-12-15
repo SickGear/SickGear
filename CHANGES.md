@@ -43,6 +43,7 @@
 * Fix a newznab search sending a show name with a quote or non-ASCII letter encoded twice, e.g. %2522 for "
 * Fix the log of a newznab search of more than one page, the last page was not logged and each line came a page late
 * Change The Pirate Bay and TokyoToshokan to fetch direct, FlareSolverr only for a detected block
+* Fix Cloudflare challenging every request to a site after FlareSolverr got past it once
 * Fix The Pirate Bay search stopping with KeyError 'api' after its home page check fails
 * Fix recent search logging a warning each run for a private provider title with SxxEyy and an air date
 * Change a private provider search to wait 90 seconds, not 30, for a slow site to answer
