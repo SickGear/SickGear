@@ -4139,7 +4139,8 @@ class Home(MainHandler):
 
             # make a queue item for the TVEpisode and put it on the queue
             ep_queue_item = (search_queue.ManualSearchQueueItem(ep_obj.show_obj, ep_obj),
-                             search_queue.FailedQueueItem(ep_obj.show_obj, [ep_obj]))[retry]
+                             search_queue.FailedQueueItem(ep_obj.show_obj, [ep_obj]))[
+                retry in (True, '1', 'true', 'on')]  # a url gives retry as text
 
             sickgear.search_queue_scheduler.action.add_item(ep_queue_item)
 

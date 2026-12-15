@@ -73,6 +73,7 @@
 * Change the show picker on the show page to keep each name on one line
 * Fix names made only of digits sorting as numbers in History compact and show page episode lists
 * Fix a show page search link sending its search again for each season opened after the page loaded
+* Fix an episode search address with retry=1 failing with a TypeError, not starting a retry search
 * Change the daily show update to scan the files of an unchanged show folder once a week, not every day
 * Change log no debug line per episode for its status check and file name pattern in a show update, 6,500 a night
 * Add a show page note and button to rename the folder of a show its TV info source renamed
