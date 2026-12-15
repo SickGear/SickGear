@@ -1,5 +1,8 @@
 import logging
+import os
+import shutil
 import sys
+import tempfile
 import unittest
 import unittest.mock
 from os.path import abspath, dirname, join
@@ -161,6 +164,58 @@ class DedupeAuthsTests(unittest.TestCase):
         self.assertIn('424242', auths)
         self.assertIn('sabuser', auths)
         self.assertEqual([], dupes)
+
+
+class RolloverTests(unittest.TestCase):
+    days = ('01', '02', '03', '04')
+
+    def setUp(self):
+        self.log_dir = tempfile.mkdtemp()
+        for day in self.days:
+            with open(self.path(f'sickgear_2026-12-{day}.zip'), 'w') as fh:
+                fh.write('x')
+        stub = unittest.mock.Mock(h_file=None, h_console=None)
+        self.handler = logger.TimedCompressedRotatingFileHandler(self.path('sickgear.log'), logger=stub, backup_count=2)
+
+    def tearDown(self):
+        self.handler.stream.close()
+        shutil.rmtree(self.log_dir, ignore_errors=True)
+
+    def path(self, name):
+        return os.path.join(self.log_dir, name)
+
+    def test_oldest_files_over_count_removed_and_folder_of_same_name_kept(self):
+        # a folder the user made sorts before every log file
+        os.mkdir(self.path('sickgear_2026-06-07'))
+        self.handler.doRollover()
+        self.assertTrue(os.path.isdir(self.path('sickgear_2026-06-07')))
+        # the zip of the rollover and the newest old one are kept
+        self.assertEqual([False, False, False, True],
+                         [os.path.exists(self.path(f'sickgear_2026-12-{day}.zip')) for day in self.days])
+
+    def test_stop_at_first_file_that_stays(self):
+        real_remove = logger.remove_file_perm
+        # the oldest old log cannot be removed, as when it is read only
+        refuse = lambda path, *args: None if path.endswith('12-01.zip') else real_remove(path, *args)
+        with unittest.mock.patch.object(logger, 'remove_file_perm', side_effect=refuse) as remove:
+            self.handler.doRollover()
+        self.assertEqual(self.path('sickgear_2026-12-01.zip'), remove.call_args_list[-1].args[0])
+        self.assertTrue(os.path.exists(self.path('sickgear_2026-12-02.zip')))
+
+    def test_line_logged_during_rollover_kept_whole(self):
+        # the new file handler of the logger writes a line in the rollover, then this one writes the record that
+        # started the rollover
+        new_log = []
+        self.handler.logger_instance.init_logging.side_effect = (
+            lambda: new_log.append(open(self.path('sickgear.log'), 'a')))
+        self.handler.doRollover()
+        new_log[0].write('a warning written during the rollover\n')
+        new_log[0].close()
+        self.handler.emit(_rec('the record that started the rollover'))
+        self.handler.stream.flush()
+        with open(self.path('sickgear.log')) as fh:
+            self.assertEqual(['a warning written during the rollover', 'the record that started the rollover'],
+                             fh.read().splitlines())
 
 
 if '__main__' == __name__:

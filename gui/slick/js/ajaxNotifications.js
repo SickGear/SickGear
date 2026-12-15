@@ -16,7 +16,13 @@ PNotify.prototype.options.shadow = !1;
 PNotify.prototype.options.stack = {dir1: 'up', dir2: 'left', firstpos1: 25, firstpos2: 25};
 PNotify.prototype.options.styling = 'jqueryui';
 PNotify.prototype.options.width = '340px';
-PNotify.desktop.permission();
+// a browser lets a page ask to show desktop notifications only from a click or key press, so ask at the first one, once
+if ('undefined' != typeof Notification && 'default' == Notification.permission && !localStorage.getItem('sg-notify-asked'))
+	$(document).on('click.notifyAsk keydown.notifyAsk', function () {
+		$(document).off('.notifyAsk');
+		localStorage.setItem('sg-notify-asked', '1');
+		PNotify.desktop.permission();
+	});
 
 function displayPNotify(type, title, message) {
 	var notification = new PNotify({

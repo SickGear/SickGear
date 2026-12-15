@@ -1152,7 +1152,7 @@ class GenericMetadata(object):
                 show_xml = etree.ElementTree(file=xmlFileObj)
 
             if None is show_xml.findtext('title') \
-                    or all(None is _f for _f in (show_xml.find('//uniqueid[@type]'),
+                    or all(None is _f for _f in (show_xml.find('.//uniqueid[@type]'),
                                                  show_xml.findtext('tvdbid'),
                                                  show_xml.findtext('id'),
                                                  show_xml.findtext('indexer'))):
@@ -1169,7 +1169,7 @@ class GenericMetadata(object):
                 tvid = None
 
             # handle v2 format of .nfo file
-            default_source = show_xml.find('//uniqueid[@default="true"]')
+            default_source = show_xml.find('.//uniqueid[@default="true"]')
             if None is not default_source:
                 use_tvid = default_source.attrib.get('type') or tvid
                 if isinstance(use_tvid, string_types):
@@ -1179,7 +1179,7 @@ class GenericMetadata(object):
                 if use_tvid and None is not prodid:
                     return use_tvid, prodid, name
 
-            prodid = show_xml.find('//uniqueid[@type="tvdb"]')
+            prodid = show_xml.find('.//uniqueid[@type="tvdb"]')
             if None is not prodid:
                 prodid = int(prodid.text)
                 tvid = TVINFO_TVDB
