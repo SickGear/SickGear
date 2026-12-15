@@ -2,6 +2,7 @@
 
 * Change LimeTorrents to its new address and to fetch direct
 * Fix Snowfl finding no results since its site changed the script that a search key is read from
+* Change TokyoToshokan to its new address
 
 
 ### 3.37.16 (2026-12-14 17:10:00 UTC)
