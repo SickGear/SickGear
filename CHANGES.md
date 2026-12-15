@@ -1,4 +1,4 @@
-﻿### 3.38.x (2026-xx-xx xx:xx:00 UTC)
+﻿### 3.38.0 (2026-12-15 18:55:00 UTC)
 
 * Update apprise 1.13.1 (cf4da87) to 2.4.0 (9077570)
 * Update Bootstrap 3.3.7 (0b9c4a4) to 3.4.1 (68b0d23)
@@ -115,30 +115,6 @@
 * Add a Content-Security-Policy so pages run only the script files of SickGear, with no inline script or eval
 * Add a Cross-Origin-Resource-Policy header, so other sites can't use SickGear's files and images
 * Fix black text on the red start script and nzbToMedia notices in the light theme
-
-
-[develop]
-* Fix the update of a branch folded or reworded with code changes, reset it to the rebuilt branch instead of merging
-* Change NoGlare snatched to violet, it looked like wanted on the show page
-* Update urllib3.future 2.25.907 (c2e56e1) to 2.25.908 (0cb3f3a)
-* Update urllib3.future 2.25.908 (0cb3f3a) to 2.25.911 (cf2ee77)
-* Change the view-log pane to fill the window, and move the level menu, download and FAQ into the bar
-* Change a failed view-log load to say so and offer Retry, and announce only changes of state
-* Change the view-log levels to "and above" and list notifier problems apart in the events menu
-* Change the narrow view-log bar to keep live, find and filter in view with the rest behind More
-* Change view-log find to reach matches past the loaded lines, and add links, keys and a live or paused pill
-* Fix view-log taking 10 s or more to go live again after a restart or update, the page now tries every 2 s
-* Fix a restart following a config port that the command line --port overrides, the page waited on the wrong port
-* Change NoGlare dialog headers to a dark fill of their colour with tinted text, the Restart green read 4:1
-* Fix the view-log page keeping an update offer after the update, when it was made in another tab
-* Change NoGlare buttons to a dark blue fill with light text
-* Fix the view-log events menu stuck at 200 px tall, and use one name for post-processing
-* Fix view-log showing no restart divider or shutdown band on a page left open over a restart
-* Change NoGlare menus to open a dark list with a dark scroll bar, like the show picker
-* Update idna library 3.21 (44e1000) to 3.22 (cb49cea)
-* Change snatch cache links to hold a provider's address and dupe details as placeholders, so edits to them apply
-* Fix a script error on the Snatch Cache page when nothing is cached yet
-* Fix the last release age of an NZBHydra 2 provider not updating
 
 
 ### 3.37.17 (2026-12-15 11:05:00 UTC)
