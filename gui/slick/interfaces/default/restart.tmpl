@@ -1,5 +1,8 @@
 ##
+#from json import dumps
 #from sickgear import WEB_PORT, WEB_ROOT, PID, ENABLE_HTTPS, THEME_NAME
+## code before 3.38.0 renders this page on update and has no sg_json
+#set sg_json = $getVar('sg_json', lambda o: dumps(o).replace('<', '\\u003c'), False)
 #set sg_port = str($getVar('sg_http_port', WEB_PORT))
 #set sg_listen_port = str($getVar('sg_listen_port', ''))
 #set sg_use_https = $getVar('sg_https_enabled', ENABLE_HTTPS)

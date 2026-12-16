@@ -1,4 +1,9 @@
-﻿### 3.38.1 (2026-12-16 06:25:00 UTC)
+﻿### 3.38.2 (2026-12-16 18:30:00 UTC)
+
+* Fix an error on the restart page when updating from before 3.38.0
+
+
+### 3.38.1 (2026-12-16 06:25:00 UTC)
 
 * Fix a 403 warning in the log at startup, when the browser sends a Content-Security-Policy report from the loading page
 
