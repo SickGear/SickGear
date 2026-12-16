@@ -10,8 +10,9 @@ sys.path.insert(1, abspath(join(dirname(__file__), '..')))
 sys.path.insert(1, abspath(join(dirname(__file__), '..', 'lib')))
 
 import sickgear
-from sickgear import webserve
+from sickgear import webserve, webserveInit
 from sickgear.webserve import get_class_methods, Home, RouteHandler
+from tornado.testing import AsyncHTTPTestCase
 
 
 class RestartModeTests(unittest.TestCase):
@@ -124,6 +125,26 @@ class PageBeforeTests(unittest.TestCase):
         self.assertEqual('/home/', self._page_before(None))
         self.assertEqual('/home/', self._page_before('http://example.com/history/'))
         self.assertEqual('/home/', self._page_before('http://127.0.0.1:7081/other/', web_root='/sg'))
+
+
+class LoadingRoutesTests(AsyncHTTPTestCase):
+
+    def get_app(self):
+        # only the routes of the loading page, without the config checks of a real start
+        server = webserveInit.WebServer.__new__(webserveInit.WebServer)
+        server.options = {'web_root': '', 'data_root': join(dirname(__file__), '..', 'gui', 'slick')}
+        server.app = webserveInit.MyApplication([], cookie_secret='test', xsrf_cookies=True,
+                                                default_handler_class=webserve.WrongHostWebHandler)
+        server.re_host_pattern = webserveInit.re_valid_hostname()
+        server._add_loading_rules()
+        return server.app
+
+    def test_csp_report_while_loading(self):
+        # a report the browser sends from the loading page has no form token, so the loading route would refuse it
+        with mock.patch.object(sickgear, 'WEB_ROOT', ''):
+            response = self.fetch('/csp-report', method='POST', body='{"csp-report": {}}',
+                                  headers={'Content-Type': 'application/csp-report'})
+        self.assertEqual(204, response.code)
 
 
 if '__main__' == __name__:
