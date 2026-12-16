@@ -140,6 +140,9 @@ class WebServer(threading.Thread):
             (rf"{self.options['web_root']}/ui(/?.*)", webserve.UI),
             # the stream of new log lines of the view-log page, so the page tries again until SickGear is up
             (rf"{self.options['web_root']}/events/view-log-stream/?", webserve.LogStreamLoadingHandler),
+            # the Content-Security-Policy reports of the loading page, before the loading route that would refuse them
+            # for no form token
+            (rf"{self.options['web_root']}/csp-report/?", webserve.CspReportHandler),
             (rf"{self.options['web_root']}(/?.*)", webserve.LoadingWebHandler),
             # ----------------------------------------------------------------------------------------------------------
             # legacy deprecated Aug 2019

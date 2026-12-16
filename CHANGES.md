@@ -1,4 +1,9 @@
-﻿### 3.38.0 (2026-12-15 18:55:00 UTC)
+﻿### 3.38.1 (2026-12-16 06:25:00 UTC)
+
+* Fix a 403 warning in the log at startup, when the browser sends a Content-Security-Policy report from the loading page
+
+
+### 3.38.0 (2026-12-15 18:55:00 UTC)
 
 * Update apprise 1.13.1 (cf4da87) to 2.4.0 (9077570)
 * Update Bootstrap 3.3.7 (0b9c4a4) to 3.4.1 (68b0d23)
