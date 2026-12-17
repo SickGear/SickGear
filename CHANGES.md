@@ -4,6 +4,7 @@
 * Fix a show with status Canceled, Cancelled or ended being updated and counted as a running show
 * Fix the calendar feed leaving out running shows with a status such as Running, Upcoming or In Production
 * Fix the Emby show update button of a show page
+* Remove the XBMC update buttons, they did nothing as the XBMC notifier is off
 
 
 ### 3.38.6 (2026-12-28 06:50:00 UTC)

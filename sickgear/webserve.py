@@ -2034,7 +2034,8 @@ class Home(MainHandler):
     @private_call
     @staticmethod
     def have_xbmc():
-        return sickgear.USE_XBMC and sickgear.XBMC_UPDATE_LIBRARY
+        # the XBMC notifier is switched off in NotifierFactory, so its update buttons have no route
+        return 'XBMC' in notifiers.NotifierFactory().notifiers and sickgear.USE_XBMC and sickgear.XBMC_UPDATE_LIBRARY
 
     @private_call
     @staticmethod
