@@ -5,6 +5,7 @@
 * Fix the calendar feed leaving out running shows with a status such as Running, Upcoming or In Production
 * Fix the Emby show update button of a show page
 * Remove the XBMC update buttons, they did nothing as the XBMC notifier is off
+* Fix a popup shown only in the first SickGear tab to ask for it, it now shows in each open tab
 
 
 ### 3.38.6 (2026-12-28 06:50:00 UTC)

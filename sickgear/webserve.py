@@ -11172,7 +11172,9 @@ class UI(MainHandler):
     def get_messages(self):
         messages = {}
         cur_notification_num = 1
-        for cur_notification in ui.notifications.get_notifications(self.request.remote_ip):
+        # a page sends the key of its tab, so that each tab gets the message
+        client = f'{self.request.remote_ip} {self.get_argument("tab", "")}'
+        for cur_notification in ui.notifications.get_notifications(client):
             messages['notification-' + str(cur_notification_num)] = {'title': cur_notification.title,
                                                                      'message': cur_notification.message,
                                                                      'type': cur_notification.type}
