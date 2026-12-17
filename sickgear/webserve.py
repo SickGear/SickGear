@@ -3087,7 +3087,7 @@ class Home(MainHandler):
                 dict(title='Full update', icon='full-update', path=t.force_update),
                 dict(title='Cast update', icon='people', path=f'home/update-cast?tvid_prodid={tvid_prodid}'),
                 dict(title='Emby show update', icon='emby',
-                     path=f'home/update-mb{(TVINFO_TVDB == show_obj.tvid and f"tvid_prodid={tvid_prodid}" or "/")}',
+                     path=f'home/update-mb{(TVINFO_TVDB == show_obj.tvid and f"?tvid_prodid={tvid_prodid}" or "/")}',
                      requires=self.have_emby),
                 dict(title='Kodi show update', icon='kodi',
                      path=f'home/update-kodi?show_name={show_name_utf8}',
