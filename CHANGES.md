@@ -1,4 +1,9 @@
-﻿### 3.38.2 (2026-12-16 18:30:00 UTC)
+﻿### 3.38.3 (2026-12-19 04:40:00 UTC)
+
+* Fix sabToSickGear.py with SABnzbd 5.2.0 and newer, which no longer passes arguments to scripts
+
+
+### 3.38.2 (2026-12-16 18:30:00 UTC)
 
 * Fix an error on the restart page when updating from before 3.38.0
 
