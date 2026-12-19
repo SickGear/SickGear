@@ -44,6 +44,15 @@ class HelpersTests(unittest.TestCase):
         self.assertEqual(helpers.sanitize_filename('a"b'), 'ab')
         self.assertEqual(helpers.sanitize_filename('.a.b..'), 'a.b')
 
+    def test_is_first_rar_volume(self):
+        self.assertTrue(helpers.is_first_rar_volume('show.rar'))
+        self.assertTrue(helpers.is_first_rar_volume('show.part01.rar'))
+        self.assertTrue(helpers.is_first_rar_volume('show.RAR'))
+        self.assertTrue(helpers.is_first_rar_volume('show.Part01.Rar'))
+        self.assertFalse(helpers.is_first_rar_volume('show.part2.rar'))
+        self.assertFalse(helpers.is_first_rar_volume('show.PART2.RAR'))
+        self.assertFalse(helpers.is_first_rar_volume('show.mkv'))
+
     def test_sizeof_fmt(self):
         self.assertEqual(helpers.sizeof_fmt(2), '2.0 bytes')
         self.assertEqual(helpers.sizeof_fmt(1024), '1.0 KB')
