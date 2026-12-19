@@ -230,7 +230,7 @@ def is_first_rar_volume(filename):
     :return:
     :rtype: bool
     """
-    return None is not re.search(r'(?P<file>^(?P<base>(?:(?!\.part\d+\.rar$).)*)\.(?:(?:part0*1\.)?rar)$)', filename)
+    return None is not re.search(r'(?P<file>^(?P<base>(?:(?!\.part\d+\.rar$).)*)\.(?:(?:part0*1\.)?rar)$)', filename, re.I)
 
 
 def find_show_by_id(
