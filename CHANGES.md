@@ -1,4 +1,9 @@
-﻿### 3.38.4 (2026-12-20 13:50:00 UTC)
+﻿### 3.39.x (2026-xx-xx xx:xx:00 UTC)
+
+* Fix uppercase .RAR archives, such as show.RAR or show.Part01.Rar, not being unpacked in media process
+
+
+### 3.38.4 (2026-12-20 13:50:00 UTC)
 
 * Change scripts to run with python3, as SABnzbd or NZBGet on many systems found no python command to run them
 
