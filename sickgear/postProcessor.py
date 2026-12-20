@@ -197,7 +197,7 @@ class PostProcessor(object):
                     continue
 
                 # Exclude .rar files from associated list
-                if re.search(r'(^.+\.(rar|r\d+)$)', associated_file_path):
+                if re.search(r'(^.+\.(rar|r\d+)$)', associated_file_path, re.I):
                     continue
 
                 if os.path.isfile(associated_file_path):

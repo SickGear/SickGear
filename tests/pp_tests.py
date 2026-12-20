@@ -20,7 +20,9 @@ import warnings
 warnings.filterwarnings('ignore', module=r'.*fuz.*', message='.*Sequence.*')
 
 import os.path
+import shutil
 import sys
+import tempfile
 import test_lib as test
 import unittest
 
@@ -98,6 +100,21 @@ class PPBasicTests(test.SickbeardTestDBCase):
 
         pp = PostProcessor(test.FILEPATH)
         self.assertTrue(pp.process())
+
+
+class PPAssociatedTests(unittest.TestCase):
+
+    def setUp(self):
+        self.path = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.path)
+
+    def test_archive_parts_not_associated(self):
+        for name in ('show.mkv', 'show.nfo', 'show.RAR', 'show.R00'):
+            open(os.path.join(self.path, name), 'w').close()
+        self.assertEqual([os.path.join(self.path, 'show.nfo')],
+                         PostProcessor.list_associated_files(os.path.join(self.path, 'show.mkv')))
 
 
 class PPFolderTests(test.SickbeardTestDBCase):
@@ -180,6 +197,8 @@ if '__main__' == __name__:
     suite = unittest.TestLoader().loadTestsFromTestCase(PPInitTests)
     unittest.TextTestRunner(verbosity=2).run(suite)
     suite = unittest.TestLoader().loadTestsFromTestCase(PPBasicTests)
+    unittest.TextTestRunner(verbosity=2).run(suite)
+    suite = unittest.TestLoader().loadTestsFromTestCase(PPAssociatedTests)
     unittest.TextTestRunner(verbosity=2).run(suite)
     suite = unittest.TestLoader().loadTestsFromTestCase(PPFolderTests)
     unittest.TextTestRunner(verbosity=2).run(suite)
