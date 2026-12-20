@@ -1,4 +1,9 @@
-﻿### 3.38.6 (2026-12-28 06:50:00 UTC)
+﻿### 3.38.7 (2026-xx-xx xx:xx:00 UTC)
+
+* Fix uppercase .RAR archives, such as show.RAR or show.Part01.Rar, not being unpacked in media process
+
+
+### 3.38.6 (2026-12-28 06:50:00 UTC)
 
 * Fix the log masking a common log word held in a provider setting, e.g. RECENT-SEARCH shown as RECENT-SEA***
 * Fix an IMDb person with no TV acting roles failing to load, as a person only credited as a director
