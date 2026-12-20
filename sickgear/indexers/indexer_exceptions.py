@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # project:indexer_api
 # license:unlicense (http://unlicense.org/)
 
