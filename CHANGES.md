@@ -1,4 +1,9 @@
-﻿### 3.38.3 (2026-12-19 04:40:00 UTC)
+﻿### 3.38.4 (2026-12-20 13:50:00 UTC)
+
+* Change scripts to run with python3, as SABnzbd or NZBGet on many systems found no python command to run them
+
+
+### 3.38.3 (2026-12-19 04:40:00 UTC)
 
 * Fix sabToSickGear.py with SABnzbd 5.2.0 and newer, which no longer passes arguments to scripts
 
