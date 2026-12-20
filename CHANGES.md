@@ -1,4 +1,24 @@
-﻿### 3.38.0 (2026-12-15 18:55:00 UTC)
+﻿### 3.38.4 (2026-12-20 13:50:00 UTC)
+
+* Change scripts to run with python3, as SABnzbd or NZBGet on many systems found no python command to run them
+
+
+### 3.38.3 (2026-12-19 04:40:00 UTC)
+
+* Fix sabToSickGear.py with SABnzbd 5.2.0 and newer, which no longer passes arguments to scripts
+
+
+### 3.38.2 (2026-12-16 18:30:00 UTC)
+
+* Fix an error on the restart page when updating from before 3.38.0
+
+
+### 3.38.1 (2026-12-16 06:25:00 UTC)
+
+* Fix a 403 warning in the log at startup, when the browser sends a Content-Security-Policy report from the loading page
+
+
+### 3.38.0 (2026-12-15 18:55:00 UTC)
 
 * Update apprise 1.13.1 (cf4da87) to 2.4.0 (9077570)
 * Update Bootstrap 3.3.7 (0b9c4a4) to 3.4.1 (68b0d23)
