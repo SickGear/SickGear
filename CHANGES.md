@@ -1,4 +1,9 @@
-﻿### 3.38.4 (2026-12-20 13:50:00 UTC)
+﻿### 3.38.5 (2026-12-21 01:45:00 UTC)
+
+* Fix Python package update notice for RapidFuzz 4.x, where Update Now would downgrade it to 3.x
+
+
+### 3.38.4 (2026-12-20 13:50:00 UTC)
 
 * Change scripts to run with python3, as SABnzbd or NZBGet on many systems found no python command to run them
 
