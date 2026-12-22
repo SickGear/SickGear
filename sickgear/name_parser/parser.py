@@ -244,6 +244,11 @@ class NameParser(object):
 
                 if 'air_year' in named_groups and 'air_month' in named_groups and 'air_day' in named_groups:
                     year = int(match.group('air_year'))
+                    if 100 > year:
+                        # two-digit year, assume 20xx unless that is more than a year ahead
+                        year += 2000
+                        if datetime.date.today().year + 1 < year:
+                            year -= 100
                     try:
                         month = int(match.group('air_month'))
                     except ValueError:
@@ -258,8 +263,7 @@ class NameParser(object):
                         month = day
                         day = tmp_month
                     try:
-                        result.air_date = datetime.date(
-                            year + ((1900, 2000)[0 < year < 28], 0)[1900 < year], month, day)
+                        result.air_date = datetime.date(year, month, day)
                     except ValueError as e:
                         raise InvalidNameException(ex(e))
 
