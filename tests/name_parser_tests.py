@@ -732,6 +732,25 @@ class BasicTests(unittest.TestCase):
                              (result.season_number, result.episode_numbers, result.release_group,
                               result.extra_info, result.quality), msg=cur_name)
 
+    def test_two_digit_air_year(self):
+        # the century depends on today, a year more than one ahead of today is in the 1900s
+        class Date(datetime.date):
+            this_year = None
+
+            @classmethod
+            def today(cls):
+                return cls(cls.this_year, 1, 1)
+
+        np = parser.NameParser(False, testing=True)
+        with mock.patch.object(parser, 'datetime', mock.Mock(wraps=datetime, date=Date)):
+            for this_year, air_year, expected in [
+                    (2026, '00', 2000), (2026, '26', 2026), (2026, '27', 2027), (2026, '28', 1928),
+                    (2028, '28', 2028), (2028, '29', 2029), (2028, '30', 1930), (2028, '63', 1963),
+                    (2028, '1928', 1928), (2028, '2030', 2030)]:
+                Date.this_year = this_year
+                result = np.parse(f'Show Name - 14-08-{air_year} - Ep Name', cache_result=False)
+                self.assertEqual(datetime.date(expected, 8, 14), result.air_date, msg=(this_year, air_year))
+
     def test_standard_repeat_names(self):
         np = parser.NameParser(False, testing=True)
         self._test_names(np, 'standard_repeat')
