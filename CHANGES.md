@@ -1,5 +1,6 @@
 ﻿### 3.39.x (2026-xx-xx xx:xx:00 UTC)
 
+* Add Main and Dev tabs to View Changes, which opens on the tab the installed branch comes from
 * Fix uppercase .RAR archives, such as show.RAR or show.Part01.Rar, not being unpacked in media process
 * Fix two-digit years in air by date names, 28 and later would be read as 19xx in 2028, and 00 was read as 1900
 

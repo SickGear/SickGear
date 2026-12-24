@@ -2492,17 +2492,30 @@ class Home(MainHandler):
             return default
         return referer.path + ('?' + referer.query if referer.query else '')
 
-    def view_changes(self):
+    def view_changes(self, branch=None):
 
         t = PageTemplate(web_handler=self, file='viewchanges.tmpl')
 
+        try:
+            with io.open(os.path.join(sickgear.PROG_DIR, 'CHANGES.md'), encoding='utf-8-sig') as fh:
+                installed = fh.read()
+        except (BaseException, Exception):
+            installed = ''
+        # the first heading of dev, and of a branch made from it, ends in x, e.g. 3.39.x, a main based one in a number
+        t.installed = ('main', 'dev')[bool(re.match(r'###\W*\d+\.\d+\.x\b', installed))]
+        t.branch = branch if branch in ('main', 'dev') else t.installed
+
         t.changelist = [{'type': 'rel', 'ver': '', 'date': 'Nothing to display at this time'}]
-        url = 'https://raw.githubusercontent.com/wiki/SickGear/SickGear/sickgear/CHANGES.md'
-        response = helpers.get_url(url)
+        if 'dev' == t.branch == t.installed:
+            # has the changes of a feature branch too, and those not yet on GitHub
+            response = installed
+        else:
+            response = helpers.get_url('https://raw.githubusercontent.com/%s/CHANGES.md' % (
+                'wiki/SickGear/SickGear/sickgear', 'SickGear/SickGear/dev')['dev' == t.branch])
         if not response:
             return t.respond()
 
-        data = response.replace('\xef\xbb\xbf', '').splitlines()
+        data = response.replace('\xef\xbb\xbf', '').lstrip('\ufeff').splitlines()
 
         output, change, max_rel = [], {}, 5
         for line in data:
@@ -2522,7 +2535,9 @@ class Home(MainHandler):
                     break
                 elif line.startswith('### '):
                     rel_data = re.findall(r'(?im)^###\W*(\S+)\W\(([^)]+)\)', line)
-                    rel_data and output.append({'type': 'rel', 'ver': rel_data[0][0], 'date': rel_data[0][1]})
+                    rel_data and output.append({
+                        'type': 'rel', 'ver': rel_data[0][0],
+                        'date': 'in development' if 'xx' in rel_data[0][1] else rel_data[0][1]})
                     max_rel -= 1
                 elif line.startswith('# '):
                     max_data = re.findall(r'^#\W*(\d+)\W*$', line)

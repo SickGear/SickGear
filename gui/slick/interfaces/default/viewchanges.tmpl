@@ -8,7 +8,12 @@
 
 	<h1 class="header">$header</h1>
 
-	<div class="align-left" style="margin:30px 0">
+	<div class="align-left ui-tabs" style="margin:30px 0">
+		<ul class="ui-tabs-nav ui-helper-clearfix">
+#for $cur_branch in ('main', 'dev')#
+			<li class="ui-state-default#if $cur_branch == $branch# ui-tabs-active ui-state-active#end if#"><a class="ui-tabs-anchor" href="$sg_root/home/view-changes?branch=$cur_branch"#if $cur_branch == $branch# aria-current="page"#end if#>$cur_branch.capitalize()#if $cur_branch == $installed# (installed)#end if#</a></li>
+#end for#
+		</ul>
 		<div id="changes">
 #for $i, $change in $enumerate($changelist)##if 'rel' == $change['type']#
 			<div class="release#echo ('', ' old')[bool($i)]#"><span class="ver">$change['ver']</span> <span class="change-date grey-text">$change['date']</span></div>
