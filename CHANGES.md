@@ -1,4 +1,9 @@
-﻿### 3.38.5 (2026-12-21 01:45:00 UTC)
+﻿### 3.38.6 (2026-xx-xx xx:xx:00 UTC)
+
+* Fix the log masking a common log word held in a provider setting, e.g. RECENT-SEARCH shown as RECENT-SEA***
+
+
+### 3.38.5 (2026-12-21 01:45:00 UTC)
 
 * Fix Python package update notice for RapidFuzz 4.x, where Update Now would downgrade it to 3.x
 

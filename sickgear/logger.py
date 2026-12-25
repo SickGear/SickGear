@@ -79,13 +79,20 @@ class RedactingFilter(logging.Filter):
             # such a name is left as is, like the program name below
             app_names = {_n.lower() for _n in list(sickgear.metadata_provider_dict)
                          + list(sickgear.notifiers.NotifierFactory().notifiers)}
+            # and a download client or AniDB is named in its lines, e.g. NZBGet failed, its login is often that name
+            from . import clients
+            app_names |= {'anidb', 'nzbget', 'sabnzbd', 'downloadstation'} | set(clients.__all__)
         except (BaseException, Exception):
             app_names = set()
+        # a word in many log lines, e.g. search in RECENT-SEARCH, from a cookie or address of a site is left as is,
+        # masking it garbles the log and hides nothing
+        log_words = {'backlog', 'cache', 'episode', 'failed', 'finished', 'history', 'manual', 'process', 'proper',
+                     'propers', 'provider', 'queue', 'recent', 'release', 'search', 'season', 'snatch', 'update'}
         try:
             # the program name is in every start line and file path, so a login or key that is the name, or a part of it,
             # would mask the name everywhere and show the pattern of the secret, and hiding it hides nothing
             auths = [_a for _a in sickgear.GenericProvider.dedupe_auths(True)
-                     if _a and _a.lower() not in 'sickgear' and _a.lower() not in app_names]
+                     if _a and _a.lower() not in 'sickgear' and _a.lower() not in app_names | log_words]
         except (BaseException, Exception):
             auths = []
         # retry soon while nothing is loaded yet, otherwise rely on reset() plus a 60s safety net
