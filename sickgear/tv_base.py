@@ -15,6 +15,7 @@
 # along with SickGear.  If not, see <http://www.gnu.org/licenses/>.
 
 import datetime
+import re
 
 from six import string_types
 
@@ -27,6 +28,9 @@ from .name_cache import build_name_cache
 # noinspection PyUnreachableCode
 if False:
     from typing import Text
+
+# a show status that says the show ended, as each show info source words it
+rxc_ended = re.compile(r'(?i)\b(?:ended|cancell?ed)\b')
 
 
 class TVBase(object):
@@ -214,6 +218,14 @@ class TVShowBase(LegacyTVShow, TVBase):
     @status.setter
     def status(self, *arg):
         self.dirty_setter('_status')(self, *arg)
+
+    @property
+    def is_ended(self):
+        # type: (...) -> bool
+        """
+        :return: if the status from the show info source says it ended, as Ended, ended, Canceled or Cancelled
+        """
+        return bool(rxc_ended.search(self._status or ''))
 
     # airs = property(lambda self: self._airs, dirty_setter('_airs'))
     @property

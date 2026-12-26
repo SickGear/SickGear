@@ -123,8 +123,8 @@
             #if None is not $display_status
                 #if re.search(r'(?i)(?:(?:new|returning)\s*series|upcoming)', $cur_show_obj.status)
                     #set $display_status = 'Continuing'
-                #else if re.search(r'(?i)(?:nded)', $cur_show_obj.status)
-                    #set $display_status = 'Ended'
+                #else if $cur_show_obj.is_ended
+                    #set $display_status = ('Ended', 'Canceled')['cancel' in $cur_show_obj.status.lower()]
                 #end if
             #end if
             ##
@@ -178,11 +178,11 @@
             #if $cur_airs_next
                 #set $data_date = $SGDatetime.convert_to_setting($network_timezones.parse_date_time($cur_airs_next, $cur_show_obj.airs, $cur_show_obj.network)).strftime('%Y%m%d%H%M')
             #else if None is not $display_status
-                #if 'nded' not in $display_status and 1 == int($cur_show_obj.paused)
+                #if not $cur_show_obj.is_ended and 1 == int($cur_show_obj.paused)
                     #set $data_date = '500000000500'
                 #else if 'ontinu' in $display_status
                     #set $data_date = '500000000000'
-                #else if 'nded' in $display_status
+                #else if $cur_show_obj.is_ended
                     #set $data_date = '500000000100'
                 #end if
             #end if
@@ -223,7 +223,7 @@
             #else
                 #set $data_date = '?'
                 #if None is not $display_status
-                    #if 'nded' not in $display_status and 1 == int($cur_show_obj.paused)
+                    #if not $cur_show_obj.is_ended and 1 == int($cur_show_obj.paused)
                         #set $data_date = 'Paused'
                     #else if $display_status
                         #set $data_date = $display_status
@@ -462,7 +462,7 @@
 				</td>
 
 				<td>
-					<i class=#echo '"%s" alt="%s"' % (('no', 'N'),('yes', 'Y'))[0 == int($cur_show_obj.paused) and 'Ended' != $cur_show_obj.status]#></i>
+					<i class=#echo '"%s" alt="%s"' % (('no', 'N'),('yes', 'Y'))[0 == int($cur_show_obj.paused) and not $cur_show_obj.is_ended]#></i>
 				</td>
 
 				<td>
@@ -470,8 +470,8 @@
             #if None is not $display_status
                 #if re.search(r'(?i)(?:(?:new|returning)\s*series|upcoming)', $cur_show_obj.status)
                     #set $display_status = 'Continuing'
-                #else if re.search(r'(?i)(?:nded)', $cur_show_obj.status)
-                    #set $display_status = 'Ended'
+                #else if $cur_show_obj.is_ended
+                    #set $display_status = ('Ended', 'Canceled')['cancel' in $cur_show_obj.status.lower()]
                 #end if
             #end if
 					$display_status

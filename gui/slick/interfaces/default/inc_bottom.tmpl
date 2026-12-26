@@ -31,7 +31,7 @@
 #set $sql_result = $db.sg_db_select_helper($sql_statement)
 ##
 #set $shows_total = len($sg_str('showList'))
-#set $shows_active = len([show for show in $sg_str('showList') if 0 == show.paused and 'Ended' != show.status])
+#set $shows_active = len([show for show in $sg_str('showList') if 0 == show.paused and not show.is_ended])
 ##
 #if $sql_result:
     #set $ep_snatched = $sql_result[0]['ep_snatched']

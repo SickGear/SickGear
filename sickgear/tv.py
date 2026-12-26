@@ -2269,10 +2269,10 @@ class TVShow(TVShowBase):
         # or don't have an airdate for the last episode always update (status 'Continuing' or '')
         update_days_limit = 2013
         ended_limit = datetime.timedelta(days=update_days_limit)
-        if 'Ended' not in self._status and (last_airdate == datetime.date.fromordinal(1)
-                                            or last_airdate_unknown
-                                            or (update_date - last_airdate) <= ended_limit
-                                            or (update_date - last_update_indexer) > ended_limit):
+        if not self.is_ended and (last_airdate == datetime.date.fromordinal(1)
+                                  or last_airdate_unknown
+                                  or (update_date - last_airdate) <= ended_limit
+                                  or (update_date - last_update_indexer) > ended_limit):
             return True
 
         # in the first 460 days (last airdate), update regularly
