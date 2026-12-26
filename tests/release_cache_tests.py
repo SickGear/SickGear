@@ -910,16 +910,19 @@ class CacheIgnoredTest(CachePageBase):
                              ' version, indexer, hide) VALUES (?, ?, 1, ?, 1, 0, ?, ?, -1, 1, 0)',
                              [cur_action, when, cur_season, cur_resource, cur_provider])
         status, data = self.fetch(sid='1:1')
-        # the ignored release of s3 was snatched, it is not hidden; a download, or a snatch at another provider, is not;
-        # the show is removed, so a release has no reason but its words
-        self.assertEqual({'Show1.S03E01.253-GRP_1': ('snatched 2 h ago', ''), 'Show1.S01E01.251-GRP_2':
+        # the ignored release of s3 was snatched, it is not hidden and shows its reject, so it is no pick; a download,
+        # or a snatch at another provider, is not; the show is removed, so a release has no reason but its words
+        self.assertEqual({'Show1.S03E01.253-GRP_1': ('snatched 2 h ago', 'ignore word GRP_1'), 'Show1.S01E01.251-GRP_2':
                           ('snatched 2 h ago', ''), 'Show1.S02E01.252-GRP_0': ('', '')},
                          {_r['name']: (_r['snatched'], _r['if_wanted'] or _r['ignored']) for _r in data['rows']})
         self.assertEqual((3, 3), (data['total'], data['total_all']))
-        row = [_r for _r in data['rows'] if _r['snatched']][0]
+        rows = {_r['name']: _r for _r in data['rows']}
+        row = rows['Show1.S01E01.251-GRP_2']
         self.assertIn('<a class="cache-snatched-note" href="/history/" tabindex="-1">snatched 2 h ago</a>',
                       Cache.row_html(row, ''))
         self.assertNotIn('cache-ignored', Cache.row_html(row, ''))
+        self.assertEqual('', rows['Show1.S03E01.253-GRP_1']['pick'])
+        self.assertIn('rejected: ignore word GRP_1', Cache.row_html(rows['Show1.S03E01.253-GRP_1'], ''))
 
 
 class CacheReasonTest(CachePageBase):
@@ -1072,6 +1075,36 @@ class CacheReasonTest(CachePageBase):
         rows = [dict(quality=Quality.HDTV, name=_n, size=100) for _n in ('Show.S01E01.a-GRP', 'Show.S01E01.b-GRP')]
         sickgear.USE_FAILED_DOWNLOADS = True
         self.assertEqual(['on failed downloads', 'snatched 2 h ago'], self.reasons(rows, prov_obj=prov))
+
+    def test_snatch_with_ignore_word(self):
+        # a release snatched before that has an ignore word now is noted as snatched, never hidden, with the reject
+        import datetime
+        from unittest import mock
+        import sickgear
+        from sickgear import common, db
+        from sickgear.common import Quality
+        from sickgear.webserve import Cache
+        when = (datetime.datetime.now() - datetime.timedelta(hours=2)).strftime('%Y%m%d%H%M%S')
+        with db.DBConnection() as my_db:
+            my_db.action('INSERT INTO history (action, date, showid, season, episode, quality, resource, provider,'
+                         ' version, indexer, hide) VALUES (?, ?, 1, 1, 1, 0, ?, ?, -1, 1, 0)',
+                         [Quality.composite_status(common.SNATCHED, Quality.HDTV), when, 'Show.In.Lockdown.S01E01-GRP',
+                          'prov'])
+        prov, show_obj = SimpleNamespace(anime_only=False, name='prov'), self.show()
+        rows = [dict(indexer=1, indexerid=1, provider='p', season=1, episodes='|1|', release_group='GRP', size=100,
+                     quality=Quality.HDTV, name='Show.In.Lockdown.S01E01-GRP')]
+        words = sickgear.IGNORE_WORDS, sickgear.REQUIRE_WORDS
+        try:
+            for cur_words, reject in ((set(), False), ({'lockdown'}, True)):
+                sickgear.IGNORE_WORDS, sickgear.REQUIRE_WORDS = cur_words, set()
+                with mock.patch.object(Cache, 'show_obj', side_effect=lambda tvid, prodid: show_obj), \
+                        mock.patch('sickgear.providers.get_by_id', side_effect=lambda pid: prov):
+                    reason = Cache.ignored(rows)[0]
+                self.assertEqual(('snatched 2 h ago', False), (reason[0], reason[2]))
+                self.assertEqual(reject and ('ignore word Lockdown', 'ignore-word', True),
+                                 4 < len(reason) and reason[4])
+        finally:
+            sickgear.IGNORE_WORDS, sickgear.REQUIRE_WORDS = words
 
 
 class CachePickTest(CachePageBase):

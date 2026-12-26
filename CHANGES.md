@@ -1,7 +1,8 @@
-﻿### 3.38.6 (2026-xx-xx xx:xx:00 UTC)
+﻿### 3.38.6 (2026-12-28 06:50:00 UTC)
 
 * Fix the log masking a common log word held in a provider setting, e.g. RECENT-SEARCH shown as RECENT-SEA***
 * Fix an IMDb person with no TV acting roles failing to load, as a person only credited as a director
+* Fix the Cache page showing a snatched release as a pick when a show setting now rejects it, such as a new ignore word
 
 
 ### 3.38.5 (2026-12-21 01:45:00 UTC)
