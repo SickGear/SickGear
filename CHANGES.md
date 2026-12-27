@@ -2,6 +2,7 @@
 
 * Fix uppercase .RAR archives, such as show.RAR or show.Part01.Rar, not being unpacked in media process
 * Fix a show with status Canceled, Cancelled or ended being updated and counted as a running show
+* Fix the calendar feed leaving out running shows with a status such as Running, Upcoming or In Production
 
 
 ### 3.38.6 (2026-12-28 06:50:00 UTC)
