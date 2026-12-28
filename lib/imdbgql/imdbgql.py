@@ -32,7 +32,7 @@ class IMDb(object):
     @staticmethod
     def _get_after_cursor(page_info):
         # type: (dict) -> str or None
-        if page_info['hasNextPage']:
+        if page_info and page_info.get('hasNextPage'):
             return page_info['endCursor']
 
     def get_full_filmography(self, name_id, limits=None, type_categories=None, tv_limit=None, credits_limit=None,
@@ -53,8 +53,8 @@ class IMDb(object):
         credit_types = ['Actress', 'Actor', 'Self', 'Archive Footage']
         result = [t['node'] for r in res['data']['name']['tv']['edges'] for t in r['node']['credits']['edges']
                   if any(_c in r['node']['grouping']['text'] for _c in credit_types)]
-        page_info = [r['node']['credits']['pageInfo'] for r in res['data']['name']['tv']['edges']
-                     if any(_c in r['node']['grouping']['text'] for _c in credit_types)][0]
+        page_info = next((r['node']['credits']['pageInfo'] for r in res['data']['name']['tv']['edges']
+                          if any(_c in r['node']['grouping']['text'] for _c in credit_types)), {})
         primary_data = res['data']['name']
         return primary_data, result, self._get_after_cursor(page_info)
 
@@ -70,8 +70,8 @@ class IMDb(object):
         credit_types = ['Actress', 'Actor', 'Self', 'Archive Footage']
         result = [t['node'] for r in res['data']['name']['tv']['edges'] for t in r['node']['credits']['edges']
                   if t['node']['episodeCredits']['total'] and any(_c in r['node']['grouping']['text'] for _c in credit_types)]
-        page_info = [r['node']['credits']['pageInfo'] for r in res['data']['name']['tv']['edges']
-                     if any(_c in r['node']['grouping']['text'] for _c in credit_types)][0]
+        page_info = next((r['node']['credits']['pageInfo'] for r in res['data']['name']['tv']['edges']
+                          if any(_c in r['node']['grouping']['text'] for _c in credit_types)), {})
         primary_data = res['data']['name']
         return primary_data, result, self._get_after_cursor(page_info)
 

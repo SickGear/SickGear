@@ -571,7 +571,7 @@ class IMDbIndexer(TVInfoBase):
         except IMDbPersonNotFound as e:
             raise e
         except (BaseException, Exception) as e:
-            log.error(f'Person full filmography error: {e}')
+            log.error(f'Person full filmography error for {p_id}: {e}')
             log.debug(traceback.format_exc())
         return result
 

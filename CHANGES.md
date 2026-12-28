@@ -5,6 +5,13 @@
 * Fix two-digit years in air by date names, 28 and later would be read as 19xx in 2028, and 00 was read as 1900
 
 
+### 3.38.6 (2026-12-28 06:50:00 UTC)
+
+* Fix the log masking a common log word held in a provider setting, e.g. RECENT-SEARCH shown as RECENT-SEA***
+* Fix an IMDb person with no TV acting roles failing to load, as a person only credited as a director
+* Fix the Cache page showing a snatched release as a pick when a show setting now rejects it, such as a new ignore word
+
+
 ### 3.38.5 (2026-12-21 01:45:00 UTC)
 
 * Fix Python package update notice for RapidFuzz 4.x, where Update Now would downgrade it to 3.x
