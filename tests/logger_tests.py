@@ -72,6 +72,12 @@ class RedactingFilterTests(unittest.TestCase):
             self.assertEqual('Metadata for Kodi, Plex update, sh0r****',
                              logger.RedactingFilter.mask_text('Metadata for Kodi, Plex update, sh0rtkey'))
 
+    def test_download_client_name_not_masked(self):
+        # a client login that is the name of the client leaves the name in its lines
+        self.set_auths(['nzbget', 'qbittorrent', 'sh0rtkey'])
+        self.assertEqual('NZBGet failed, qBittorrent sent, sh0r****',
+                         logger.RedactingFilter.mask_text('NZBGet failed, qBittorrent sent, sh0rtkey'))
+
     def test_no_secrets_loaded(self):
         self.set_auths([])
         self.assertEqual('startup line', logger.RedactingFilter.mask_text('startup line'))

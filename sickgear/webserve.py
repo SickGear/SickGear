@@ -11982,6 +11982,7 @@ class Cache(MainHandler):
          episode is wanted or the show unpaused.
          A release that history has as snatched is noted, before any reject but a failed download, with a link to
          history in place of the FAQ part and the time of the snatch as a 4th item; a snatch that failed is a reject.
+         A snatch with another reject now has that reject as a 5th item, it is shown but a search does not take it.
          A removed show has no lists or episodes, the global word lists alone decide
         """
         show_objs = {}
@@ -12035,8 +12036,10 @@ class Cache(MainHandler):
                 # history keeps the local time of a snatch, the time of a release is an epoch of the same clock
                 when = datetime.strptime(str(when), '%Y%m%d%H%M%S').timestamp()
                 age = int(time.time() - when)
+                # a reject now, as an ignore word added after the snatch, is a 5th item, a search does not take it
+                reject = reason and reason[2] and reason
                 reasons.append(('snatched %s' % ('now' if 60 > age else Cache.age_text(age) + ' ago'),
-                                Cache.history_link, False, when))
+                                Cache.history_link, False, when) + ((reject,) if reject else ()))
                 continue
             reasons.append(reason)
         return reasons
@@ -12139,7 +12142,8 @@ class Cache(MainHandler):
         memo, by_key, counts, sent = Cache.proper_memo, {}, {}, {_r['seq'] for _r in sql_result}
         kept = []
         for cur_row, cur_reason in zip(rows, Cache.ignored(rows)):
-            if cur_reason and cur_reason[2]:
+            # a reject, or a snatch with a reject now
+            if cur_reason and (cur_reason[2] or 4 < len(cur_reason)):
                 continue
             key = (cur_row['indexer'], cur_row['indexerid'], cur_row['season'], cur_row['episodes'])
             # those a search takes now, and the rest that are not rejects: of an episode not wanted, a paused show, or
@@ -12257,9 +12261,11 @@ class Cache(MainHandler):
                 place_then, better = then[cur_row['seq']]
                 cur_row['snatched'] += ', %s pick then%s' % (
                     Cache.ordinal(place_then), better and ', %d better came after' % better or '')
-            cur_row['ignored'], cur_row['if_wanted'], cur_row['ignored_link'] = cur_ignored and not snatched and (
-                cur_ignored[2] and cur_ignored[0] or '', not cur_ignored[2] and cur_ignored[0] or '',
-                Cache.faq + cur_ignored[1]) or ('', '', '')
+            # a snatch with a reject shows the reject too
+            reject = cur_ignored if not snatched else 4 < len(cur_ignored) and cur_ignored[4]
+            cur_row['ignored'], cur_row['if_wanted'], cur_row['ignored_link'] = reject and (
+                reject[2] and reject[0] or '', not reject[2] and reject[0] or '',
+                Cache.faq + reject[1]) or ('', '', '')
             pid = cur_row['provider']
             if pid not in prov_by_id:
                 prov_by_id[pid] = Cache.prov_info(pid, cur_row['link_tip'] or '')
