@@ -1,9 +1,36 @@
 var sgRoot = $.SickGear.Root;
 
-var message_url = sgRoot + '/ui/get-messages',
-	stream_url = sgRoot + '/ui/notify-stream',
+// each tab gets every message, not only the first tab to ask, it keeps its key in the tab over page loads
+var tab = sessionStorage.getItem('sg-tab') || Math.random().toString(36).slice(2);
+sessionStorage.setItem('sg-tab', tab);
+
+var message_url = sgRoot + '/ui/get-messages?tab=' + tab,
+	stream_url = sgRoot + '/ui/notify-stream?tab=' + tab,
 	source = null, polling = !1,
 	test = !1;
+
+// a tab duplicated, or opened from a link, starts with the key of the tab it came from, and two tabs with one key share
+// the messages between them; a new tab asks the others, and takes a key of its own when one of them has its key
+if (window.BroadcastChannel) {
+	var tabs = new BroadcastChannel('sg-tab');
+	tabs.onmessage = function (e) {
+		if (tab === e.data.ask)
+			tabs.postMessage({taken: tab});
+		else if (tab === e.data.taken) {
+			tab = Math.random().toString(36).slice(2);
+			sessionStorage.setItem('sg-tab', tab);
+			message_url = sgRoot + '/ui/get-messages?tab=' + tab;
+			stream_url = sgRoot + '/ui/notify-stream?tab=' + tab;
+			// a stream open with the old key opens again with the new one
+			if (source) {
+				source.close();
+				source = null;
+				streamNotifications();
+			}
+		}
+	};
+	tabs.postMessage({ask: tab});
+}
 
 PNotify.prototype.options.addclass = 'stack-bottomright';
 PNotify.prototype.options.buttons.closer_hover = !1;

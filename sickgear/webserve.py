@@ -638,13 +638,10 @@ class CalendarHandler(BaseHandler):
         future_date = (dt_date.today() + timedelta(weeks=52)).toordinal()
         utc = tz.gettz('GMT')
 
-        # Get all the shows that are not paused and are currently on air
-        with db.DBConnection() as sg_db:
-            show_list = sg_db.select(
-                'SELECT show_name, indexer AS tv_id, indexer_id AS prod_id, network, airs, runtime'
-                ' FROM tv_shows'
-                ' WHERE (status = \'Continuing\' OR status = \'Returning Series\' ) AND paused != \'1\'')
+        # Get all the shows that are not paused and have not ended
+        show_list = [cur_so for cur_so in sickgear.showList if not cur_so.paused and not cur_so.is_ended]
 
+        with db.DBConnection() as sg_db:
             nl = '\\n\\n'
             crlf = '\r\n'
 
@@ -661,24 +658,23 @@ class CalendarHandler(BaseHandler):
                     ' FROM tv_episodes'
                     ' WHERE indexer = ? AND showid = ?'
                     ' AND airdate >= ? AND airdate < ? ',
-                    [show['tv_id'], show['prod_id']]
-                    + [past_date, future_date])
+                    [show.tvid, show.prodid, past_date, future_date])
 
                 for episode in episode_list:
-                    air_date_time = network_timezones.parse_date_time(episode['airdate'], show['airs'],
-                                                                      show['network']).astimezone(utc)
-                    air_date_time_end = air_date_time + timedelta(minutes=helpers.try_int(show['runtime'], 60))
+                    air_date_time = network_timezones.parse_date_time(episode['airdate'], show.airs,
+                                                                      show.network).astimezone(utc)
+                    air_date_time_end = air_date_time + timedelta(minutes=helpers.try_int(show.runtime, 60))
 
                     # Create event for episode
                     desc = '' if not episode['description'] else f'{nl}{episode["description"].splitlines()[0]}'
                     ical += (f'BEGIN:VEVENT{crlf}'
                              f'DTSTART:{air_date_time.strftime("%Y%m%d")}T{air_date_time.strftime("%H%M%S")}Z{crlf}'
                              f'DTEND:{air_date_time_end.strftime("%Y%m%d")}T{air_date_time_end.strftime("%H%M%S")}Z{crlf}'
-                             f'SUMMARY:{show["show_name"]} - {episode["season"]}x{episode["episode"]}'
+                             f'SUMMARY:{show.name} - {episode["season"]}x{episode["episode"]}'
                                 f' - {episode["name"]}{crlf}'
-                             f'UID:{appname}-{dt_date.today().isoformat()}-{show["show_name"].replace(" ", "-")}'
+                             f'UID:{appname}-{dt_date.today().isoformat()}-{show.name.replace(" ", "-")}'
                                 f'-E{episode["episode"]}S{episode["season"]}{crlf}'
-                             f'DESCRIPTION:{(show["airs"] or "(Unknown airs)")} on {(show["network"] or "Unknown network")}'
+                             f'DESCRIPTION:{(show.airs or "(Unknown airs)")} on {(show.network or "Unknown network")}'
                              f'{desc}{crlf}'
                              f'END:VEVENT{crlf}')
 
@@ -2038,7 +2034,8 @@ class Home(MainHandler):
     @private_call
     @staticmethod
     def have_xbmc():
-        return sickgear.USE_XBMC and sickgear.XBMC_UPDATE_LIBRARY
+        # the XBMC notifier is switched off in NotifierFactory, so its update buttons have no route
+        return 'XBMC' in notifiers.NotifierFactory().notifiers and sickgear.USE_XBMC and sickgear.XBMC_UPDATE_LIBRARY
 
     @private_call
     @staticmethod
@@ -3106,7 +3103,7 @@ class Home(MainHandler):
                 dict(title='Full update', icon='full-update', path=t.force_update),
                 dict(title='Cast update', icon='people', path=f'home/update-cast?tvid_prodid={tvid_prodid}'),
                 dict(title='Emby show update', icon='emby',
-                     path=f'home/update-mb{(TVINFO_TVDB == show_obj.tvid and f"tvid_prodid={tvid_prodid}" or "/")}',
+                     path=f'home/update-mb{(TVINFO_TVDB == show_obj.tvid and f"?tvid_prodid={tvid_prodid}" or "/")}',
                      requires=self.have_emby),
                 dict(title='Kodi show update', icon='kodi',
                      path=f'home/update-kodi?show_name={show_name_utf8}',
@@ -11190,7 +11187,9 @@ class UI(MainHandler):
     def get_messages(self):
         messages = {}
         cur_notification_num = 1
-        for cur_notification in ui.notifications.get_notifications(self.request.remote_ip):
+        # a page sends the key of its tab, so that each tab gets the message
+        client = f'{self.request.remote_ip} {self.get_argument("tab", "")}'
+        for cur_notification in ui.notifications.get_notifications(client):
             messages['notification-' + str(cur_notification_num)] = {'title': cur_notification.title,
                                                                      'message': cur_notification.message,
                                                                      'type': cur_notification.type}

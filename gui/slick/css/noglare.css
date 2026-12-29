@@ -113,6 +113,75 @@ mock-up of the show page that was found easy to read.
 #display-show .tablesorter tr.skipped td, #display-show .tablesorter tr.skipped a{color:var(--ng-skipped-text)}
 #display-show .tablesorter tr.archived td, #display-show .tablesorter tr.archived a{color:var(--ng-archived-text)}
 
+/* the rows of the list layout of the daily schedule, the cards of its banner and poster layouts, the slide markers of its
+   day by day layout, and its colour key, dark fills with light text tinted to them */
+#showListTable tr.listing-overdue, .ep_listing.listing-overdue, .carousel-indicators li.listing-overdue,
+span.listing-key.listing-overdue{
+	background-color:var(--ng-wanted);
+	border-color:#a8383b;
+	color:var(--ng-wanted-text)
+}
+
+#showListTable tr.listing-current, .ep_listing.listing-current, span.listing-key.listing-current{
+	background-color:var(--ng-good);
+	border-color:#3f7a52;
+	color:var(--ng-good-text)
+}
+
+#showListTable tr.listing-default, .ep_listing.listing-default, .carousel-indicators li.listing-soon,
+span.listing-key.listing-default{
+	background-color:var(--ng-unaired);
+	border-color:#9a7a1f;
+	color:var(--ng-unaired-text)
+}
+
+#showListTable tr.listing-toofar, .ep_listing.listing-toofar, .carousel-indicators li.listing-default,
+span.listing-key.listing-toofar{
+	background-color:var(--ng-skipped);
+	border-color:#3f7fa0;
+	color:var(--ng-skipped-text)
+}
+
+#showListTable tbody td.tvShow a{
+	color:inherit
+}
+
+/* a show card of the banner and poster layouts of the daily schedule, dark with light text */
+#episode-view .tvshowDiv{
+	background:var(--ng-unknown);
+	border-color:#444;
+	color:var(--ng-text)
+}
+
+#episode-view .tvshowDiv td.next_episode{
+	border-bottom-color:#444;
+	color:var(--ng-text)
+}
+
+#episode-view .tvshowTitle a{
+	color:var(--ng-text)
+}
+
+/* the state line of a show of the day by day layout, a mid tone of the state */
+.daybyday-show .listing-overdue{
+	background-color:#a8383b
+}
+
+.daybyday-show .listing-current{
+	background-color:#3f7a52
+}
+
+/* the on air note of a show of the day by day layout, a dark fill with light green text */
+#episode-view .on-air0{
+	background-color:var(--ng-good) !important
+}
+
+#episode-view .on-air1{
+	color:var(--ng-good-text) !important;
+	border-left-color:#3f7a52 !important;
+	border-bottom-color:#3f7a52 !important
+}
+
 /* the status counts of a season and the status filter boxes, a dark fill of the status with a border and light text */
 span.good, .status-badge.good{
 	background-color:var(--ng-good);

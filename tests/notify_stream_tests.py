@@ -27,7 +27,7 @@ from tornado.testing import AsyncHTTPTestCase, gen_test
 from tornado.web import Application
 
 from sickgear import ui
-from sickgear.webserve import NotifyStreamHandler
+from sickgear.webserve import NotifyStreamHandler, UI
 
 
 class NotificationsWakeTests(unittest.TestCase):
@@ -48,6 +48,20 @@ class NotificationsWakeTests(unittest.TestCase):
         notifications.waiters.discard(waiter)
         notifications.message('title')
         self.assertEqual([], woken)
+
+
+class TabTests(unittest.TestCase):
+
+    def test_each_tab_gets_a_message_once(self):
+        # two tabs of one browser ask from the same address, each with its own key
+        notifications = ui.Notifications()
+        notifications.message('the title')
+        tab = lambda key: mock.Mock(request=mock.Mock(remote_ip='127.0.0.1'), get_argument=lambda *_: key)  # noqa: E731
+        with mock.patch.object(ui, 'notifications', notifications):
+            first, second, again = UI.get_messages(tab('a')), UI.get_messages(tab('b')), UI.get_messages(tab('a'))
+        self.assertIn('the title', first)
+        self.assertIn('the title', second)
+        self.assertEqual('{}', again)
 
 
 class NotifyStreamTests(AsyncHTTPTestCase):

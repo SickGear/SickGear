@@ -1,8 +1,18 @@
 ﻿### 3.39.x (2026-xx-xx xx:xx:00 UTC)
 
 * Add Main and Dev tabs to View Changes, which opens on the tab the installed branch comes from
-* Fix uppercase .RAR archives, such as show.RAR or show.Part01.Rar, not being unpacked in media process
 * Fix two-digit years in air by date names, 28 and later would be read as 19xx in 2028, and 00 was read as 1900
+
+
+### 3.38.7 (2026-12-29 22:05:00 UTC)
+
+* Fix uppercase .RAR archives, such as show.RAR or show.Part01.Rar, not being unpacked in media process
+* Fix a show with status Canceled, Cancelled or ended being updated and counted as a running show
+* Fix the calendar feed leaving out running shows with a status such as Running, Upcoming or In Production
+* Fix the Emby show update button of a show page
+* Remove the XBMC update buttons, they did nothing as the XBMC notifier is off
+* Fix a popup shown only in the first SickGear tab to ask for it, it now shows in each open tab
+* Fix bright rows and cards with black text on the NoGlare daily schedule, in every layout
 
 
 ### 3.38.6 (2026-12-28 06:50:00 UTC)
