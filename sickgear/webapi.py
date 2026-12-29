@@ -4691,7 +4691,7 @@ class CMD_SickGearShowsStats(ApiCall):
 
         stats['shows_active'] = len(
             [cur_so for cur_so in sickgear.showList
-             if 0 == cur_so.paused and 'Ended' != cur_so.status
+             if 0 == cur_so.paused and not cur_so.is_ended
              and (not self.sickbeard_call
                   or TVINFO_TVDB == cur_so.tvid)])
 

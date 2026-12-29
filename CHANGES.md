@@ -1,4 +1,15 @@
-﻿### 3.38.6 (2026-12-28 06:50:00 UTC)
+﻿### 3.38.7 (2026-12-29 22:05:00 UTC)
+
+* Fix uppercase .RAR archives, such as show.RAR or show.Part01.Rar, not being unpacked in media process
+* Fix a show with status Canceled, Cancelled or ended being updated and counted as a running show
+* Fix the calendar feed leaving out running shows with a status such as Running, Upcoming or In Production
+* Fix the Emby show update button of a show page
+* Remove the XBMC update buttons, they did nothing as the XBMC notifier is off
+* Fix a popup shown only in the first SickGear tab to ask for it, it now shows in each open tab
+* Fix bright rows and cards with black text on the NoGlare daily schedule, in every layout
+
+
+### 3.38.6 (2026-12-28 06:50:00 UTC)
 
 * Fix the log masking a common log word held in a provider setting, e.g. RECENT-SEARCH shown as RECENT-SEA***
 * Fix an IMDb person with no TV acting roles failing to load, as a person only credited as a director

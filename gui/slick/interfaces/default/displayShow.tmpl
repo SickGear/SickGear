@@ -83,7 +83,7 @@
 #set void = $displayshowlist.append('\t\t\t<optgroup label="%s">' % $cur_showtype)
     #end if
     #for $cur_show_obj in $cur_showlist
-        #set $show_ended = '' != $cur_show_obj.status and $cur_show_obj.status in ['ended', 'Ended', 'Canceled']
+        #set $show_ended = $cur_show_obj.is_ended
         #set void = $displayshowlist.append('\t\t\t<option %svalue="%s"%s>%s</option>' % (('', 'class="ended" ')[$show_ended], $cur_show_obj.tvid_prodid, ('', ' selected="selected"')[$cur_show_obj == $show_obj], getattr($cur_show_obj, 'unique_name', $cur_show_obj.name)))
     #end for
     #if 1 < len($sortedShowLists)
@@ -114,7 +114,7 @@
 			<div class="details-wrapper">
 				<div class="details-right top">
 #if 0 < len($seasons)
-    #set $show_ended = '' != $show_obj.status and $show_obj.status in ['ended', 'Ended', 'Canceled']
+    #set $show_ended = $show_obj.is_ended
     #set $season_list = [s[0] for s in $seasons]
     #set $many_seasons = 12 < len($seasons)
     #set $special_text = ('', 'Specials')[bool($sg_var('DISPLAY_SHOW_SPECIALS'))]
