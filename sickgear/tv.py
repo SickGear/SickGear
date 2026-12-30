@@ -3670,6 +3670,8 @@ class TVShow(TVShowBase):
                 ORDER BY season DESC, episode DESC
                 """, [self.tvid, self.prodid])
 
+        # normcase, as the letter case of a path does not matter on Windows
+        show_dir = os.path.normcase(os.path.normpath(self._location))
         kept = 0
         deleted = 0
         attempted = []
@@ -3678,6 +3680,7 @@ class TVShow(TVShowBase):
             season = int(cur_row['season'])
             episode = int(cur_row['episode'])
             location = os.path.normpath(cur_row['location'])
+            norm_location = os.path.normcase(location)
 
             try:
                 ep_obj = self.get_episode(season, episode, ep_result=[cur_row])
@@ -3686,13 +3689,13 @@ class TVShow(TVShowBase):
                              f' moving on to the next one')
                 continue
 
-            # if the path exist and if it's in our show dir
-            if (self.prune and season and ep_obj.location not in attempted and 0 < helpers.get_size(ep_obj.location) and
-                    os.path.normpath(location).startswith(os.path.normpath(self.location))):
+            # if the path exist and if it's in our show dir, the separator stops a delete of a "Show 2" file for "Show"
+            if (self.prune and season and norm_location.startswith(os.path.join(show_dir, ''))
+                    and ep_obj.location not in attempted and 0 < helpers.get_size(ep_obj.location)):
                 with ep_obj.lock:
                     if ep_obj.status in Quality.DOWNLOADED:
                         # locations repeat but attempt to delete once
-                        attempted += ep_obj.location
+                        attempted.append(ep_obj.location)
                         if kept >= self.prune:
                             result = helpers.remove_file(ep_obj.location, prefix_failure=f'{self.tvid_prodid}: ')
                             if result:
@@ -3701,9 +3704,9 @@ class TVShow(TVShowBase):
                         else:
                             kept += 1
 
-            # if the path doesn't exist or if it's not in our show dir
-            if not os.path.isfile(location) or not os.path.normpath(location).startswith(
-                    os.path.normpath(self.location)):
+            # if the path doesn't exist or if it's not in our show dir, a file left in "Show 2" stays linked to "Show",
+            # as an episode set to ignored here is not linked again by a later scan
+            if not norm_location.startswith(show_dir) or not os.path.isfile(location):
 
                 # check if downloaded files still exist, update our data if this has changed
                 if 1 != sickgear.SKIP_REMOVED_FILES:
