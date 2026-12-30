@@ -579,6 +579,11 @@ class ShowFolderCaseTests(test.SickbeardTestDBCase):
         self.assertEqual([new, ''], self.refresh(old, new, prune=1))
         self.assertEqual([False, True], [os.path.isfile(_f) for _f in (old, new)])
 
+    def test_prune_counts_a_double_episode_file_once(self):
+        old, double = (os.path.join(test.SHOWDIR, _n) for _n in ('one.mkv', 'two and three.mkv'))
+        self.assertEqual([double, double, old], self.refresh(old, double, double, prune=2))
+        self.assertTrue(os.path.isfile(old))
+
     def test_prune_leaves_a_file_of_a_folder_with_a_longer_name(self):
         # "Show final" starts with "Show", its files stay linked, but are not counted or deleted as files of "Show"
         self.show_obj._location = test.FILEDIR

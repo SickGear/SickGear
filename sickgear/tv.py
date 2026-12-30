@@ -3695,7 +3695,7 @@ class TVShow(TVShowBase):
                 with ep_obj.lock:
                     if ep_obj.status in Quality.DOWNLOADED:
                         # locations repeat but attempt to delete once
-                        attempted += ep_obj.location
+                        attempted.append(ep_obj.location)
                         if kept >= self.prune:
                             result = helpers.remove_file(ep_obj.location, prefix_failure=f'{self.tvid_prodid}: ')
                             if result:
