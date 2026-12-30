@@ -1,4 +1,9 @@
-﻿### 3.38.8 (2026-12-30 16:05:00 UTC)
+﻿### 3.38.9 (2026-12-31 00:30:00 UTC)
+
+* Fix newznab caps and nzb requests to send only the r value of a key set as i=num&r=key
+
+
+### 3.38.8 (2026-12-30 16:05:00 UTC)
 
 * Fix Import Shows listing the folder of an added show if its path differs only in letter case on Windows
 * Fix show refresh losing files if path letter case differs on Windows, or pruning files of "Show 2" for "Show"
