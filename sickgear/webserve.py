@@ -5187,7 +5187,7 @@ class AddShows(Home):
                         display_one_dir = highlight
                     if not hash_dir or display_one_dir:
                         dir_data.setdefault(cur_root_dir, {
-                            'highlight': [], 'rename_suggest': [], 'normpath': [], 'name': [], 'sql': []})
+                            'highlight': [], 'rename_suggest': [], 'normpath': [], 'name': []})
 
                         dir_data[cur_root_dir]['highlight'].append(highlight)
                         dir_data[cur_root_dir]['normpath'].append(normpath)
@@ -5204,10 +5204,6 @@ class AddShows(Home):
                                     break
                         dir_data[cur_root_dir]['rename_suggest'].append(suggest)
                         dir_data[cur_root_dir]['name'].append(cur_dir.name)
-                        dir_data[cur_root_dir]['sql'].append([
-                            """
-                            SELECT indexer FROM tv_shows WHERE location = ? LIMIT 1
-                            """, [normpath]])
                         if display_one_dir:
                             break
             except (BaseException, Exception):
@@ -5217,15 +5213,17 @@ class AddShows(Home):
                 break
 
         with db.DBConnection() as sg_db:
+            # normcase, as the letter case of a path does not matter on Windows
+            show_dirs = {os.path.normcase(os.path.normpath(cur_row['location']))
+                         for cur_row in sg_db.select('SELECT location FROM tv_shows') if cur_row['location']}
             for _, cur_data in dir_data.items():
-                cur_data['exists'] = sg_db.mass_action(cur_data['sql'])
-
                 for cur_enum, cur_normpath in enumerate(cur_data['normpath']):
                     if display_one_dir and not cur_data['highlight'][cur_enum]:
                         continue
 
                     dir_item = dict(normpath=cur_normpath, rootpath='%s%s' % (os.path.dirname(cur_normpath), os.sep),
-                                    name=cur_data['name'][cur_enum], added_already=any(cur_data['exists'][cur_enum]),
+                                    name=cur_data['name'][cur_enum],
+                                    added_already=os.path.normcase(cur_normpath) in show_dirs,
                                     highlight=cur_data['highlight'][cur_enum])
 
                     if display_one_dir and cur_data['rename_suggest'][cur_enum]:

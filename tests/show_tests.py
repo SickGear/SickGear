@@ -16,12 +16,13 @@
 # along with SickGear.  If not, see <http://www.gnu.org/licenses/>.
 
 import datetime
+import os
 import unittest
 from unittest import mock
 
 import test_lib as test  # must be before import sickgear
 import sickgear
-from sickgear import db
+from sickgear import db, webserve
 from sickgear.common import Quality, UNAIRED, SKIPPED, WANTED, WantedQualities, statusStrings
 from sickgear.sgdatetime import Stopwatch
 from sickgear.show_queue import QueueItemAdd, QueueItemRefresh
@@ -513,6 +514,30 @@ class ShowRefreshTests(test.SickbeardTestDBCase):
                 sickgear.scene_exceptions.MEMCACHE.pop('release_map_xem')
             else:
                 sickgear.scene_exceptions.MEMCACHE['release_map_xem'] = org_xem
+
+
+class ShowFolderCaseTests(test.SickbeardTestDBCase):
+
+    def import_table(self, location):
+        # the folders of the import page with the show folder stored in the db as location
+        with db.DBConnection() as my_db:
+            my_db.action('INSERT INTO tv_shows (indexer, indexer_id, show_name, location) VALUES (?,?,?,?)',
+                         [1, 1, 'Show', location])
+        with mock.patch.object(webserve, 'PageTemplate') as template, \
+                mock.patch.object(sickgear, 'ROOT_DIRS', f'0|{test.TESTDIR}'), \
+                mock.patch.object(sickgear, 'metadata_provider_dict', {}):
+            webserve.AddShows.mass_add_table(mock.MagicMock(), root_dir=test.TESTDIR)
+        return {_d['normpath']: _d['added_already'] for _d in template.return_value.dir_list}
+
+    def test_import_hides_the_folder_of_a_show(self):
+        folders = self.import_table(test.SHOWDIR)
+        self.assertTrue(folders[test.SHOWDIR])
+        self.assertFalse(folders[test.FILEDIR])
+
+    def test_import_letter_case(self):
+        # the same folder on Windows, another folder elsewhere
+        folders = self.import_table(test.SHOWDIR.swapcase())
+        self.assertEqual('nt' == os.name, folders[test.SHOWDIR])
 
 
 class DailyUpdateEndTests(test.SickbeardTestDBCase):

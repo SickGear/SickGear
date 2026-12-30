@@ -1,4 +1,9 @@
-﻿### 3.38.7 (2026-12-29 22:05:00 UTC)
+﻿### 3.38.8 (2026-12-30 15:30:00 UTC)
+
+* Fix Import Shows listing the folder of an added show if its path differs only in letter case on Windows
+
+
+### 3.38.7 (2026-12-29 22:05:00 UTC)
 
 * Fix uppercase .RAR archives, such as show.RAR or show.Part01.Rar, not being unpacked in media process
 * Fix a show with status Canceled, Cancelled or ended being updated and counted as a running show
