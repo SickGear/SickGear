@@ -1,4 +1,11 @@
-﻿### 3.38.7 (2026-12-29 22:05:00 UTC)
+﻿### 3.38.8 (2026-12-30 16:05:00 UTC)
+
+* Fix Import Shows listing the folder of an added show if its path differs only in letter case on Windows
+* Fix show refresh losing files if path letter case differs on Windows, or pruning files of "Show 2" for "Show"
+* Fix "Keep only the newest" counting a double episode file twice and deleting an older file too soon
+
+
+### 3.38.7 (2026-12-29 22:05:00 UTC)
 
 * Fix uppercase .RAR archives, such as show.RAR or show.Part01.Rar, not being unpacked in media process
 * Fix a show with status Canceled, Cancelled or ended being updated and counted as a running show
