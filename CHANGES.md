@@ -1,6 +1,7 @@
 ﻿### 3.38.8 (2026-12-30 15:30:00 UTC)
 
 * Fix Import Shows listing the folder of an added show if its path differs only in letter case on Windows
+* Fix show refresh losing files if path letter case differs on Windows, or pruning files of "Show 2" for "Show"
 
 
 ### 3.38.7 (2026-12-29 22:05:00 UTC)

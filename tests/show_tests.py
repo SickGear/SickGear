@@ -23,7 +23,7 @@ from unittest import mock
 import test_lib as test  # must be before import sickgear
 import sickgear
 from sickgear import db, webserve
-from sickgear.common import Quality, UNAIRED, SKIPPED, WANTED, WantedQualities, statusStrings
+from sickgear.common import DOWNLOADED, Quality, UNAIRED, SKIPPED, WANTED, WantedQualities, statusStrings
 from sickgear.sgdatetime import Stopwatch
 from sickgear.show_queue import QueueItemAdd, QueueItemRefresh
 from sickgear.tv import TVEpisode, TVShow
@@ -518,6 +518,11 @@ class ShowRefreshTests(test.SickbeardTestDBCase):
 
 class ShowFolderCaseTests(test.SickbeardTestDBCase):
 
+    def setUp(self):
+        super().setUp()
+        self.show_obj = TVShow(1, 1, 'en')
+        self.show_obj._location = test.SHOWDIR
+
     def import_table(self, location):
         # the folders of the import page with the show folder stored in the db as location
         with db.DBConnection() as my_db:
@@ -529,6 +534,28 @@ class ShowFolderCaseTests(test.SickbeardTestDBCase):
             webserve.AddShows.mass_add_table(mock.MagicMock(), root_dir=test.TESTDIR)
         return {_d['normpath']: _d['added_already'] for _d in template.return_value.dir_list}
 
+    def refresh(self, *locations, prune=0):
+        # the locations left in the db, newest episode first, after a refresh where the folder scan finds nothing
+        with db.DBConnection() as my_db:
+            for number, location in enumerate(locations, 1):
+                os.makedirs(os.path.dirname(location), exist_ok=True)
+                with open(location, 'w') as media_file:
+                    media_file.write('media')
+                my_db.action('INSERT INTO tv_episodes (indexer, showid, indexerid, season, episode, name, description,'
+                             ' airdate, hasnfo, hastbn, subtitles, status, location)'
+                             ' VALUES (1,1,?,1,?,?,?,1,0,0,?,?,?)',
+                             [number, number, 'name', '', '',
+                              Quality.composite_status(DOWNLOADED, Quality.SDTV), location])
+        self.show_obj._prune = prune
+        with mock.patch.object(self.show_obj, 'load_episodes_from_dir'), \
+                mock.patch.object(TVEpisode, 'specify_episode', test.org_specify_episode), \
+                mock.patch('sickgear.scene_numbering.xem_refresh'), \
+                mock.patch.object(sickgear, 'SKIP_REMOVED_FILES', 0), \
+                mock.patch.object(sickgear, 'TRASH_REMOVE_SHOW', 0):
+            self.show_obj.refresh_dir()
+        with db.DBConnection() as my_db:
+            return [_r['location'] for _r in my_db.select('SELECT location FROM tv_episodes ORDER BY episode DESC')]
+
     def test_import_hides_the_folder_of_a_show(self):
         folders = self.import_table(test.SHOWDIR)
         self.assertTrue(folders[test.SHOWDIR])
@@ -538,6 +565,27 @@ class ShowFolderCaseTests(test.SickbeardTestDBCase):
         # the same folder on Windows, another folder elsewhere
         folders = self.import_table(test.SHOWDIR.swapcase())
         self.assertEqual('nt' == os.name, folders[test.SHOWDIR])
+
+    @unittest.skipUnless('nt' == os.name, 'letter case matters in a path')
+    def test_refresh_keeps_a_file_in_other_letter_case(self):
+        location = os.path.join(test.SHOWDIR, 'one.mkv')
+        self.show_obj._location = test.SHOWDIR.swapcase()
+        self.assertEqual([location], self.refresh(location))
+
+    @unittest.skipUnless('nt' == os.name, 'letter case matters in a path')
+    def test_prune_counts_a_file_in_other_letter_case(self):
+        old, new = (os.path.join(test.SHOWDIR, _n) for _n in ('one.mkv', 'two.mkv'))
+        self.show_obj._location = test.SHOWDIR.swapcase()
+        self.assertEqual([new, ''], self.refresh(old, new, prune=1))
+        self.assertEqual([False, True], [os.path.isfile(_f) for _f in (old, new)])
+
+    def test_prune_leaves_a_file_of_a_folder_with_a_longer_name(self):
+        # "Show final" starts with "Show", its files stay linked, but are not counted or deleted as files of "Show"
+        self.show_obj._location = test.FILEDIR
+        inside = os.path.join(test.FILEDIR, 'two.mkv')
+        old, new = (os.path.join(test.SHOWDIR, _n) for _n in ('one.mkv', 'three.mkv'))
+        self.assertEqual([new, inside, old], self.refresh(old, inside, new, prune=1))
+        self.assertTrue(all(os.path.isfile(_f) for _f in (old, inside, new)))
 
 
 class DailyUpdateEndTests(test.SickbeardTestDBCase):
