@@ -4,6 +4,11 @@
 * Fix two-digit years in air by date names, 28 and later would be read as 19xx in 2028, and 00 was read as 1900
 
 
+### 3.38.9 (2026-12-31 00:30:00 UTC)
+
+* Fix newznab caps and nzb requests to send only the r value of a key set as i=num&r=key
+
+
 ### 3.38.8 (2026-12-30 16:05:00 UTC)
 
 * Fix Import Shows listing the folder of an added show if its path differs only in letter case on Windows
