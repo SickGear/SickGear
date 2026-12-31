@@ -634,7 +634,10 @@ class FakeProviderTests(test.SickbeardTestDBCase):
 
         for key, answer_keyed, expected in (('k', caps, ['api?t=caps&apikey=k']),
                                             ('k', refused, ['api?t=caps&apikey=k', 'api?t=caps']),
-                                            ('', caps, ['api?t=caps'])):
+                                            ('', caps, ['api?t=caps']),
+                                            # a key for API and RSS sends only its r value as the api key
+                                            ('i=18777&r=k', caps, ['api?t=caps&apikey=k']),
+                                            ('&r=k', caps, ['api?t=caps&apikey=k'])):
             urls[:] = []
             provider = Server('test', 'https://fake.fake/', key=key, data_files_dict={})
             provider.enabled, provider.answer_keyed = True, answer_keyed

@@ -261,12 +261,24 @@ class NewznabProvider(generic.NZBProvider):
                 if start:
                     threading.Thread(target=self.hydra_refresh, name=f'HYDRA-{self.get_id()}').start()
 
+    def api_key_param(self):
+        # type: (...) -> Optional[AnyStr, bool]
+        """
+        :return: the key for an apikey parameter, the r value of a key set as i=num&r=key for API and RSS, else the key
+        """
+        api_key = self.maybe_apikey()
+        if isinstance(api_key, string_types):
+            r_value = [cur_v for cur_k, cur_v in re.findall(r'.*?([ir])\s*=\s*([^\s&;]*)', api_key) if 'r' == cur_k]
+            if r_value:
+                return r_value[0]
+        return api_key
+
     def _get_caps_data(self):
         xml_caps = None
         if self.enabled:
             # a set key goes with the first request, so a server that needs the key logs no wrong-key error for a
             # request without it
-            api_key = self.maybe_apikey()
+            api_key = self.api_key_param()
             if isinstance(api_key, string_types) and api_key not in ('0', ''):
                 data = self.get_url(f'{self.url}api?t=caps&apikey={api_key}')
                 if data:
@@ -289,7 +301,7 @@ class NewznabProvider(generic.NZBProvider):
         """
         if not force and None is not self.hydra_indexer_names:
             return self.hydra_indexer_names
-        api_key = self.maybe_apikey()
+        api_key = self.api_key_param()
         if not isinstance(api_key, string_types) or api_key in ('0', ''):
             return None
         data = self.get_url(f'{self.url}externalapi/v1/stats?'
@@ -429,7 +441,7 @@ class NewznabProvider(generic.NZBProvider):
 
         :param names: only these indexers, else each with no known host
         """
-        api_key = self.maybe_apikey()
+        api_key = self.api_key_param()
         if not isinstance(api_key, string_types) or api_key in ('0', ''):
             return
         hosts = {}
@@ -805,7 +817,7 @@ class NewznabProvider(generic.NZBProvider):
         title, url = None, None
         try:
             url = str(item.findtext('link')).replace('&amp;', '&')
-            api_key = self.maybe_apikey()
+            api_key = self.api_key_param()
             if ('apikey' not in url and 'releases/' in url and
                     isinstance(api_key, string_types) and api_key not in ('0', '')):
                 url = f'{self.url}api?t=get&apikey={api_key}&id={re.findall(r"(?i).*/([a-z0-9-]+)$", url)[0]}'
